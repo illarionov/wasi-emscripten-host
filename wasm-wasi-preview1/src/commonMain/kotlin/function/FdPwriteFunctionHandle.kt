@@ -12,10 +12,10 @@ import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasi.preview1.WasiPreview1HostFunction
 import at.released.weh.wasi.preview1.ext.foldToErrno
-import at.released.weh.wasi.preview1.ext.readCiovecs
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.write
 import at.released.weh.wasi.preview1.type.Ciovec
-import at.released.weh.wasi.preview1.type.CiovecArray
 import at.released.weh.wasi.preview1.type.Errno
 import at.released.weh.wasi.preview1.type.Filesize
 import at.released.weh.wasi.preview1.type.FilesizeType
@@ -36,8 +36,8 @@ public class FdPwriteFunctionHandle(
         @FilesizeType offset: Filesize,
         @IntWasmPtr(Size::class) expectedSize: WasmPtr,
     ): Errno {
-        val cioVecs: CiovecArray = readCiovecs(memory, pCiov, cIovCnt)
-        return bulkWriter.write(fd, ReadWriteStrategy.Position(offset), cioVecs)
+        val vectors = WasiIoVectors(memory, pCiov, cIovCnt)
+        return bulkWriter.write(fd, ReadWriteStrategy.Position(offset), vectors)
             .onRight { writtenBytes ->
                 memory.writeI32(expectedSize, writtenBytes.toInt())
             }.foldToErrno()

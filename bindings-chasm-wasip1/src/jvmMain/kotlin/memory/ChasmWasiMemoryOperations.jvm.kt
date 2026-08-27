@@ -13,8 +13,13 @@ import at.released.weh.filesystem.error.WriteError
 import at.released.weh.filesystem.fdresource.nio.nioRead
 import at.released.weh.filesystem.fdresource.nio.nioWrite
 import at.released.weh.filesystem.nio.op.RunWithChannelFd
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryReader
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import at.released.weh.wasi.preview1.memory.WasiMemoryReader
 import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.read
+import at.released.weh.wasi.preview1.memory.write
 import io.github.charlietap.chasm.host.ByteBufferHostMemory
 import io.github.charlietap.chasm.host.UnsafeHostApi
 import java.nio.ByteBuffer
@@ -31,20 +36,21 @@ internal actual fun createDirectReader(
         return fallback
     }
 
-    return WasiMemoryReader { fd, strategy, iovecs ->
-        val buffer = storage.borrowBuffer() ?: return@WasiMemoryReader fallback.read(fd, strategy, iovecs)
+    return DirectWasiMemoryReader { fd, strategy, vectors ->
+        val buffer = storage.borrowBuffer() ?: return@DirectWasiMemoryReader fallback.read(fd, strategy, vectors)
         val operation = RunWithChannelFd(
             fd = fd,
             block = { result ->
                 result.flatMap { channel ->
-                    val buffers = Array(iovecs.size) { index ->
-                        val vector = iovecs[index]
-                        buffer.sliceRange(vector.buf, vector.bufLen)
+                    if (vectors.size == 1) {
+                        channel.nioRead(caller.view(buffer, vectors, 0), strategy)
+                    } else {
+                        val buffers = Array(vectors.size) { index -> caller.view(buffer, vectors, index) }
+                        channel.nioRead(buffers, strategy)
                     }
-                    channel.nioRead(buffers, strategy)
                 }
             },
-            nonNioResourceFallback = { fallback.read(fd, strategy, iovecs) },
+            nonNioResourceFallback = { fallback.read(fd, strategy, vectors) },
         )
         fileSystem.execute(RunWithChannelFd.key(), operation).mapLeft { it as ReadError }
     }
@@ -62,20 +68,21 @@ internal actual fun createDirectWriter(
         return fallback
     }
 
-    return WasiMemoryWriter { fd, strategy, cioVecs ->
-        val buffer = storage.borrowBuffer() ?: return@WasiMemoryWriter fallback.write(fd, strategy, cioVecs)
+    return DirectWasiMemoryWriter { fd, strategy, vectors ->
+        val buffer = storage.borrowBuffer() ?: return@DirectWasiMemoryWriter fallback.write(fd, strategy, vectors)
         val operation = RunWithChannelFd(
             fd = fd,
             block = { result ->
                 result.flatMap { channel ->
-                    val buffers = Array(cioVecs.size) { index ->
-                        val vector = cioVecs[index]
-                        buffer.sliceRange(vector.buf, vector.bufLen)
+                    if (vectors.size == 1) {
+                        channel.nioWrite(caller.view(buffer, vectors, 0), strategy)
+                    } else {
+                        val buffers = Array(vectors.size) { index -> caller.view(buffer, vectors, index) }
+                        channel.nioWrite(buffers, strategy)
                     }
-                    channel.nioWrite(buffers, strategy)
                 }
             },
-            nonNioResourceFallback = { fallback.write(fd, strategy, cioVecs) },
+            nonNioResourceFallback = { fallback.write(fd, strategy, vectors) },
         )
         fileSystem.execute(RunWithChannelFd.key(), operation).mapLeft { it as WriteError }
     }
@@ -85,6 +92,13 @@ internal actual fun createDirectWriter(
 @OptIn(UnsafeHostApi::class)
 private fun ByteBufferHostMemory.borrowBuffer(): ByteBuffer? =
     tryChasmApi { unsafeBorrowByteBuffer() }?.takeIf { !it.isReadOnly && it.limit() >= byteSize }
+
+private fun CallerMemory.view(buffer: ByteBuffer, vectors: WasiIoVectors, index: Int): ByteBuffer {
+    val address = vectors.address(index)
+    val length = vectors.length(index)
+    checkRange(address, length.toLong())
+    return buffer.sliceRange(address, length)
+}
 
 // Only the duplicate's position and limit may change. Chasm owns the original buffer.
 private fun ByteBuffer.sliceRange(offset: Int, length: Int): ByteBuffer = duplicate().apply {

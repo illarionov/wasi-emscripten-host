@@ -29,6 +29,7 @@ import at.released.weh.filesystem.test.fixtures.TestFileSystem
 import at.released.weh.filesystem.test.fixtures.stdio.TestSourceProvider
 import at.released.weh.filesystem.test.fixtures.toVirtualPath
 import at.released.weh.host.EmbedderHost
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import at.released.weh.wasi.preview1.type.Ciovec
 import at.released.weh.wasi.preview1.type.Iovec
 import io.github.charlietap.chasm.host.ByteBufferHostMemory
@@ -75,6 +76,30 @@ class ChasmJvmIoTest {
                 prop(ByteBuffer::limit).isEqualTo(initialLimit)
                 prop(ByteBuffer::order).isEqualTo(initialOrder)
             }
+        }
+    }
+
+    @Test
+    fun scatterReadResolvesAllDescriptorsBeforeWritingGuestMemory() = withCallerMemory { caller, _ ->
+        val file = folder.newFile().toPath()
+        file.writeText("abcd")
+        val memory = CallerMemory(NoCopyMemory(caller.memory as ByteBufferHostMemory))
+        val tableAddress = 8
+        val secondDescriptor = 16
+        val secondDestination = 32
+        // The first destination overlaps the descriptor for the second destination.
+        memory.writeI32(tableAddress, secondDescriptor)
+        memory.writeI32(tableAddress + Int.SIZE_BYTES, 2)
+        memory.writeI32(secondDescriptor, secondDestination)
+        memory.writeI32(secondDescriptor + Int.SIZE_BYTES, 2)
+        val vectors = WasiIoVectors(memory, tableAddress, 2)
+
+        withOpenFile(file) { fd, fs ->
+            val bytesRead = memory.wasiReader(fs).read(fd, CurrentPosition, vectors)
+
+            assertThat(bytesRead).isEqualTo(4UL.right())
+            assertThat(listOf(Iovec(secondDescriptor, 2), Iovec(secondDestination, 2)))
+                .extracting(caller::text).containsExactly("ab", "cd")
         }
     }
 
