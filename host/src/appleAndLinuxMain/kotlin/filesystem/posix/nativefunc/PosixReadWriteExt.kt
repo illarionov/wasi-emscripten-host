@@ -30,11 +30,11 @@ internal fun callReadWrite(
     val bytesMoved = memScoped {
         val size = iovecs.size
         val posixIovecs: CArrayPointer<iovec> = allocArray(size)
-        iovecs.withPinnedByteArrays { pinnedByteArrays: List<Pinned<ByteArray>?> ->
+        iovecs.withPinnedByteArrays { pinnedByteArrayAt ->
             iovecs.forEachIndexed { index, vec ->
                 posixIovecs[index].apply {
-                    val pinnedByteArray = pinnedByteArrays[index]
-                    if (pinnedByteArray != null && vec.offset < vec.array.size) {
+                    val pinnedByteArray = pinnedByteArrayAt(index)
+                    if (pinnedByteArray != null && vec.length != 0) {
                         iov_base = pinnedByteArray.addressOf(vec.offset)
                         iov_len = vec.length.toULong()
                     } else {
@@ -55,19 +55,28 @@ internal fun callReadWrite(
 }
 
 private inline fun <R : Any> List<FileSystemByteBuffer>.withPinnedByteArrays(
-    block: (byteArrays: List<Pinned<ByteArray>?>) -> R,
+    block: (pinnedByteArrayAt: (Int) -> Pinned<ByteArray>?) -> R,
 ): R {
-    val pinnedByteArrays: List<Pinned<ByteArray>?> = this.map {
-        @Suppress("ReplaceSizeCheckWithIsNotEmpty")
-        if (it.array.size != 0) {
+    val sharedBacking = firstOrNull { it.length != 0 }?.array
+    if (sharedBacking != null && all { it.length == 0 || it.array === sharedBacking }) {
+        val pinned = sharedBacking.pin()
+        return try {
+            block { pinned }
+        } finally {
+            pinned.unpin()
+        }
+    }
+
+    val pinnedByteArrays: List<Pinned<ByteArray>?> = map {
+        if (it.length != 0) {
             it.array.pin()
         } else {
             null
         }
     }
     return try {
-        block(pinnedByteArrays)
+        block(pinnedByteArrays::get)
     } finally {
-        pinnedByteArrays.filterNotNull().forEach(Pinned<ByteArray>::unpin)
+        pinnedByteArrays.forEach { it?.unpin() }
     }
 }
