@@ -34,7 +34,7 @@ internal fun callReadWrite(
             iovecs.forEachIndexed { index, vec ->
                 posixIovecs[index].apply {
                     val pinnedByteArray = pinnedByteArrays[index]
-                    if (pinnedByteArray != null) {
+                    if (pinnedByteArray != null && vec.offset < vec.array.size) {
                         iov_base = pinnedByteArray.addressOf(vec.offset)
                         iov_len = vec.length.toULong()
                     } else {

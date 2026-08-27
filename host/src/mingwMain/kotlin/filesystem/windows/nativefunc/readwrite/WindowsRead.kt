@@ -61,7 +61,7 @@ private fun HANDLE.readChangePosition(iovecs: List<FileSystemByteBuffer>): Eithe
     val bytesRead: DWORDVar = alloc()
     for (iovec in iovecs) {
         val bytesReadOrError = iovec.array.usePinned { pinnedBuffer ->
-            val address = if (iovec.array.isNotEmpty()) {
+            val address = if (iovec.offset < iovec.array.size) {
                 pinnedBuffer.addressOf(iovec.offset)
             } else {
                 null
@@ -107,7 +107,7 @@ private fun HANDLE.readDoNotChangePosition(
         overlapped.OffsetHigh = (currentOffset shr 32 and 0xff_ff_ff_ffUL).toUInt()
 
         val readResult = iovec.array.usePinned { pinnedBuffer ->
-            val address = if (iovec.array.isNotEmpty()) {
+            val address = if (iovec.offset < iovec.array.size) {
                 pinnedBuffer.addressOf(iovec.offset)
             } else {
                 null

@@ -82,7 +82,7 @@ internal fun HANDLE.writeChangePosition(cIovecs: List<FileSystemByteBuffer>): Ei
     val bytesWritten: DWORDVar = alloc()
     for (ciovec in cIovecs) {
         val bytesWrittenOrError = ciovec.array.usePinned { pinnedBuffer ->
-            val address = if (ciovec.array.isNotEmpty()) {
+            val address = if (ciovec.offset < ciovec.array.size) {
                 pinnedBuffer.addressOf(ciovec.offset)
             } else {
                 null
@@ -132,7 +132,7 @@ internal fun HANDLE.writeDoNotChangePosition(
             overlapped.OffsetHigh = (currentOffset shr 32 and 0xff_ff_ff_ffUL).toUInt()
 
             val bytesWrittenOrError = ciovec.array.usePinned { pinnedBuffer ->
-                val address = if (ciovec.array.isNotEmpty()) {
+                val address = if (ciovec.offset < ciovec.array.size) {
                     pinnedBuffer.addressOf(ciovec.offset)
                 } else {
                     null
