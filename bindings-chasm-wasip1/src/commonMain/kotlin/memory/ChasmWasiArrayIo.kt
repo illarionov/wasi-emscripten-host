@@ -10,8 +10,13 @@ import at.released.weh.filesystem.FileSystem
 import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.op.readwrite.ReadFd
 import at.released.weh.filesystem.op.readwrite.WriteFd
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryReader
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import at.released.weh.wasi.preview1.memory.WasiMemoryReader
 import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.read
+import at.released.weh.wasi.preview1.memory.write
 import io.github.charlietap.chasm.host.ByteArrayHostMemory
 import io.github.charlietap.chasm.host.UnsafeHostApi
 
@@ -21,9 +26,9 @@ internal fun createArrayReader(
     fallback: WasiMemoryReader,
 ): WasiMemoryReader {
     val storage = caller.memory as? ByteArrayHostMemory ?: return fallback
-    return WasiMemoryReader { fd, strategy, iovecs ->
-        val array = storage.borrowArray() ?: return@WasiMemoryReader fallback.read(fd, strategy, iovecs)
-        val buffers = iovecs.map { array.slice(it.buf, it.bufLen) }
+    return DirectWasiMemoryReader { fd, strategy, vectors ->
+        val array = storage.borrowArray() ?: return@DirectWasiMemoryReader fallback.read(fd, strategy, vectors)
+        val buffers = caller.arrayViews(array, vectors)
         fileSystem.execute(ReadFd, ReadFd(fd, buffers, strategy))
     }
 }
@@ -34,9 +39,9 @@ internal fun createArrayWriter(
     fallback: WasiMemoryWriter,
 ): WasiMemoryWriter {
     val storage = caller.memory as? ByteArrayHostMemory ?: return fallback
-    return WasiMemoryWriter { fd, strategy, cioVecs ->
-        val array = storage.borrowArray() ?: return@WasiMemoryWriter fallback.write(fd, strategy, cioVecs)
-        val buffers = cioVecs.map { array.slice(it.buf, it.bufLen) }
+    return DirectWasiMemoryWriter { fd, strategy, vectors ->
+        val array = storage.borrowArray() ?: return@DirectWasiMemoryWriter fallback.write(fd, strategy, vectors)
+        val buffers = caller.arrayViews(array, vectors)
         fileSystem.execute(WriteFd, WriteFd(fd, buffers, strategy))
     }
 }
@@ -46,10 +51,10 @@ internal fun createArrayWriter(
 private fun ByteArrayHostMemory.borrowArray(): ByteArray? =
     tryChasmApi { unsafeBorrowByteArray() }?.takeIf { it.size >= byteSize }
 
-// An empty vector may start one byte past the last valid array index.
-private fun ByteArray.slice(offset: Int, size: Int): FileSystemByteBuffer =
-    FileSystemByteBuffer(
-        array = this,
-        offset = if (size == 0) 0 else offset,
-        length = size,
-    )
+private fun CallerMemory.arrayViews(array: ByteArray, vectors: WasiIoVectors): List<FileSystemByteBuffer> =
+    List(vectors.size) { index ->
+        val address = vectors.address(index)
+        val length = vectors.length(index)
+        checkRange(address, length.toLong())
+        FileSystemByteBuffer(array, address, length)
+    }

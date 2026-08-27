@@ -12,11 +12,11 @@ import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy.CurrentPosition
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasi.preview1.WasiPreview1HostFunction
 import at.released.weh.wasi.preview1.ext.foldToErrno
-import at.released.weh.wasi.preview1.ext.readIovecs
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import at.released.weh.wasi.preview1.memory.WasiMemoryReader
+import at.released.weh.wasi.preview1.memory.read
 import at.released.weh.wasi.preview1.type.Errno
 import at.released.weh.wasi.preview1.type.Iovec
-import at.released.weh.wasi.preview1.type.IovecArray
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
@@ -32,8 +32,8 @@ public class FdReadFunctionHandle(
         iovCnt: Int,
         @IntWasmPtr(Iovec::class) expectedSizeAddr: WasmPtr,
     ): Errno {
-        val ioVecs: IovecArray = readIovecs(memory, pIov, iovCnt)
-        return bulkReader.read(fd, CurrentPosition, ioVecs)
+        val vectors = WasiIoVectors(memory, pIov, iovCnt)
+        return bulkReader.read(fd, CurrentPosition, vectors)
             .onRight { readBytes -> memory.writeI32(expectedSizeAddr, readBytes.toInt()) }
             .foldToErrno()
     }

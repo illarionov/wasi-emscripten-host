@@ -15,16 +15,23 @@ import at.released.weh.filesystem.model.IntFileDescriptor
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryReader
 import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryReader
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import at.released.weh.wasi.preview1.memory.WasiMemoryReader
 import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
-import at.released.weh.wasi.preview1.type.Ciovec
-import at.released.weh.wasi.preview1.type.Iovec
+import at.released.weh.wasi.preview1.memory.read
+import at.released.weh.wasi.preview1.memory.write
 
 internal fun createWasiMemoryReader(
     memory: ChasmMemoryAdapter,
     fileSystem: FileSystem,
 ): ChasmWasiMemoryReader {
-    val fallback = DefaultWasiMemoryReader(memory, fileSystem)
+    val copyingReader = DefaultWasiMemoryReader(memory, fileSystem)
+    val fallback = DirectWasiMemoryReader { fd, strategy, vectors ->
+        memory.checkRanges(vectors)
+        copyingReader.read(fd, strategy, vectors)
+    }
     val delegate = if (memory is CallerMemory) {
         createDirectReader(memory, fileSystem, fallback)
     } else {
@@ -37,22 +44,23 @@ internal class ChasmWasiMemoryReader(
     private val memory: ChasmMemoryAdapter,
     val fileSystem: FileSystem,
     private val delegate: WasiMemoryReader,
-) : WasiMemoryReader {
+) : DirectWasiMemoryReader {
     override fun read(
         @IntFileDescriptor fd: FileDescriptor,
         strategy: ReadWriteStrategy,
-        iovecs: List<Iovec>,
-    ): Either<ReadError, ULong> {
-        iovecs.forEach { memory.checkRange(it.buf, it.bufLen.toLong()) }
-        return delegate.read(fd, strategy, iovecs)
-    }
+        vectors: WasiIoVectors,
+    ): Either<ReadError, ULong> = delegate.read(fd, strategy, vectors)
 }
 
 internal fun createWasiMemoryWriter(
     memory: ChasmMemoryAdapter,
     fileSystem: FileSystem,
 ): ChasmWasiMemoryWriter {
-    val fallback = DefaultWasiMemoryWriter(memory, fileSystem)
+    val copyingWriter = DefaultWasiMemoryWriter(memory, fileSystem)
+    val fallback = DirectWasiMemoryWriter { fd, strategy, vectors ->
+        memory.checkRanges(vectors)
+        copyingWriter.write(fd, strategy, vectors)
+    }
     val delegate = if (memory is CallerMemory) {
         createDirectWriter(memory, fileSystem, fallback)
     } else {
@@ -65,14 +73,17 @@ internal class ChasmWasiMemoryWriter(
     private val memory: ChasmMemoryAdapter,
     val fileSystem: FileSystem,
     private val delegate: WasiMemoryWriter,
-) : WasiMemoryWriter {
+) : DirectWasiMemoryWriter {
     override fun write(
         @IntFileDescriptor fd: FileDescriptor,
         strategy: ReadWriteStrategy,
-        cioVecs: List<Ciovec>,
-    ): Either<WriteError, ULong> {
-        cioVecs.forEach { memory.checkRange(it.buf, it.bufLen.toLong()) }
-        return delegate.write(fd, strategy, cioVecs)
+        vectors: WasiIoVectors,
+    ): Either<WriteError, ULong> = delegate.write(fd, strategy, vectors)
+}
+
+private fun ChasmMemoryAdapter.checkRanges(vectors: WasiIoVectors) {
+    for (index in 0 until vectors.size) {
+        checkRange(vectors.address(index), vectors.length(index).toLong())
     }
 }
 
