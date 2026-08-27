@@ -28,7 +28,22 @@ import java.nio.channels.NonReadableChannelException
 internal fun NioFileChannel.nioRead(
     iovecs: List<FileSystemByteBuffer>,
     strategy: ReadWriteStrategy,
-) = nioRead(Array(iovecs.size) { iovecs[it].asByteBuffer() }, strategy)
+) = if (iovecs.size == 1) {
+    nioRead(iovecs[0].asByteBuffer(), strategy)
+} else {
+    nioRead(Array(iovecs.size) { iovecs[it].asByteBuffer() }, strategy)
+}
+
+@InternalWasiEmscriptenHostApi
+public fun NioFileChannel.nioRead(
+    buffer: ByteBuffer,
+    strategy: ReadWriteStrategy,
+): Either<ReadError, ULong> = readCatching {
+    when (strategy) {
+        CurrentPosition -> channel.read(buffer)
+        is Position -> channel.read(buffer, strategy.position)
+    }
+}.map { it.coerceAtLeast(0).toULong() }
 
 @InternalWasiEmscriptenHostApi
 public fun NioFileChannel.nioRead(
