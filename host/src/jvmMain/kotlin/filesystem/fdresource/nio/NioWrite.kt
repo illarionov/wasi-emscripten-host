@@ -30,7 +30,25 @@ import java.nio.channels.NonWritableChannelException
 internal fun NioFileChannel.nioWrite(
     cIovecs: List<FileSystemByteBuffer>,
     strategy: ReadWriteStrategy,
-) = nioWrite(Array(cIovecs.size) { cIovecs[it].asByteBuffer() }, strategy)
+) = if (cIovecs.size == 1) {
+    nioWrite(cIovecs[0].asByteBuffer(), strategy)
+} else {
+    nioWrite(Array(cIovecs.size) { cIovecs[it].asByteBuffer() }, strategy)
+}
+
+@InternalWasiEmscriptenHostApi
+public fun NioFileChannel.nioWrite(
+    buffer: ByteBuffer,
+    strategy: ReadWriteStrategy,
+): Either<WriteError, ULong> = either {
+    when (strategy) {
+        CurrentPosition -> {
+            seekForAppend().bind()
+            writeCatching { channel.write(buffer) }.bind().toULong()
+        }
+        is Position -> writeCatching { channel.write(buffer, strategy.position) }.bind().toULong()
+    }
+}
 
 @InternalWasiEmscriptenHostApi
 public fun NioFileChannel.nioWrite(
@@ -65,13 +83,17 @@ private fun NioFileChannel.writeDoNotChangePosition(
 
 private fun NioFileChannel.writeChangePosition(cIovecs: Array<ByteBuffer>): Either<WriteError, ULong> {
     return either {
-        if (isInAppendMode()) {
-            // XXX change position and write should be atomic
-            setPosition(0, END).mapLeft(::toWriteError).bind()
-        }
+        seekForAppend().bind()
         writeCatching {
             channel.write(cIovecs).toULong()
         }.bind()
+    }
+}
+
+private fun NioFileChannel.seekForAppend(): Either<WriteError, Unit> = either {
+    if (isInAppendMode()) {
+        // XXX change position and write should be atomic
+        setPosition(0, END).mapLeft(::toWriteError).bind()
     }
 }
 
