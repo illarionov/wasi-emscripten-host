@@ -7,7 +7,9 @@ description: 'Implementation of WASI Preview 1 and Emscripten host functions for
 # Chasm Integration
 
 [Chasm] is an experimental WebAssembly runtime built on Kotlin Multiplatform.
-It supports Android API 28+, JVM JDK 17+, and a variety of multiplatform targets.
+The WASI Preview 1 binding supports Android API 27 and later, JVM JDK 17 and later,
+and a variety of multiplatform targets. Android projects using Chasm 2.5.0 need
+compile SDK 37 or later.
 
 Both WEH bindings depend on Chasm's `embedding-runtime`. Add the engine
 you use to your application. The examples below use the `chasm` interpreter.

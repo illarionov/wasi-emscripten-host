@@ -1,6 +1,6 @@
 [versions]
-androidMinSdk = "26"
-androidCompileSdk = "36"
+androidMinSdk = "27"
+androidCompileSdk = "37"
 
 agp = "9.5.3"
 antlr4 = "4.13.2"
@@ -27,6 +27,8 @@ spotless = "8.12.0"
 tempfolder = "0.1"
 
 [libraries]
+androidx-test-monitor = { module = "androidx.test:monitor", version = "1.8.0" }
+androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }
 kwasm-core = "io.heapy.kwasm:kwasm-core:0.1.0-SNAPSHOT"
 kwasm-wat = "io.heapy.kwasm:test-support-wat:0.1.0-SNAPSHOT"
 antlr4 = { group = "org.antlr", name = "antlr4", version.ref = "antlr4" }
@@ -55,6 +57,7 @@ tempfolder = { group = "at.released.tempfolder", name = "tempfolder-sync", versi
 # Dependencies of the included build-logic
 agp-plugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 agp-plugin-api = { module = "com.android.tools.build:gradle-api", version.ref = "agp" }
+atomicfu-runtime = { module = "org.jetbrains.kotlinx:atomicfu", version.ref = "atomicfu" }
 atomicfu-plugin = { group = "org.jetbrains.kotlinx", name = "atomicfu-gradle-plugin", version.ref = "atomicfu" }
 detekt-formatting = { group = "io.gitlab.arturbosch.detekt", name = "detekt-formatting", version.ref = "detekt" }
 detekt-plugin = { group = "io.gitlab.arturbosch.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }

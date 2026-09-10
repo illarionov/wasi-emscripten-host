@@ -6,8 +6,8 @@
 
 plugins {
     id("at.released.weh.gradle.lint.binary-compatibility-validator")
-    id("at.released.weh.gradle.lint.android-lint-noagp")
-    id("at.released.weh.gradle.multiplatform.kotlin")
+    id("at.released.weh.gradle.multiplatform.android")
+    id("com.android.lint")
     id("at.released.weh.gradle.multiplatform.publish")
     id("at.released.weh.gradle.wasm.codegen.chasm.chasm-adapter-generator")
 }
@@ -19,6 +19,10 @@ version = wehVersions.getSubmoduleVersionProvider(
 ).get()
 
 kotlin {
+    android {
+        namespace = "at.released.weh.bindings.chasm.wasip1"
+        lint { checkOnly += "NewApi" }
+    }
     jvm()
     iosSimulatorArm64()
     iosArm64()
@@ -26,7 +30,12 @@ kotlin {
     linuxX64()
     macosArm64()
 
+    applyDefaultHierarchyTemplate()
     sourceSets {
+        val byteArrayMain by creating { dependsOn(commonMain.get()) }
+        nativeMain.get().dependsOn(byteArrayMain)
+        androidMain.get().dependsOn(byteArrayMain)
+
         commonMain.dependencies {
             api(projects.host)
             api(libs.chasm.embedding.runtime)
