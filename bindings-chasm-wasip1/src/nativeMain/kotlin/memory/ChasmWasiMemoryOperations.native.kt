@@ -6,24 +6,6 @@
 
 package at.released.weh.bindings.chasm.memory
 
-import at.released.weh.filesystem.FileSystem
-import at.released.weh.wasi.preview1.memory.WasiMemoryReader
-import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
-
-internal actual fun createDirectReader(
-    caller: CallerMemory,
-    fileSystem: FileSystem,
-    fallback: WasiMemoryReader,
-): WasiMemoryReader =
-    createArrayReader(caller, fileSystem, fallback)
-
-internal actual fun createDirectWriter(
-    caller: CallerMemory,
-    fileSystem: FileSystem,
-    fallback: WasiMemoryWriter,
-): WasiMemoryWriter =
-    createArrayWriter(caller, fileSystem, fallback)
-
 internal actual inline fun <T> tryChasmApi(block: () -> T): T? = try {
     block()
 } catch (_: UnsupportedOperationException) {
