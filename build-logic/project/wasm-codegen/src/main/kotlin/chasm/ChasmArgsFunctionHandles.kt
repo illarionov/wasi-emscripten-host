@@ -25,7 +25,7 @@ import at.released.weh.gradle.wasm.codegen.witx.parser.model.Identifier
 import at.released.weh.gradle.wasm.codegen.witx.parser.model.WasiFunc
 import at.released.weh.gradle.wasm.codegen.witx.parser.model.WasiType
 import com.squareup.kotlinpoet.CodeBlock
-import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.FunSpec
 
 internal class ChasmArgsFunctionHandles(
     wasiTypes: Map<Identifier, WasiType>,
@@ -48,7 +48,7 @@ internal class ChasmArgsFunctionHandles(
     ) {
         val handleProperty = WasiFunctionHandlerProperty(func)
 
-        fun chasmHostFunctionDeclaration(): PropertySpec {
+        fun chasmHostFunctionDeclaration(): FunSpec {
             val function = CodeBlock.builder().apply {
                 add("%T { args, results ->\n", ChasmShapesClassname.HOST_FUNCTION)
                 indent()
@@ -85,8 +85,10 @@ internal class ChasmArgsFunctionHandles(
                 unindent()
                 add("}")
             }
-            return PropertySpec.builder(chasmHostFunctionName, ChasmShapesClassname.HOST_FUNCTION)
-                .initializer(function.build())
+            return FunSpec.builder(chasmHostFunctionName)
+                .returns(ChasmShapesClassname.HOST_FUNCTION)
+                .addStatement("val %N = %T(host)", handleProperty.propertyName, handleProperty.className)
+                .addCode("return %L\n", function.build())
                 .build()
         }
     }

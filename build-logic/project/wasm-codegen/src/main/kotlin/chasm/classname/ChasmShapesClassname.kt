@@ -18,6 +18,8 @@ internal object ChasmShapesClassname {
     val READ_I64 = MemberName(HOST_PACKAGE, "readI64")
     val WRITE_I32 = MemberName(HOST_PACKAGE, "writeI32")
     val IMPORT = ClassName(PACKAGE, "Import")
+    val IMPORT_DEFINITION = ClassName(PACKAGE, "ImportDefinition")
+    val EXTERNAL_FUNCTION_TYPE = ClassName("io.github.charlietap.chasm.runtime.type", "ExternalType", "Function")
     val STORE = ClassName(PACKAGE, "Store")
     val CHASM_EMBEDDING_FUNCTION = MemberName("io.github.charlietap.chasm.embedding", "function")
 
