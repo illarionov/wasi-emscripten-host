@@ -25,6 +25,7 @@ import at.released.weh.gradle.wasm.codegen.witx.parser.model.Identifier
 import at.released.weh.gradle.wasm.codegen.witx.parser.model.WasiFunc
 import at.released.weh.gradle.wasm.codegen.witx.parser.model.WasiType
 import com.squareup.kotlinpoet.ClassName
+import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier.INTERNAL
 import com.squareup.kotlinpoet.LIST
@@ -40,7 +41,13 @@ internal class ChasmFactoryFunctionGenerator(
 ) {
     private val baseTypeResolver = WasiBaseTypeResolver(wasiTypenames)
 
-    fun generate(): FunSpec = FunSpec.builder(factoryFunctionName).apply {
+    fun generateFunctions(): List<FunSpec> = listOf(
+        generateCompleteFactory(),
+        generateRequiredValidator(),
+        generateRequiredFactory(),
+    )
+
+    private fun generateCompleteFactory(): FunSpec = FunSpec.builder(factoryFunctionName).apply {
         addModifiers(INTERNAL)
         addParameter("store", ChasmShapesClassname.STORE)
         addParameter("memoryProvider", ChasmBindingsClassname.MEMORY_PROVIDER)
@@ -93,7 +100,7 @@ internal class ChasmFactoryFunctionGenerator(
             val wasiNameCamelCase = wasiFunc.export.toCamelCasePropertyName()
 
             addCode(
-                "%T(moduleName, %S, %M(store, %N, functions.%N)),\n",
+                "%T(moduleName, %S, %M(store, %N, functions.%N())),\n",
                 ChasmShapesClassname.IMPORT,
                 wasiFunc.export,
                 ChasmShapesClassname.CHASM_EMBEDDING_FUNCTION,
@@ -102,6 +109,126 @@ internal class ChasmFactoryFunctionGenerator(
             )
         }
         addCode("⇤⇤)")
+    }.build()
+
+    private fun generateRequiredValidator(): FunSpec =
+        FunSpec.builder("validateRequiredWasiPreview1HostFunctions").apply {
+            addModifiers(INTERNAL)
+            addParameter(
+                "imports",
+                LIST.parameterizedBy(ChasmShapesClassname.IMPORT_DEFINITION),
+            )
+
+            getBaseFunctionTypes(wasiFunctions, baseTypeResolver).forEach { functionType ->
+                addStatement("var %N: %T? = null", functionType.propertyName, AstType.AST_FUNCTION_TYPE)
+            }
+            addCodeBlock {
+                add("for (definition in imports) {\n")
+                indent()
+                add("val expectedType = when (definition.entityName) {\n")
+                indent()
+                wasiFunctions.forEach { wasiFunction ->
+                    val baseType = BaseFunctionType.fromWasiFunc(wasiFunction, baseTypeResolver)
+                    add("%S -> %N ?: ", wasiFunction.export, baseType.propertyName)
+                    add("%L.also { %N = it }\n", functionType(baseType), baseType.propertyName)
+                }
+                add("else -> error(\n")
+                indent()
+                add(
+                    "%S + definition.moduleName + %S + definition.entityName + %S,\n",
+                    "Unsupported WASI Preview 1 import `",
+                    ".",
+                    "`",
+                )
+                unindent()
+                add(")\n")
+                unindent()
+                add("}\n")
+                addStatement(
+                    "val actualType = definition.type as? %T",
+                    ChasmShapesClassname.EXTERNAL_FUNCTION_TYPE,
+                )
+                add("require(actualType?.functionType == expectedType) {\n")
+                indent()
+                add(
+                    "%S + definition.moduleName + %S + definition.entityName + %S + " +
+                        "definition.type + %S + %T(expectedType)\n",
+                    "WASI Preview 1 import `",
+                    ".",
+                    "` has type ",
+                    "; expected ",
+                    ChasmShapesClassname.EXTERNAL_FUNCTION_TYPE,
+                )
+                unindent()
+                add("}\n")
+                unindent()
+                add("}\n")
+            }
+        }.build()
+
+    private fun generateRequiredFactory(): FunSpec = FunSpec.builder("createRequiredWasiPreview1HostFunctions").apply {
+        addModifiers(INTERNAL)
+        addParameter("store", ChasmShapesClassname.STORE)
+        addParameter("memoryProvider", ChasmBindingsClassname.MEMORY_PROVIDER)
+        addParameter("host", WehHostClassname.EMBEDDER_HOST)
+        addParameter("imports", LIST.parameterizedBy(ChasmShapesClassname.IMPORT_DEFINITION))
+        returns(LIST.parameterizedBy(ChasmShapesClassname.IMPORT))
+
+        beginControlFlow("if (imports.isEmpty())")
+        addStatement("return emptyList()")
+        endControlFlow()
+        addStatement("val functions = %T(host, memoryProvider)", functionsClassName)
+        addCodeBlock {
+            add("return imports.map { definition ->\n")
+            indent()
+            add("val hostFunction = when (definition.entityName) {\n")
+            indent()
+            wasiFunctions.forEach { wasiFunction ->
+                addStatement(
+                    "%S -> functions.%N()",
+                    wasiFunction.export,
+                    wasiFunction.export.toCamelCasePropertyName(),
+                )
+            }
+            addStatement("else -> error(%S + definition.entityName)", "Unsupported WASI Preview 1 import: ")
+            unindent()
+            add("}\n")
+            addStatement(
+                "val functionType = (definition.type as %T).functionType",
+                ChasmShapesClassname.EXTERNAL_FUNCTION_TYPE,
+            )
+            add(
+                "%T(\n⇥definition.moduleName,\ndefinition.entityName,\n" +
+                    "%M(store, functionType, hostFunction),\n⇤)\n",
+                ChasmShapesClassname.IMPORT,
+                ChasmShapesClassname.CHASM_EMBEDDING_FUNCTION,
+            )
+            unindent()
+            add("}\n")
+        }
+    }.build()
+
+    private fun functionType(functionType: BaseFunctionType): CodeBlock = CodeBlock.builder().apply {
+        add("%T(\n", AstType.AST_FUNCTION_TYPE)
+        indent()
+        add("params = %L,\n", resultType(functionType.input))
+        add("results = %L,\n", resultType(functionType.results))
+        unindent()
+        add(")")
+    }.build()
+
+    private fun resultType(types: List<BaseWebAssemblyType>): CodeBlock = CodeBlock.builder().apply {
+        add("%T(listOf(", AstType.AST_RESULT_TYPE)
+        types.forEachIndexed { index, type ->
+            if (index > 0) {
+                add(", ")
+            }
+            when (type) {
+                I32 -> add("%T(%M)", AstType.VALUE_TYPE_NUMBER, AstType.AST_NUMBER_TYPE_I32)
+                I64 -> add("%T(%M)", AstType.VALUE_TYPE_NUMBER, AstType.AST_NUMBER_TYPE_I64)
+            }
+        }
+        add("))")
     }.build()
 
     private fun getResultTypes(): Set<List<BaseWebAssemblyType>> {
@@ -113,5 +240,8 @@ internal class ChasmFactoryFunctionGenerator(
         }
             .map { args: List<NamedParamType> -> args.map { it.baseType.wasmType } }
             .toSortedSet(listOfTypesComparator)
+    }
+    private fun FunSpec.Builder.addCodeBlock(block: CodeBlock.Builder.() -> Unit) {
+        addCode(CodeBlock.builder().apply(block).build())
     }
 }

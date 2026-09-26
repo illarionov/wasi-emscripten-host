@@ -14,6 +14,7 @@ import at.released.weh.gradle.wasm.codegen.witx.parser.model.WasiType
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier.PRIVATE
+import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeSpec
 import java.io.File
 
@@ -25,13 +26,13 @@ internal class ChasmHostFunctionsAdapterGenerator(
 ) {
     fun generate() {
         val spec = FileSpec.builder(CHASM_FUNCTIONS_CLASS_NAME)
-            .addFunction(
+            .addFunctions(
                 ChasmFactoryFunctionGenerator(
                     wasiTypenames = wasiTypenames,
                     wasiFunctions = wasiFunctions,
                     functionsClassName = CHASM_FUNCTIONS_CLASS_NAME,
                     factoryFunctionName = factoryFunctionName,
-                ).generate(),
+                ).generateFunctions(),
             )
             .addType(generateFunctionsClass())
             .build()
@@ -46,10 +47,15 @@ internal class ChasmHostFunctionsAdapterGenerator(
                 .addParameter("memoryProvider", MEMORY_PROVIDER)
                 .build(),
         )
+        addProperty(
+            PropertySpec.builder("host", WehHostClassname.EMBEDDER_HOST, PRIVATE).initializer("host").build(),
+        )
+        addProperty(
+            PropertySpec.builder("memoryProvider", MEMORY_PROVIDER, PRIVATE).initializer("memoryProvider").build(),
+        )
         val functionHandles = ChasmArgsFunctionHandles(wasiTypenames, wasiFunctions).getFunctionHandles()
         functionHandles.forEach { handler ->
-            addProperty(handler.handleProperty.asPropertySpec())
-            addProperty(handler.chasmHostFunctionDeclaration())
+            addFunction(handler.chasmHostFunctionDeclaration())
         }
     }.build()
 }
