@@ -174,11 +174,11 @@ private fun getOpenOptions(
     }
 
     if (fdFlags and FdFlag.FD_NONBLOCK != 0) {
-        notImplementedFlags = notImplementedFlags and FdFlag.FD_NONBLOCK.toUInt()
+        notImplementedFlags = notImplementedFlags or FdFlag.FD_NONBLOCK.toUInt()
     }
 
     if (flags and OpenFileFlag.O_ASYNC != 0) {
-        notImplementedFlags = notImplementedFlags and OpenFileFlag.O_ASYNC.toUInt()
+        notImplementedFlags = notImplementedFlags or OpenFileFlag.O_ASYNC.toUInt()
     }
 
     if (fdFlags and (FdFlag.FD_DSYNC or FdFlag.FD_SYNC) != 0) {
@@ -200,7 +200,7 @@ private fun getOpenOptions(
     }
 
     if (flags and OpenFileFlag.O_PATH != 0) {
-        notImplementedFlags = notImplementedFlags and OpenFileFlag.O_PATH.toUInt()
+        notImplementedFlags = notImplementedFlags or OpenFileFlag.O_PATH.toUInt()
     }
 
     if (flags and OpenFileFlag.O_TMPFILE != 0) {
