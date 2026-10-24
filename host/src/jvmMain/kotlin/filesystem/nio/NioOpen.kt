@@ -37,7 +37,6 @@ import at.released.weh.filesystem.path.real.nio.NioRealPath
 import at.released.weh.filesystem.path.toOpenError
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
-import com.sun.nio.file.ExtendedOpenOption
 import java.nio.file.LinkOption
 import java.nio.file.OpenOption
 import java.nio.file.StandardOpenOption
@@ -187,7 +186,12 @@ private fun getOpenOptions(
     }
 
     if (flags and OpenFileFlag.O_DIRECT != 0) {
-        options += ExtendedOpenOption.DIRECT
+        val directOption = nioDirectOpenOption
+        if (directOption == null) {
+            notImplementedFlags = notImplementedFlags or OpenFileFlag.O_DIRECT.toUInt()
+        } else {
+            options += directOption
+        }
     }
 
     if (flags and OpenFileFlag.O_NOFOLLOW != 0) {
@@ -217,3 +221,13 @@ private class GetOpenOptionsResult(
     val ignoredFlags: UInt,
     val notImplementedFlags: UInt,
 )
+
+// ExtendedOpenOption is available on desktop JVMs. Android has no equivalent NIO option.
+private val nioDirectOpenOption: OpenOption? by lazy {
+    try {
+        Class.forName("com.sun.nio.file.ExtendedOpenOption").enumConstants
+            ?.firstOrNull { (it as Enum<*>).name == "DIRECT" } as? OpenOption
+    } catch (_: ClassNotFoundException) {
+        null
+    }
+}
