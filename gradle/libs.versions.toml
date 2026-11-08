@@ -34,6 +34,7 @@ antlr4-runtime = { group = "org.antlr", name = "antlr4-runtime", version.ref = "
 arrow-core = { group = "io.arrow-kt", name = "arrow-core", version.ref = "arrow" }
 assertk = { group = "com.willowtreeapps.assertk", name = "assertk", version.ref = "assertk" }
 chasm = { group = "io.github.charlietap.chasm", name = "chasm", version.ref = "chasm" }
+chasm-embedding-runtime = { group = "io.github.charlietap.chasm", name = "embedding-runtime", version.ref = "chasm" }
 chicory-runtime = { group = "com.dylibso.chicory", name = "runtime", version.ref = "chicory" }
 chicory-wasi = { group = "com.dylibso.chicory", name = "wasi", version.ref = "chicory" }
 endive-runtime = { group = "run.endive", name = "runtime", version.ref = "endive" }

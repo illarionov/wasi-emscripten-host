@@ -89,6 +89,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(projects.bindingsChasmWasip1)
+            implementation(libs.chasm)
             implementation(projects.bindingsKwasmWasip1)
             implementation(kotlin("test"))
         }
