@@ -16,7 +16,7 @@ buildscript {
     dependencies {
         classpath("com.android.tools.build:gradle:9.5.3")
         classpath("com.github.node-gradle:gradle-node-plugin:7.1.0")
-        classpath("com.vanniktech:gradle-maven-publish-plugin:0.34.0")
+        classpath("com.vanniktech:gradle-maven-publish-plugin:0.37.0")
         classpath("dev.drewhamilton.poko:poko-gradle-plugin:0.23.2")
         classpath("org.jetbrains.dokka:org.jetbrains.dokka.gradle.plugin:2.0.0")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
