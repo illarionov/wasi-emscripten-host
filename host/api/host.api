@@ -1645,7 +1645,6 @@ public final class at/released/weh/filesystem/path/PathError$TooManySymbolicLink
 
 public final class at/released/weh/filesystem/path/virtual/VirtualPath {
 	public static final field Companion Lat/released/weh/filesystem/path/virtual/VirtualPath$Companion;
-	public synthetic fun <init> (Lkotlinx/io/bytestring/ByteString;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public static final fun create (Ljava/lang/String;)Larrow/core/Either;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getUtf8Bytes ()Lkotlinx/io/bytestring/ByteString;

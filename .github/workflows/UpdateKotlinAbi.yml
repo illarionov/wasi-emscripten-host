@@ -1,0 +1,67 @@
+name: Update Kotlin ABI
+run-name: Update Kotlin ABI on ${{ inputs.branch }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Existing branch to build and push ABI updates to'
+        required: true
+        type: string
+
+concurrency:
+  group: update-kotlin-abi-${{ inputs.branch }}
+
+jobs:
+  update-abi:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      BRANCH: ${{ inputs.branch }}
+
+    steps:
+      - name: Validate branch name
+        run: git check-ref-format "refs/heads/$BRANCH"
+
+      - name: Checkout target branch
+        uses: actions/checkout@v6
+        with:
+          ref: refs/heads/${{ inputs.branch }}
+          fetch-depth: 0
+          submodules: true
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'corretto'
+          java-version: '24'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Restore Kotlin Native Cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.konan
+          key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
+          restore-keys: ${{ runner.os }}-konan-
+
+      - name: Update and verify ABI dumps
+        run: |
+          ./gradlew updateKotlinAbi --no-configuration-cache --stacktrace
+          ./gradlew checkKotlinAbi --no-configuration-cache --stacktrace
+
+      - name: Commit and push ABI dumps
+        run: |
+          git add -A -- ':(glob)**/api/*.api'
+          if git diff --cached --quiet; then
+            echo "ABI dumps are already up to date."
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update Kotlin ABI dumps"
+          git push origin "HEAD:refs/heads/$BRANCH"
