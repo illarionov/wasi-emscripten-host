@@ -29,7 +29,6 @@ kotlin {
     linuxArm64()
     linuxX64()
     macosArm64()
-    macosX64()
     mingwX64()
 
     applyDefaultHierarchyTemplate()

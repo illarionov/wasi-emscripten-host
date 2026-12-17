@@ -36,7 +36,6 @@ kotlin {
         setupLinuxInterops()
     }
     macosArm64()
-    macosX64()
     mingwX64 {
         setupWindowsInterops()
         binaries.all {
