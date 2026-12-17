@@ -1,5 +1,6 @@
 // Klib ABI Dump
 // Targets: [iosArm64, iosSimulatorArm64, iosX64, linuxArm64, linuxX64, macosArm64, mingwX64]
+// Alias: apple => [iosArm64, iosSimulatorArm64, iosX64, macosArm64]
 // Alias: linux => [linuxArm64, linuxX64]
 // Rendering settings:
 // - Signature version: 2
@@ -2405,6 +2406,9 @@ final val at.released.weh.filesystem.op.stat/timeNanos // at.released.weh.filesy
 
 final fun <#A: at.released.weh.filesystem.dsl/FileSystemEngineConfig> at.released.weh.filesystem/FileSystem(at.released.weh.filesystem/FileSystemEngine<#A>, kotlin/Function1<at.released.weh.filesystem.dsl/FileSystemConfigBlock<#A>, kotlin/Unit> = ...): at.released.weh.filesystem/FileSystem // at.released.weh.filesystem/FileSystem|FileSystem(at.released.weh.filesystem.FileSystemEngine<0:0>;kotlin.Function1<at.released.weh.filesystem.dsl.FileSystemConfigBlock<0:0>,kotlin.Unit>){0§<at.released.weh.filesystem.dsl.FileSystemEngineConfig>}[0]
 final fun at.released.weh.host/EmbedderHost(kotlin/Function1<at.released.weh.host/EmbedderHostBuilder, kotlin/Unit> = ...): at.released.weh.host/EmbedderHost // at.released.weh.host/EmbedderHost|EmbedderHost(kotlin.Function1<at.released.weh.host.EmbedderHostBuilder,kotlin.Unit>){}[0]
+
+// Targets: [apple]
+final object at.released.weh.filesystem/AppleFileSystem : at.released.weh.filesystem/FileSystemEngine<kotlin/Nothing> // at.released.weh.filesystem/AppleFileSystem|null[0]
 
 // Targets: [linux]
 final object at.released.weh.filesystem/LinuxFileSystem : at.released.weh.filesystem/FileSystemEngine<kotlin/Nothing> // at.released.weh.filesystem/LinuxFileSystem|null[0]
