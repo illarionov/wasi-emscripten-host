@@ -25,7 +25,7 @@ buildscript {
             "org.jetbrains.kotlinx.binary-compatibility-validator:" +
                     "org.jetbrains.kotlinx.binary-compatibility-validator.gradle.plugin:0.18.1",
         )
-        classpath("org.jetbrains.kotlinx:atomicfu-gradle-plugin:0.29.0")
+        classpath("org.jetbrains.kotlinx:atomicfu-gradle-plugin:0.33.0")
     }
 }
 

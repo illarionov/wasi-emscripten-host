@@ -4,7 +4,7 @@ androidCompileSdk = "36"
 
 agp = "9.5.3"
 antlr4 = "4.13.2"
-atomicfu = "0.29.0"
+atomicfu = "0.33.0"
 arrow = "2.1.2"
 assertk = "0.28.1"
 chasm = "1.0.0"
