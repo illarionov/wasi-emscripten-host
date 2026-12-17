@@ -1,6 +1,5 @@
 public final class at/released/weh/bindings/chicory/ChicoryEmscriptenHostInstaller {
 	public static final field Companion Lat/released/weh/bindings/chicory/ChicoryEmscriptenHostInstaller$Companion;
-	public synthetic fun <init> (Lat/released/weh/host/EmbedderHost;Lat/released/weh/bindings/chicory/memory/ChicoryMemoryProvider;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun setupEmscriptenFunctions ()Lat/released/weh/bindings/chicory/ChicoryEmscriptenHostInstaller$ChicoryEmscriptenSetupFinalizer;
 	public final fun setupEmscriptenFunctions (Ljava/lang/String;)Lat/released/weh/bindings/chicory/ChicoryEmscriptenHostInstaller$ChicoryEmscriptenSetupFinalizer;
 	public static synthetic fun setupEmscriptenFunctions$default (Lat/released/weh/bindings/chicory/ChicoryEmscriptenHostInstaller;Ljava/lang/String;ILjava/lang/Object;)Lat/released/weh/bindings/chicory/ChicoryEmscriptenHostInstaller$ChicoryEmscriptenSetupFinalizer;

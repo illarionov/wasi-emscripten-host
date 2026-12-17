@@ -50,6 +50,7 @@
          <trusted-key id="5719E50EAC5A4B1DD390B72C2A742740E08E7F8D" group="org.antlr"/>
          <trusted-key id="5CBA19E56141E78D54BF716F08A4A4958D61FC3D" group="io.kotest"/>
          <trusted-key id="5F6C2148AD4911FE308110E5F0D0AE433308B042" group="io.gitlab.arturbosch.detekt"/>
+         <trusted-key id="60200AC4AE761F1614D6C46766D68DAA073BE985" group="org.slf4j" name="slf4j-api"/>
          <trusted-key id="694621A7227D8D5289699830ABE9F3126BB741C1" group="^com[.]google($|([.].*))" regex="true"/>
          <trusted-key id="696B6199A2A9D8C29CE78CC0D041CAD2E452550F" group="com.google.protobuf"/>
          <trusted-key id="6CE63E2E1685215A995BB3020B99A4AB5DB59AA2" group="io.arrow-kt"/>
@@ -440,6 +441,11 @@
             <pgp value="6214760097DC5CFAD0175AC2C9FBAA83A8753994"/>
          </artifact>
       </component>
+      <component group="org.codehaus.woodstox" name="stax2-api" version="4.3.0">
+         <artifact name="stax2-api-4.3.0.jar">
+            <pgp value="28118C070CB22A0175A2E8D43D12CA2AC19F3181"/>
+         </artifact>
+      </component>
       <component group="org.ec4j.core" name="ec4j-core" version="0.3.0">
          <artifact name="ec4j-core-0.3.0.jar">
             <pgp value="2E92113263FC31C74CCBAAB20E91C2DE43B72BB1"/>
@@ -472,6 +478,11 @@
       </component>
       <component group="org.freemarker" name="freemarker" version="2.3.32">
          <artifact name="freemarker-2.3.32.jar">
+            <pgp value="13AC2213964ABE1D1C147C0E1939A2520BAB1D90"/>
+         </artifact>
+      </component>
+      <component group="org.freemarker" name="freemarker" version="2.3.35">
+         <artifact name="freemarker-2.3.35.jar">
             <pgp value="13AC2213964ABE1D1C147C0E1939A2520BAB1D90"/>
          </artifact>
       </component>
@@ -560,6 +571,11 @@
             <pgp value="CFBE6E7934FB211224EE1C2B0C0A9468268C79AE"/>
          </artifact>
       </component>
+      <component group="org.jetbrains" name="markdown-jvm" version="0.7.10">
+         <artifact name="markdown-jvm-0.7.10.jar">
+            <pgp value="CFBE6E7934FB211224EE1C2B0C0A9468268C79AE"/>
+         </artifact>
+      </component>
       <component group="org.jetbrains" name="markdown-jvm" version="0.7.3">
          <artifact name="markdown-jvm-0.7.3.jar">
             <pgp value="CFBE6E7934FB211224EE1C2B0C0A9468268C79AE"/>
@@ -595,6 +611,11 @@
             <pgp value="F3184BCD55F4D016E30D4C9BF42E87F9665015C9"/>
          </artifact>
       </component>
+      <component group="org.jsoup" name="jsoup" version="1.23.2">
+         <artifact name="jsoup-1.23.2.jar">
+            <pgp value="F3184BCD55F4D016E30D4C9BF42E87F9665015C9"/>
+         </artifact>
+      </component>
       <component group="org.jvnet.staxex" name="stax-ex" version="1.8.1">
          <artifact name="stax-ex-1.8.1.jar">
             <pgp value="04543577D6A9CC626239C50C7ECBD740FF06AEB5"/>
@@ -620,18 +641,18 @@
          </artifact>
       </component>
       <component group="org.nodejs" name="node" version="24.22.1">
-          <artifact name="node-24.22.1-darwin-arm64.tar.gz">
-              <sha256 value="89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7" origin="https://nodejs.org/dist/v24.22.1/SHASUMS256.txt" reason="Artifact is not signed"/>
-          </artifact>
-          <artifact name="node-24.22.1-darwin-x64.tar.gz">
-              <sha256 value="d132557e7ee2b85af08b0c8c34338e65c6430f2238d01f727728ef42dc83b035" origin="https://nodejs.org/dist/v24.22.1/SHASUMS256.txt" reason="Artifact is not signed"/>
-          </artifact>
-          <artifact name="node-24.22.1-linux-x64.tar.gz">
-              <sha256 value="eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c" origin="https://nodejs.org/dist/v24.22.1/SHASUMS256.txt" reason="Artifact is not signed"/>
-          </artifact>
-          <artifact name="node-24.22.1-win-x64.zip">
-              <sha256 value="d2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5" origin="https://nodejs.org/dist/v24.22.1/SHASUMS256.txt" reason="Artifact is not signed"/>
-          </artifact>
+         <artifact name="node-24.22.1-darwin-arm64.tar.gz">
+            <sha256 value="89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7" origin="https://nodejs.org/dist/v24.22.1/SHASUMS256.txt" reason="Artifact is not signed"/>
+         </artifact>
+         <artifact name="node-24.22.1-darwin-x64.tar.gz">
+            <sha256 value="d132557e7ee2b85af08b0c8c34338e65c6430f2238d01f727728ef42dc83b035" origin="https://nodejs.org/dist/v24.22.1/SHASUMS256.txt" reason="Artifact is not signed"/>
+         </artifact>
+         <artifact name="node-24.22.1-linux-x64.tar.gz">
+            <sha256 value="eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c" origin="https://nodejs.org/dist/v24.22.1/SHASUMS256.txt" reason="Artifact is not signed"/>
+         </artifact>
+         <artifact name="node-24.22.1-win-x64.zip">
+            <sha256 value="d2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5" origin="https://nodejs.org/dist/v24.22.1/SHASUMS256.txt" reason="Artifact is not signed"/>
+         </artifact>
       </component>
       <component group="org.opentest4j" name="opentest4j" version="1.3.0">
          <artifact name="opentest4j-1.3.0.jar">

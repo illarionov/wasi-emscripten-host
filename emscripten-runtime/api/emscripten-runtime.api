@@ -337,7 +337,6 @@ public final class at/released/weh/emcripten/runtime/function/SyscallRmdirFuncti
 
 public final class at/released/weh/emcripten/runtime/function/SyscallStatLstat64FunctionHandle : at/released/weh/emcripten/runtime/function/EmscriptenHostFunctionHandle {
 	public static final field Companion Lat/released/weh/emcripten/runtime/function/SyscallStatLstat64FunctionHandle$Companion;
-	public synthetic fun <init> (Lat/released/weh/host/EmbedderHost;ZLat/released/weh/wasm/core/HostFunction;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun execute (Lat/released/weh/wasm/core/memory/Memory;II)I
 }
 

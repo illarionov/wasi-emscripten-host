@@ -16,7 +16,6 @@ public final class at/released/weh/bindings/graalvm241/GraalvmEmscriptenWorkerTh
 
 public final class at/released/weh/bindings/graalvm241/GraalvmHostFunctionInstaller {
 	public static final field Companion Lat/released/weh/bindings/graalvm241/GraalvmHostFunctionInstaller$Companion;
-	public synthetic fun <init> (Lat/released/weh/host/EmbedderHost;Lorg/graalvm/polyglot/Context;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun setupEmscriptenFunctions ()Lat/released/weh/bindings/graalvm241/GraalvmHostFunctionInstaller$GraalvmEmscriptenFinalizer;
 	public final fun setupEmscriptenFunctions (Ljava/lang/String;)Lat/released/weh/bindings/graalvm241/GraalvmHostFunctionInstaller$GraalvmEmscriptenFinalizer;
 	public final fun setupEmscriptenFunctions (Ljava/lang/String;Lat/released/weh/bindings/graalvm241/memory/MemorySource;)Lat/released/weh/bindings/graalvm241/GraalvmHostFunctionInstaller$GraalvmEmscriptenFinalizer;

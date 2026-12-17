@@ -1,5 +1,6 @@
 pluginManagement {
     includeBuild("build-logic/settings")
+    includeBuild("build-logic/project")
 }
 
 plugins {
@@ -16,16 +17,16 @@ buildscript {
     dependencies {
         classpath("com.android.tools.build:gradle:9.5.3")
         classpath("com.github.node-gradle:gradle-node-plugin:7.1.0")
-        classpath("com.vanniktech:gradle-maven-publish-plugin:0.34.0")
+        classpath("com.vanniktech:gradle-maven-publish-plugin:0.37.0")
         classpath("dev.drewhamilton.poko:poko-gradle-plugin:0.23.2")
-        classpath("org.jetbrains.dokka:org.jetbrains.dokka.gradle.plugin:2.0.0")
+        classpath("org.jetbrains.dokka:org.jetbrains.dokka.gradle.plugin:2.3.1")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
         classpath("org.jetbrains.kotlin:kotlin-serialization:2.5.0")
         classpath(
             "org.jetbrains.kotlinx.binary-compatibility-validator:" +
                     "org.jetbrains.kotlinx.binary-compatibility-validator.gradle.plugin:0.18.1",
         )
-        classpath("org.jetbrains.kotlinx:atomicfu-gradle-plugin:0.29.0")
+        classpath("org.jetbrains.kotlinx:atomicfu-gradle-plugin:0.33.0")
     }
 }
 

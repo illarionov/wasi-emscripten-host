@@ -28,7 +28,6 @@ public final class at/released/weh/bindings/graalvm241/memory/MemorySource$Impor
 
 public final class at/released/weh/bindings/graalvm241/memory/MemorySpec {
 	public static final field Companion Lat/released/weh/bindings/graalvm241/memory/MemorySpec$Companion;
-	public synthetic fun <init> (Lat/released/weh/wasm/core/memory/Pages;Lat/released/weh/wasm/core/memory/Pages;ZZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxSize ()Lat/released/weh/wasm/core/memory/Pages;
 	public final fun getMinSize ()Lat/released/weh/wasm/core/memory/Pages;
