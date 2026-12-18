@@ -116,7 +116,7 @@ internal class WasiFunctionsGenerator(
         |    } else {
         |        emptyList()
         |    },
-        |),⇤⇤
+        |)⇤⇤
         |
         """.trimMargin(),
         WehWasmCoreClassName.HOST_FUNCTION_TYPE,
