@@ -24,7 +24,6 @@ import at.released.weh.filesystem.path.real.windows.WindowsPathType.UNC
 import at.released.weh.filesystem.path.real.windows.getWindowsPathType
 import at.released.weh.host.platform.windows.test.RTL_PATH_TYPE
 import at.released.weh.host.platform.windows.test.RtlDetermineDosPathNameType_U
-import io.kotest.common.runBlocking
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.char
 import io.kotest.property.arbitrary.charArray
@@ -33,6 +32,7 @@ import io.kotest.property.checkAll
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.placeTo
 import kotlinx.cinterop.utf16
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 
 class WindowsPathTypeTest {
@@ -58,7 +58,7 @@ class WindowsPathTypeTest {
             Arb.char(TEST_PATH_CHARACTERS.map { it..it }),
         )
 
-        checkAll<CharArray>(checkGen) { pathArray ->
+        checkAll(checkGen) { pathArray ->
             val path = pathArray.concatToString()
             val windowsPathType = getWindowsPathType(path)
             val rtlPathType = determineDosPathType(path)
