@@ -15,7 +15,7 @@ import at.released.weh.filesystem.model.IntFileDescriptor
 import at.released.weh.filesystem.op.FileSystemOperation
 
 public class RunWithChannelFd<R>(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
     public val block: (
         channel: Either<BadFileDescriptor, NioFileChannel>,

@@ -70,10 +70,10 @@ private fun Array<out Any?>.argsToValues(): List<NumberValue<*>> {
             when (val arg = this[idx]) {
                 is Int -> NumberValue.I32(arg)
                 is UInt -> NumberValue.I32(arg.toInt())
-                is Long -> NumberValue.I64(arg.toLong())
+                is Long -> NumberValue.I64(arg)
                 is ULong -> NumberValue.I64(arg.toLong())
-                is Float -> NumberValue.F32(arg.toFloat())
-                is Double -> NumberValue.F64(arg.toDouble())
+                is Float -> NumberValue.F32(arg)
+                is Double -> NumberValue.F64(arg)
                 else -> error("Unsupported argument type $arg")
             }
         }

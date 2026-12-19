@@ -14,7 +14,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
 
 @WasiEmscriptenHostDataModel
 public class ReadDirFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
     public val startPosition: DirSequenceStartPosition = DirSequenceStartPosition.Start,
 ) {

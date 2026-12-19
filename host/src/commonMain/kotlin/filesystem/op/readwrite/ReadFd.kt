@@ -14,7 +14,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
 
 @WasiEmscriptenHostDataModel
 public class ReadFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
     public val iovecs: List<FileSystemByteBuffer>,
     public val strategy: ReadWriteStrategy = ReadWriteStrategy.CurrentPosition,

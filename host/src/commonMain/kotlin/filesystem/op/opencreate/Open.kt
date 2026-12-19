@@ -33,13 +33,13 @@ public class Open(
     public val path: VirtualPath,
     public val baseDirectory: BaseDirectory = CurrentWorkingDirectory,
 
-    @OpenFileFlagsType
+    @param:OpenFileFlagsType
     public val openFlags: OpenFileFlags,
 
-    @FdflagsType
+    @param:FdflagsType
     public val fdFlags: Fdflags,
 
-    @FileMode
+    @param:FileMode
     public val mode: Int? = null,
 
     public val rights: FdRightsBlock? = null,

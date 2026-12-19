@@ -19,7 +19,7 @@ public class Mkdir(
     public val path: VirtualPath,
     public val baseDirectory: BaseDirectory = CurrentWorkingDirectory,
 
-    @FileMode
+    @param:FileMode
     public val mode: Int,
     public val failIfExists: Boolean = true,
 ) {

@@ -21,7 +21,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
  */
 @WasiEmscriptenHostDataModel
 public class TruncateFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
     public val length: Long,
 ) {

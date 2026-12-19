@@ -23,7 +23,7 @@ internal fun StructStat.packTo(sink: Sink): Unit = sink.run {
     writeIntLe(usedId.toInt()) // 12
     writeIntLe(groupId.toInt()) // 16
     writeIntLe(specialFileDeviceId.toInt()) // 20
-    writeLongLe(size.toLong()) // 24
+    writeLongLe(size) // 24
     writeIntLe(4096) // 32
     writeIntLe(blocks.toInt()) // 36
 

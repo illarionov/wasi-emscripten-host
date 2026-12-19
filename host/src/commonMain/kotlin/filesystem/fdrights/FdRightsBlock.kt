@@ -13,10 +13,10 @@ import at.released.weh.filesystem.fdrights.FdRightsFlag.FILE_BASE_RIGHTS
 
 @WasiEmscriptenHostDataModel
 public class FdRightsBlock(
-    @FdRightsType
+    @param:FdRightsType
     public val rights: FdRights,
 
-    @FdRightsType
+    @param:FdRightsType
     public val rightsInheriting: FdRights,
 ) {
     override fun toString(): String {

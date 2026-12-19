@@ -17,7 +17,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
  */
 @WasiEmscriptenHostDataModel
 public class PrestatFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
 ) {
     public companion object : FileSystemOperation<PrestatFd, PrestatError, PrestatResult> {

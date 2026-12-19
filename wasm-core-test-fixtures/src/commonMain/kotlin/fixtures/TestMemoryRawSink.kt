@@ -15,7 +15,7 @@ import kotlinx.io.readTo
 internal class TestMemoryRawSink(
     private val memory: TestMemory,
     @IntWasmPtr baseAddr: WasmPtr,
-    @IntWasmPtr val toAddrExclusive: WasmPtr,
+    @param:IntWasmPtr val toAddrExclusive: WasmPtr,
 ) : RawSink {
     @IntWasmPtr
     public var baseAddr: WasmPtr = baseAddr

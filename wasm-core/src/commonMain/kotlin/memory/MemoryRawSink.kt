@@ -12,10 +12,10 @@ import kotlinx.io.Buffer
 import kotlinx.io.RawSink
 
 public abstract class MemoryRawSink(
-    @IntWasmPtr
+    @param:IntWasmPtr
     protected var baseAddr: WasmPtr,
 
-    @IntWasmPtr
+    @param:IntWasmPtr
     protected val toAddrExclusive: WasmPtr,
 ) : RawSink {
     private var isClosed: Boolean = false
