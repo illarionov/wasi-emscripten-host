@@ -18,24 +18,22 @@ internal fun chicoryWasiMemoryReaderProvider(
     chicoryMemoryProvider: ChicoryMemoryProvider,
     fileSystem: FileSystem,
 ): (Instance) -> WasiMemoryReader = ChicoryLazyMemoryInstance(chicoryMemoryProvider, fileSystem) { memory, fs ->
-    val optimizedReader = if (memory is ChicoryMemoryAdapter) {
-        tryCreateWasiMemoryReaderWriter(memory.wasmMemory, fs)
+    if (memory is ChicoryMemoryAdapter) {
+        ChicoryWasiMemoryOperations(memory.wasmMemory, fs)
     } else {
-        null
+        DefaultWasiMemoryReader(memory, fs)
     }
-    optimizedReader ?: DefaultWasiMemoryReader(memory, fs)
 }
 
 internal fun chicoryWasiMemoryWriterProvider(
     chicoryMemoryProvider: ChicoryMemoryProvider,
     fileSystem: FileSystem,
 ): (Instance) -> WasiMemoryWriter = ChicoryLazyMemoryInstance(chicoryMemoryProvider, fileSystem) { memory, fs ->
-    val optimizedWriter = if (memory is ChicoryMemoryAdapter) {
-        tryCreateWasiMemoryReaderWriter(memory.wasmMemory, fs)
+    if (memory is ChicoryMemoryAdapter) {
+        ChicoryWasiMemoryOperations(memory.wasmMemory, fs)
     } else {
-        null
+        DefaultWasiMemoryWriter(memory, fs)
     }
-    optimizedWriter ?: DefaultWasiMemoryWriter(memory, fs)
 }
 
 private class ChicoryLazyMemoryInstance<R : Any>(

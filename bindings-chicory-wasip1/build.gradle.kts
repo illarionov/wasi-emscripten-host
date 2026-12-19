@@ -31,6 +31,7 @@ kotlin {
             implementation(libs.kotlinx.io)
         }
         commonTest.dependencies {
+            implementation(projects.hostTestFixtures)
             implementation(kotlin("test"))
             implementation(libs.assertk)
         }
