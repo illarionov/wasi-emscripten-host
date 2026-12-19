@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -21,7 +21,6 @@ import javax.inject.Inject
 private const val VERSION_PROPERTIES_PATH = "config/version.properties"
 
 internal fun Project.createWehVersionsExtension(): WehVersionsExtension {
-    @Suppress("UnstableApiUsage")
     val configFilePath: RegularFile = layout.settingsDirectory.file(VERSION_PROPERTIES_PATH)
     return extensions.create<WehVersionsExtension>("wehVersions", configFilePath)
 }

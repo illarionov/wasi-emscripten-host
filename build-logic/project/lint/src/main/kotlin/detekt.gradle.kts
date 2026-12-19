@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -28,7 +28,6 @@ val detektCheck = tasks.register("detektCheck", Detekt::class) {
                 it.name.endsWith(".kt") || it.name.endsWith(".kts")
             },
     )
-    @Suppress("UnstableApiUsage")
     basePath = layout.settingsDirectory.toString()
 
     parallel = true
