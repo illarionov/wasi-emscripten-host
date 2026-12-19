@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,7 +7,6 @@
 package at.released.weh.bindings.chicory.memory
 
 import arrow.core.Either
-import at.released.weh.bindings.chicory.ext.trySetAccessibleCompat
 import at.released.weh.filesystem.FileSystem
 import at.released.weh.filesystem.error.ReadError
 import at.released.weh.filesystem.error.WriteError
@@ -21,89 +20,53 @@ import at.released.weh.wasi.preview1.memory.WasiMemoryReader
 import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
 import at.released.weh.wasi.preview1.type.Ciovec
 import at.released.weh.wasi.preview1.type.Iovec
-import com.dylibso.chicory.runtime.ByteArrayMemory
-import com.dylibso.chicory.runtime.ByteBufferMemory
 import com.dylibso.chicory.runtime.Memory
-import java.lang.invoke.MethodHandle
-import java.lang.invoke.MethodHandles
-import java.lang.reflect.Field
-import java.nio.ByteBuffer
 
-@Suppress("ReturnCount", "SwallowedException")
-internal fun tryCreateWasiMemoryReaderWriter(
-    memory: Memory,
-    fileSystem: FileSystem,
-): ChicoryWasiMemoryOperations? {
-    return try {
-        val bufferField: Field = memory.javaClass.getDeclaredField("buffer")
-        when {
-            memory is ByteBufferMemory && ByteBuffer::class.java.isAssignableFrom(bufferField.type) ->
-                ChicoryByteBufferWasiMemoryOperations(memory, fileSystem)
-
-            memory is ByteArrayMemory && ByteArray::class.java.isAssignableFrom(bufferField.type) ->
-                ChicoryByteArrayWasiMemoryOperations(memory, fileSystem)
-
-            else -> null
-        }
-    } catch (nsfe: NoSuchFieldException) {
-        null
-    } catch (se: SecurityException) {
-        null
-    }
-}
-
-internal interface ChicoryWasiMemoryOperations : WasiMemoryWriter, WasiMemoryReader
-
-private class ChicoryByteBufferWasiMemoryOperations(
-    private val memory: ByteBufferMemory,
+/**
+ * Reads and writes WASI vectors directly in Chicory's memory pages when possible.
+ * This avoids copying data between Wasm memory and temporary file system buffers.
+ *
+ * If [ChicoryMemoryPages] cannot access the page table or map every vector, the entire
+ * request falls back to copying through [Memory.write] or [Memory.readBytes]. We choose
+ * the path before starting I/O so a partial transfer is never repeated.
+ */
+internal class ChicoryWasiMemoryOperations(
+    private val memory: Memory,
     private val fileSystem: FileSystem,
-) : ChicoryWasiMemoryOperations {
-    override fun read(fd: FileDescriptor, strategy: ReadWriteStrategy, iovecs: List<Iovec>): Either<ReadError, ULong> {
-        val memoryBuffer = BYTE_BUFFER_MEMORY_BUFFER_HANDLE.invoke(memory) as ByteBuffer
-        val bbufs = iovecs.map { iovec ->
-            FileSystemByteBuffer(
-                memoryBuffer.array(),
-                memoryBuffer.arrayOffset() + iovec.buf,
-                iovec.bufLen,
-            )
-        }
-        return fileSystem.execute(ReadFd, ReadFd(fd, bbufs, strategy))
-    }
+) : WasiMemoryWriter, WasiMemoryReader {
+    private val pages = ChicoryMemoryPages.tryCreate(memory)
 
-    override fun write(
+    override fun read(
         @IntFileDescriptor fd: FileDescriptor,
         strategy: ReadWriteStrategy,
-        cioVecs: List<Ciovec>,
-    ): Either<WriteError, ULong> {
-        val memoryBuffer: ByteBuffer = BYTE_BUFFER_MEMORY_BUFFER_HANDLE.invoke(memory) as ByteBuffer
-        val bbufs = cioVecs.map { ciovec ->
-            FileSystemByteBuffer(
-                memoryBuffer.array(),
-                memoryBuffer.arrayOffset() + ciovec.buf,
-                ciovec.bufLen,
+        iovecs: List<Iovec>,
+    ): Either<ReadError, ULong> {
+        // Try page slices first so the file system can write directly into Wasm memory without temporary arrays.
+        pages?.readBuffers(iovecs)?.let { direct: List<FileSystemByteBuffer> ->
+            return fileSystem.execute(
+                operation = ReadFd,
+                input = ReadFd(fd, direct, strategy),
             )
         }
-        return fileSystem.execute(WriteFd, WriteFd(fd, bbufs, strategy))
-    }
 
-    companion object {
-        @JvmStatic
-        val BYTE_BUFFER_MEMORY_BUFFER_HANDLE: MethodHandle =
-            ByteBufferMemory::class.java.getDeclaredField("buffer").let {
-                it.trySetAccessibleCompat()
-                MethodHandles.lookup().unreflectGetter(it)
+        // If any slice is unavailable, read into temporary arrays and copy the data through Chicory's public API.
+        val memorySize = memory.pages().toLong() * Memory.PAGE_SIZE
+        val buffers = iovecs.map { iovec ->
+            require(iovec.buf >= 0 && iovec.bufLen >= 0 && iovec.buf.toLong() + iovec.bufLen <= memorySize) {
+                "Out of bounds memory access"
             }
-    }
-}
-
-private class ChicoryByteArrayWasiMemoryOperations(
-    private val memory: ByteArrayMemory,
-    private val fileSystem: FileSystem,
-) : ChicoryWasiMemoryOperations {
-    override fun read(fd: FileDescriptor, strategy: ReadWriteStrategy, iovecs: List<Iovec>): Either<ReadError, ULong> {
-        val memoryArray = BYTE_ARRAY_MEMORY_BUFFER_HANDLE.invoke(memory) as ByteArray
-        val bbufs = iovecs.map { iovec -> FileSystemByteBuffer(memoryArray, iovec.buf, iovec.bufLen) }
-        return fileSystem.execute(ReadFd, ReadFd(fd, bbufs, strategy))
+            FileSystemByteBuffer(ByteArray(iovec.bufLen))
+        }
+        return fileSystem.execute(
+            operation = ReadFd,
+            input = ReadFd(fd, buffers, strategy),
+        ).onRight { bytesRead ->
+            copyBytesReadToWasmMemory(
+                sourceBuffers = buffers,
+                destinations = iovecs,
+                bytesRead = bytesRead,
+            )
+        }
     }
 
     override fun write(
@@ -111,16 +74,48 @@ private class ChicoryByteArrayWasiMemoryOperations(
         strategy: ReadWriteStrategy,
         cioVecs: List<Ciovec>,
     ): Either<WriteError, ULong> {
-        val memoryArray: ByteArray = BYTE_ARRAY_MEMORY_BUFFER_HANDLE.invoke(memory) as ByteArray
-        val bbufs = cioVecs.map { ciovec -> FileSystemByteBuffer(memoryArray, ciovec.buf, ciovec.bufLen) }
-        return fileSystem.execute(WriteFd, WriteFd(fd, bbufs, strategy))
+        // Try page slices first so the file system can read Wasm memory without copying it into temporary arrays.
+        pages?.writeBuffers(cioVecs)?.let { direct: List<FileSystemByteBuffer> ->
+            return fileSystem.execute(
+                operation = WriteFd,
+                input = WriteFd(fd, direct, strategy),
+            )
+        }
+
+        // If any slice is unavailable, copy all vectors through Chicory's public API.
+        val buffers = cioVecs.map { ciovec ->
+            FileSystemByteBuffer(memory.readBytes(ciovec.buf, ciovec.bufLen))
+        }
+        return fileSystem.execute(
+            operation = WriteFd,
+            input = WriteFd(fd, buffers, strategy),
+        )
     }
 
-    companion object {
-        @JvmStatic
-        val BYTE_ARRAY_MEMORY_BUFFER_HANDLE: MethodHandle = ByteArrayMemory::class.java.getDeclaredField("buffer").let {
-            it.trySetAccessibleCompat()
-            MethodHandles.lookup().unreflectGetter(it)
+    /**
+     * Copies exactly [bytesRead] bytes across the corresponding [sourceBuffers] and [destinations] in order.
+     * After a short read, all guest memory beyond the last byte read stays unchanged.
+     */
+    private fun copyBytesReadToWasmMemory(
+        sourceBuffers: List<FileSystemByteBuffer>,
+        destinations: List<Iovec>,
+        bytesRead: ULong,
+    ) {
+        var remaining = bytesRead
+        for (index in sourceBuffers.indices) {
+            if (remaining == 0UL) {
+                break
+            }
+            val buffer = sourceBuffers[index]
+            val bytesToCopy = remaining.coerceAtMost(buffer.length.toULong())
+            @Suppress("CommentWrapping")
+            memory.write(
+                /* addr = */ destinations[index].buf,
+                /* data = */ buffer.array,
+                /* offset = */ buffer.offset,
+                /* size = */ bytesToCopy.toInt(),
+            )
+            remaining -= bytesToCopy
         }
     }
 }

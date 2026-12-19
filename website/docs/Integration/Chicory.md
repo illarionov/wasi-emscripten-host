@@ -19,7 +19,7 @@ Key Features:
   
 This integration allows you to run WebAssembly binaries that use either WASI Preview 1 or Emscripten functions on the JVM with Chicory.
 
-Compatible with version **[1.5.1][Chicory_version]** of Chicory.
+Compatible with version **[1.7.5][Chicory_version]** of Chicory.
 
 ## WASI Preview 1 Bindings Integration
 
@@ -35,7 +35,7 @@ Add the required dependencies:
 ```kotlin
 dependencies {
     implementation("at.released.weh:bindings-chicory-wasip1:0.6.0")
-    implementation("com.dylibso.chicory:runtime:1.5.1")
+    implementation("com.dylibso.chicory:runtime:1.7.5")
 }
 ```
     </TabItem>
@@ -51,7 +51,7 @@ dependencies {
     <dependency>
         <groupId>com.dylibso.chicory</groupId>
         <artifactId>runtime</artifactId>
-        <version>1.5.1</version>
+        <version>1.7.5</version>
     </dependency>
 </dependencies>
 ```
@@ -186,7 +186,7 @@ Add the required dependencies:
 ```kotlin
 dependencies {
     implementation("at.released.weh:bindings-chicory-emscripten:0.6.0")
-    implementation("com.dylibso.chicory:runtime:1.5.1")
+    implementation("com.dylibso.chicory:runtime:1.7.5")
 }
 ```
     </TabItem>
@@ -202,7 +202,7 @@ dependencies {
     <dependency>
         <groupId>com.dylibso.chicory</groupId>
         <artifactId>runtime</artifactId>
-        <version>1.5.1</version>
+        <version>1.7.5</version>
     </dependency>
 </dependencies>
 ```
@@ -342,12 +342,10 @@ You can also check out samples in the repository:
 
 ## Optimizations
 
-Chicory also supports Ahead-Of-Time (AOT) optimization of executable WebAssembly code, 
-both at runtime and at build time.
-For the latest updates, visit this link: [chicory/aot]
+Chicory can compile WebAssembly modules to Java bytecode [at runtime](https://chicory.dev/docs/usage/runtime-compiler/)
+or [at build time](https://chicory.dev/docs/usage/build-time-compiler/).
 
 [Chicory]: https://chicory.dev/
-[Chicory_version]: https://github.com/dylibso/chicory/releases/tag/1.5.1
+[Chicory_version]: https://github.com/dylibso/chicory/releases/tag/1.7.5
 [samples/wasm-gradle/app-chicory]: https://github.com/illarionov/wasi-emscripten-host/tree/main/samples/wasm-gradle
 [samples/wasm-maven/chicory-maven]: https://github.com/illarionov/wasi-emscripten-host/tree/main/samples/wasm-maven
-[chicory/aot]: https://chicory.dev/docs/experimental/aot

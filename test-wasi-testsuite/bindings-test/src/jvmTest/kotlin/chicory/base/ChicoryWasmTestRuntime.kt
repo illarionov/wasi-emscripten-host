@@ -77,7 +77,7 @@ class ChicoryWasmTestRuntime(
      * ChicoryWasmTestRuntime configured to use [ByteArrayMemory]
      */
     class ByteArrayMemoryFactory : WasmTestRuntime.Factory {
-        override fun invoke(): WasmTestRuntime = ChicoryWasmTestRuntime(useByteArrayMemory = false)
+        override fun invoke(): WasmTestRuntime = ChicoryWasmTestRuntime(useByteArrayMemory = true)
         override fun close() = Unit
     }
 

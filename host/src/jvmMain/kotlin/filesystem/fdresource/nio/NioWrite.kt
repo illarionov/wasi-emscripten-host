@@ -50,7 +50,7 @@ private fun NioFileChannel.writeDoNotChangePosition(
             position += bytesWritten
             totalBytesWritten += bytesWritten.toULong()
         }
-        if (bytesWritten < byteBuffer.limit()) {
+        if (bytesWritten < ciovec.length) {
             break
         }
     }

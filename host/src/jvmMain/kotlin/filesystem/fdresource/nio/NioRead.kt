@@ -47,7 +47,7 @@ private fun NioFileChannel.readDoNotChangePosition(
             offset += bytesRead
             totalBytesRead += bytesRead.toULong()
         }
-        if (bytesRead < byteBuffer.limit()) {
+        if (bytesRead < iovec.length) {
             break
         }
     }
