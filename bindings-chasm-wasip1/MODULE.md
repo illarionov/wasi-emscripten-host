@@ -9,55 +9,78 @@ Implementation of WASI Preview 1 host functions for [Chasm] WebAssembly runtime.
 Use [ChasmWasiPreview1Builder](https://weh.released.at/api/bindings-chasm-wasip1/at.released.weh.bindings.chasm.wasip1/-chasm-wasi-preview1-builder/index.html)
 to set up host functions.
 
+Run the sample with `./gradlew :app-chasm-wasip1:jvmRun` from `samples/wasm-gradle`.
+
 ```kotlin
-import at.released.weh.bindings.chasm.exception.ProcExitException
 import at.released.weh.bindings.chasm.wasip1.ChasmWasiPreview1Builder
 import at.released.weh.host.EmbedderHost
+import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
-import io.github.charlietap.chasm.embedding.shapes.Import
 import io.github.charlietap.chasm.embedding.shapes.Store
-import io.github.charlietap.chasm.embedding.shapes.flatMap
-import io.github.charlietap.chasm.embedding.shapes.fold
+import io.github.charlietap.chasm.embedding.shapes.expect
+import io.github.charlietap.chasm.embedding.shapes.onError
 import io.github.charlietap.chasm.embedding.store
 
-// Create Host and run code
-EmbedderHost {
-    fileSystem {
-        addPreopenedDirectory(".", "/data")
+fun main() {
+    // Load the WebAssembly binary from the application resources.
+    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld_wasi.wasm"))
+        .readBytes()
+
+    // Create the host and run the code.
+    EmbedderHost {
+        fileSystem {
+            // Make the current directory available to the guest as /data.
+            addPreopenedDirectory(".", "/data")
+        }
+    }.use { embedderHost ->
+        val store = store()
+        try {
+            executeCode(embedderHost, store, wasmBinary)
+        } finally {
+            // Release the store and its WebAssembly memory, even if execution fails.
+            dropStore(store)
+        }
     }
-}.use {
-    executeCode(it, wasmBinary)
 }
 
-fun executeCode(embedderHost: EmbedderHost, wasmBinary: ByteArray): Int {
-    val store: Store = store()
-
-    // Prepare WASI host imports
-    val wasiImports: List<Import> = ChasmWasiPreview1Builder(store) {
+private fun executeCode(embedderHost: EmbedderHost, store: Store, wasmBinary: ByteArray) {
+    // Prepare the WASI host imports.
+    val wasiImports = ChasmWasiPreview1Builder(store) {
         host = embedderHost
     }.build()
 
-    // Instantiate the WebAssembly module
-    val instance = module(wasmBinary)
-        .flatMap { module -> instance(store, module, wasiImports) }
-        .fold(
-            onSuccess = { it },
-            onError = { error("Can node instantiate WebAssembly binary: $it") },
-        )
+    // Instantiate the WebAssembly module with the WASI imports.
+    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
+    val instance = instance(store, module, wasiImports).expect("Cannot instantiate WebAssembly module")
 
-    // Execute code
-    try {
-        invoke(store, instance, "_start").fold(
-            onSuccess = { it },
-            onError = { error("main() failed") },
-        )
-    } catch (pre: ProcExitException) {
-        return pre.exitCode
+    // Execute the WASI entry point.
+    invoke(store, instance, "_start").onError { failure ->
+        // Chasm also reports a normal WASI proc_exit(0) as a host function error.
+        check(failure.error == "HostFunctionError(error=0)") { "_start failed: $failure" }
     }
-    return 0
 }
 ```
+
+## Memory selection
+
+During each WASI call, Chasm gives the host access to the calling module's memory.
+WEH uses **memory 0** by default, even if the guest doesn't export it. For a guest with
+one memory this works whether the guest defines or imports it.
+
+If the guest uses a different memory for [WASI buffers](https://weh.released.at/Memory#how-wasi-preview-1-accesses-memory),
+set `memoryProvider`. For example, if you supply a Chasm `Memory` called `guestMemory`
+as a guest import, return that same object from the same `Store`.
+
+```kotlin
+val wasiImports = ChasmWasiPreview1Builder(store) {
+    host = embedderHost
+    memoryProvider = { guestMemory }
+}.build()
+```
+
+See [Chasm's host functions and linear memory](https://github.com/CharlieTap/chasm/releases/tag/2.0.0#host-functions)
+for details on how Chasm exposes memory to host functions.
 
 [Chasm]: https://github.com/CharlieTap/chasm

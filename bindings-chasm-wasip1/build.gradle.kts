@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -22,7 +22,6 @@ kotlin {
     jvm()
     iosSimulatorArm64()
     iosArm64()
-    iosX64()
     linuxArm64()
     linuxX64()
     macosArm64()
@@ -35,9 +34,9 @@ kotlin {
             implementation(projects.commonUtil)
             implementation(projects.wasmWasiPreview1)
             implementation(libs.kotlinx.io)
-            compileOnly(libs.chasm.memory)
         }
         commonTest.dependencies {
+            implementation(projects.hostTestFixtures)
             implementation(kotlin("test"))
             implementation(libs.assertk)
         }

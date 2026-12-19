@@ -7,12 +7,10 @@
 package at.released.weh.bindings.chasm.wasip1
 
 import at.released.weh.bindings.chasm.dsl.ChasmHostFunctionDsl
-import at.released.weh.bindings.chasm.memory.ChasmMemoryAdapter
+import at.released.weh.bindings.chasm.memory.ChasmMemoryProvider
 import at.released.weh.bindings.chasm.module.wasi.createWasiPreview1HostFunctions
 import at.released.weh.host.EmbedderHost
 import at.released.weh.host.EmbedderHostBuilder
-import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryReader
-import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryWriter
 import at.released.weh.wasm.core.WasmModules
 import io.github.charlietap.chasm.embedding.shapes.Import
 import io.github.charlietap.chasm.embedding.shapes.Memory
@@ -21,9 +19,9 @@ import io.github.charlietap.chasm.embedding.shapes.Store
 /**
  * WASI Preview 1 host function installer.
  *
- * Sets up WebAssembly host imports that provide the Emscripten env and WASI Preview 1 implementations.
+ * Sets up WebAssembly host imports for WASI Preview 1.
  *
- * To create a new instance, use [ChasmWasiPreview1Builder()][Companion.invoke].
+ * To create a new instance, use [ChasmWasiPreview1Builder(store)][Companion.invoke].
  *
  * Usage example:
  *
@@ -42,14 +40,9 @@ public class ChasmWasiPreview1Builder private constructor(
     public fun build(
         moduleName: String = WasmModules.WASI_SNAPSHOT_PREVIEW1_MODULE_NAME,
     ): List<Import> {
-        val memory = ChasmMemoryAdapter(store, memoryProvider)
-        val wasiMemoryReader = DefaultWasiMemoryReader(memory, host.fileSystem)
-        val wasiMemoryWriter = DefaultWasiMemoryWriter(memory, host.fileSystem)
         return createWasiPreview1HostFunctions(
             store = store,
-            memory = memory,
-            wasiMemoryReader = wasiMemoryReader,
-            wasiMemoryWriter = wasiMemoryWriter,
+            memoryProvider = ChasmMemoryProvider(store, memoryProvider),
             host = host,
             moduleName = moduleName,
         ) + createCustomWasiPreview1HostFunctions(store, moduleName)

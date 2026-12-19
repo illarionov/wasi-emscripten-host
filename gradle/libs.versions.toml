@@ -7,7 +7,7 @@ antlr4 = "4.13.2"
 atomicfu = "0.33.0"
 arrow = "2.4.0"
 assertk = "0.28.1"
-chasm = "1.0.0"
+chasm = "2.5.0"
 chicory = "1.7.5"
 detekt = "1.23.8"
 dokka = "2.3.1"
@@ -31,8 +31,6 @@ antlr4-runtime = { group = "org.antlr", name = "antlr4-runtime", version.ref = "
 arrow-core = { group = "io.arrow-kt", name = "arrow-core", version.ref = "arrow" }
 assertk = { group = "com.willowtreeapps.assertk", name = "assertk", version.ref = "assertk" }
 chasm = { group = "io.github.charlietap.chasm", name = "chasm", version.ref = "chasm" }
-chasm-memory = { group = "io.github.charlietap.chasm", name = "memory", version.ref = "chasm" }
-chasm-runtime = { group = "io.github.charlietap.chasm", name = "runtime", version.ref = "chasm" }
 chicory-runtime = { group = "com.dylibso.chicory", name = "runtime", version.ref = "chicory" }
 chicory-wasi = { group = "com.dylibso.chicory", name = "wasi", version.ref = "chicory" }
 graalvm241-polyglot-polyglot = { group = "org.graalvm.polyglot", name = "polyglot", version.ref = "graalvm241" }

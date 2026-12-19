@@ -6,7 +6,17 @@ Kotlin Multiplatform implementation of WebAssembly host functions from WASI Prev
 It is designed to execute WebAssembly binaries compiled using the Emscripten toolchain on JVM/Multiplatform WebAssembly
 runtimes such as [GraalVM][GraalWasm], [Chicory], and [Chasm].
 
-For more information, visit the project website: [weh.released.at](https://weh.released.at)
+## Documentation
+
+To install the bindings and run a WASI program, follow the guide for
+[Chasm](https://weh.released.at/Integration/Chasm), [Chicory](https://weh.released.at/Integration/Chicory)
+or [GraalWasm](https://weh.released.at/Integration/GraalVM).
+
+* [WASI Preview 1](https://weh.released.at/WASIP1) covers supported functions and how the host handles file access.
+* [WebAssembly memory](https://weh.released.at/Memory) explains how to inspect a module and supply memory to it.
+* [Emscripten environment](https://weh.released.at/Emscripten) shows how to compile a C++ program and lists the available host functions.
+
+See the full documentation at [weh.released.at](https://weh.released.at/).
 
 [Emscripten]: https://emscripten.org/
 [Chasm]: https://github.com/CharlieTap/chasm

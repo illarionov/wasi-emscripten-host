@@ -8,7 +8,7 @@ Implementation of WASI Preview 1 host functions for the [Chicory] JVM WebAssembl
 
 ## Usage
 
-Use [ChasmWasiPreview1Builder](https://weh.released.at/api/bindings-chicory-wasip1/at.released.weh.bindings.chicory.wasip1/-chicory-wasi-preview1-builder/index.html)
+Use [ChicoryWasiPreview1Builder](https://weh.released.at/api/bindings-chicory-wasip1/at.released.weh.bindings.chicory.wasip1/-chicory-wasi-preview1-builder/index.html)
 to set up host functions.
 
 ```kotlin
@@ -19,7 +19,7 @@ import com.dylibso.chicory.runtime.HostFunction
 import com.dylibso.chicory.runtime.ImportValues
 import com.dylibso.chicory.runtime.Instance
 import com.dylibso.chicory.wasm.Parser
-import com.dylibso.chicory.wasm.WasmModule
+import java.io.File
 
 // Create Host and run code
 EmbedderHost {
@@ -37,7 +37,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
 
     // Instantiate the WebAssembly module
     val instance = Instance
-        .builder(wasmModule)
+        .builder(Parser.parse(File("helloworld_wasi.wasm")))
         .withImportValues(hostImports)
         .withInitialize(true)
         .withStart(false)
@@ -51,5 +51,15 @@ private fun executeCode(embedderHost: EmbedderHost) {
     }
 }
 ```
+
+## Memory selection
+
+By default, WEH accesses [WASI buffers](https://weh.released.at/Memory#how-wasi-preview-1-accesses-memory)
+through `instance.memory()` on the calling Chicory instance. The binding doesn't look up
+an export by name. If the guest imports memory, supply it when building the instance.
+
+To customize how WEH accesses the bytes, set `memoryProvider` on `ChicoryWasiPreview1Builder`.
+A `ChicoryMemoryProvider` receives the calling `Instance` and returns a WEH `Memory`
+that reads and writes the guest's buffers.
 
 [Chicory]: https://github.com/dylibso/chicory

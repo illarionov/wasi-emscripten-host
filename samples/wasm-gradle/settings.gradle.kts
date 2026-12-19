@@ -1,5 +1,5 @@
 plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version ("0.10.0")
+    id("org.gradle.toolchains.foojay-resolver-convention") version ("1.0.0")
 }
 
 dependencyResolutionManagement {
@@ -16,3 +16,11 @@ include("app-chicory-emscripten")
 include("app-chicory-wasip1")
 include("app-chasm-emscripten")
 include("app-chasm-wasip1")
+
+// Run the Chasm examples against the bindings in this checkout.
+includeBuild("../..") {
+    dependencySubstitution {
+        substitute(module("at.released.weh:bindings-chasm-wasip1")).using(project(":bindings-chasm-wasip1"))
+        substitute(module("at.released.weh:bindings-chasm-emscripten")).using(project(":bindings-chasm-emscripten"))
+    }
+}

@@ -30,8 +30,8 @@ kotlin {
     sourceSets {
         all {
             languageSettings {
-                languageVersion = "2.2"
-                apiVersion = "2.2"
+                languageVersion = "2.4"
+                apiVersion = "2.4"
                 listOf(
                     "kotlin.RequiresOptIn",
                     "kotlin.ExperimentalStdlibApi",

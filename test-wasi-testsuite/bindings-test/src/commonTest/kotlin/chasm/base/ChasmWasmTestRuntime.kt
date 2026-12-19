@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,13 +10,13 @@ import at.released.weh.bindings.chasm.wasip1.ChasmWasiPreview1Builder
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasi.bindings.test.runner.WasiTestsuiteArguments
 import at.released.weh.wasi.bindings.test.runner.WasmTestRuntime
-import io.github.charlietap.chasm.config.RuntimeConfig
+import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
 import io.github.charlietap.chasm.embedding.shapes.Instance
 import io.github.charlietap.chasm.embedding.shapes.Store
-import io.github.charlietap.chasm.embedding.shapes.flatMap
+import io.github.charlietap.chasm.embedding.shapes.expect
 import io.github.charlietap.chasm.embedding.shapes.fold
 import io.github.charlietap.chasm.embedding.store
 import kotlinx.io.files.Path
@@ -24,7 +24,6 @@ import kotlinx.io.files.Path
 object ChasmWasmTestRuntime : WasmTestRuntime {
     private val HOST_FUNCTION_ERROR_PATTERN = """HostFunctionError\(error=(\d+)\)""".toRegex()
     override val hasOwnStdioTests: Boolean = false
-    private val chasmRuntimeConfig = RuntimeConfig(bytecodeFusion = false)
 
     override fun runTest(
         wasmFile: ByteArray,
@@ -33,15 +32,19 @@ object ChasmWasmTestRuntime : WasmTestRuntime {
         rootDir: Path,
     ): Int {
         val store: Store = store()
-        val instance = setupInstance(store, wasmFile, host)
-        return invoke(store, instance, "_start").fold(
-            onSuccess = { 0 },
-            onError = { executionError ->
-                HOST_FUNCTION_ERROR_PATTERN.matchEntire(executionError.error)?.let { match ->
-                    match.groups[1]!!.value.toIntOrNull()
-                } ?: -1
-            },
-        )
+        try {
+            val instance = setupInstance(store, wasmFile, host)
+            return invoke(store, instance, "_start").fold(
+                onSuccess = { 0 },
+                onError = { executionError ->
+                    HOST_FUNCTION_ERROR_PATTERN.matchEntire(executionError.error)?.let { match ->
+                        match.groups[1]!!.value.toIntOrNull()
+                    } ?: -1
+                },
+            )
+        } finally {
+            dropStore(store)
+        }
     }
 
     private fun setupInstance(
@@ -52,18 +55,9 @@ object ChasmWasmTestRuntime : WasmTestRuntime {
         val hostImports = ChasmWasiPreview1Builder(store) {
             this.host = host
         }.build()
-        val instance: Instance = module(
-            bytes = wasmFile,
-        ).flatMap { module ->
-            instance(store, module, hostImports, chasmRuntimeConfig)
-        }.fold(
-            onSuccess = { it },
-            onError = { throw WasmException("Can node instantiate WebAssembly binary: $it") },
-        )
-        return instance
+        val module = module(wasmFile).expect("Cannot decode WebAssembly binary")
+        return instance(store, module, hostImports).expect("Cannot instantiate WebAssembly module")
     }
-
-    class WasmException(message: String) : RuntimeException(message)
 
     class Factory : WasmTestRuntime.Factory {
         override fun invoke(): WasmTestRuntime = ChasmWasmTestRuntime

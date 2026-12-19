@@ -19,6 +19,7 @@ import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy.CurrentPosition
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy.Position
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.channels.AsynchronousCloseException
 import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.ClosedChannelException
@@ -27,19 +28,24 @@ import java.nio.channels.NonReadableChannelException
 internal fun NioFileChannel.nioRead(
     iovecs: List<FileSystemByteBuffer>,
     strategy: ReadWriteStrategy,
-) = when (strategy) {
+) = nioRead(Array(iovecs.size) { iovecs[it].asByteBuffer() }, strategy)
+
+@InternalWasiEmscriptenHostApi
+public fun NioFileChannel.nioRead(
+    iovecs: Array<ByteBuffer>,
+    strategy: ReadWriteStrategy,
+): Either<ReadError, ULong> = when (strategy) {
     CurrentPosition -> readChangePosition(iovecs)
     is Position -> readDoNotChangePosition(strategy.position, iovecs)
 }
 
 private fun NioFileChannel.readDoNotChangePosition(
     position: Long,
-    iovecs: List<FileSystemByteBuffer>,
+    iovecs: Array<ByteBuffer>,
 ): Either<ReadError, ULong> = either {
     var offset = position
     var totalBytesRead: ULong = 0U
-    for (iovec in iovecs) {
-        val byteBuffer = iovec.asByteBuffer()
+    for (byteBuffer in iovecs) {
         val bytesRead = readCatching {
             channel.read(byteBuffer, offset)
         }.bind()
@@ -47,7 +53,7 @@ private fun NioFileChannel.readDoNotChangePosition(
             offset += bytesRead
             totalBytesRead += bytesRead.toULong()
         }
-        if (bytesRead < iovec.length) {
+        if (byteBuffer.hasRemaining()) {
             break
         }
     }
@@ -55,11 +61,10 @@ private fun NioFileChannel.readDoNotChangePosition(
 }
 
 private fun NioFileChannel.readChangePosition(
-    iovecs: List<FileSystemByteBuffer>,
+    iovecs: Array<ByteBuffer>,
 ): Either<ReadError, ULong> {
-    val byteBuffers = Array(iovecs.size) { iovecs[it].asByteBuffer() }
     val bytesRead: Either<ReadError, Long> = readCatching {
-        channel.read(byteBuffers)
+        channel.read(iovecs)
     }
     return bytesRead.map {
         if (it != -1L) it.toULong() else 0UL

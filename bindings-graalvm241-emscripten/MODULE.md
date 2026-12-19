@@ -60,4 +60,32 @@ private fun executeCode(embedderHost: EmbedderHost) {
 }
  ```
 
+## Memory selection
+
+`MemorySource` describes what the **host module** does. By default,
+`setupEmscriptenFunctions()` uses `MemorySource.ExportedMemory`, so `env` creates and
+exports `memory`. The WASI module still looks for `memory` on the main module.
+
+If the guest [imports `env.memory`](https://weh.released.at/Memory#emscripten) without re-exporting it,
+point WASI at `env` too. Set the memory limits to match the guest's import requirements.
+
+```kotlin
+// Example for a guest that imports a fixed-size memory of 258 pages.
+val guestMemorySpec = MemorySpec {
+    minSize = Pages(258)
+    maxSize = Pages(258)
+}
+installer.setupWasiPreview1Module(memory = MemorySource.ImportedMemory(moduleName = "env"))
+val emscriptenInstaller = installer.setupEmscriptenFunctions(
+    memory = MemorySource.ExportedMemory(spec = guestMemorySpec),
+)
+```
+
+If the guest defines and exports `memory`, both host modules can import it from the guest.
+
+```kotlin
+installer.setupWasiPreview1Module()
+val emscriptenInstaller = installer.setupEmscriptenFunctions(memory = MemorySource.ImportedMemory())
+```
+
 [GraalWasm]: https://www.graalvm.org/latest/reference-manual/wasm/

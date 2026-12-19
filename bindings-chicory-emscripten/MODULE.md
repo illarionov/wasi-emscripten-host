@@ -65,4 +65,13 @@ private fun executeCode(embedderHost: EmbedderHost) {
 }
 ```
 
+## Memory selection
+
+`ChicoryEmscriptenHostInstaller` uses `instance.memory()` by default, including when you
+call `emscriptenFinalizer.finalize(instance)`. If the guest [imports `env.memory`](https://weh.released.at/Memory#emscripten),
+include that memory in the instance's imports alongside the host functions.
+
+If you need a custom `memoryProvider`, set it on the installer builder. The installer uses
+it for both the WASI functions it creates and Emscripten initialization.
+
 [Chicory]: https://github.com/dylibso/chicory
