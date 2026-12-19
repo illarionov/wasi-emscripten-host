@@ -19,7 +19,7 @@ public class Chmod(
     public val path: VirtualPath,
     public val baseDirectory: BaseDirectory = CurrentWorkingDirectory,
 
-    @FileMode
+    @param:FileMode
     public val mode: Int,
     public val followSymlinks: Boolean = true,
 ) {

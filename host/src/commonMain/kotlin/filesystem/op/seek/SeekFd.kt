@@ -15,7 +15,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
 
 @WasiEmscriptenHostDataModel
 public class SeekFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
     public val fileDelta: Long,
     public val whence: Whence,

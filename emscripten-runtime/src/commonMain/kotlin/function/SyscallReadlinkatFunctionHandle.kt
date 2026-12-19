@@ -51,7 +51,7 @@ public class SyscallReadlinkatFunctionHandle(
             ifLeft = { -it.errno.wasiPreview1Code },
         ) { linkPath: VirtualPath ->
             val linkpathBytes: ByteString = linkPath.utf8Bytes
-            val len = linkpathBytes.size.toInt().coerceAtMost(bufSize)
+            val len = linkpathBytes.size.coerceAtMost(bufSize)
 
             memory.sinkWithMaxSize(buf, len).buffered().use {
                 it.write(linkpathBytes, 0, len)

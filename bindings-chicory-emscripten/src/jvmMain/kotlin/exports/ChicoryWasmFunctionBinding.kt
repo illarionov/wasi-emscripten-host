@@ -39,7 +39,7 @@ internal class ChicoryWasmFunctionBinding(
                 when (val arg = this[idx]) {
                     is Int -> arg.toLong()
                     is UInt -> arg.toLong()
-                    is Long -> arg.toLong()
+                    is Long -> arg
                     is ULong -> arg.toLong()
                     is Float -> floatToRawIntBits(arg).toLong()
                     is Double -> java.lang.Double.doubleToRawLongBits(arg)

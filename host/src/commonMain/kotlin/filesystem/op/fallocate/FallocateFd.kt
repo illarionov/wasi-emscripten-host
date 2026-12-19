@@ -19,7 +19,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
  */
 @WasiEmscriptenHostDataModel
 public class FallocateFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
     public val offset: Long,
     public val length: Long,

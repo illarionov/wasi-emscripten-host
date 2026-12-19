@@ -14,7 +14,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
 
 @WasiEmscriptenHostDataModel
 public class SetTimestampFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
     public val atimeNanoseconds: Long?,
     public val mtimeNanoseconds: Long?,

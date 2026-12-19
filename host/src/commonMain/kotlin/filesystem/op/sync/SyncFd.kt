@@ -14,7 +14,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
 
 @WasiEmscriptenHostDataModel
 public class SyncFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
 
     public val syncMetadata: Boolean = true,

@@ -17,7 +17,7 @@ import at.released.weh.filesystem.op.FileSystemOperation
  */
 @WasiEmscriptenHostDataModel
 public class StatFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
 ) {
     public companion object : FileSystemOperation<StatFd, StatError, StructStat> {

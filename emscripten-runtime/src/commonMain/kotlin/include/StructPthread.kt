@@ -19,15 +19,15 @@ import at.released.weh.wasm.core.WasmPtr
  */
 @WasiEmscriptenHostDataModel
 public class StructPthread(
-    @IntWasmPtr(StructPthread::class)
+    @param:IntWasmPtr(StructPthread::class)
     public val self: WasmPtr,
 
     // uintptr_t *dtv;
 
-    @IntWasmPtr(StructPthread::class)
+    @param:IntWasmPtr(StructPthread::class)
     public val prev: WasmPtr,
 
-    @IntWasmPtr(StructPthread::class)
+    @param:IntWasmPtr(StructPthread::class)
     public val next: WasmPtr,
 
     public val sysinfo: uintptr_t,
@@ -46,7 +46,7 @@ public class StructPthread(
      * The TLS base to use the main module TLS data. Secondary modules
      * still require dynamic allocation.
      */
-    @IntWasmPtr
+    @param:IntWasmPtr
     public val tlsBase: WasmPtr,
 
     /**
@@ -59,7 +59,7 @@ public class StructPthread(
      * other threads waiting for their messages to be processed to be
      * notified that their messages will not be processed after all.
      */
-    @IntWasmPtr
+    @param:IntWasmPtr
     public val mailbox: WasmPtr,
 
     /**

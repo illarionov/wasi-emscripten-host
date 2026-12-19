@@ -31,7 +31,7 @@ import at.released.weh.filesystem.model.Filetype
 public class StructStat(
     public val deviceId: Long,
     public val inode: Long,
-    @FileMode public val mode: Int,
+    @param:FileMode public val mode: Int,
     public val type: Filetype,
     public val links: Long,
     public val usedId: Long,

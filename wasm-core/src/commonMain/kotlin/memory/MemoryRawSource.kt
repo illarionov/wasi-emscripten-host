@@ -12,8 +12,8 @@ import kotlinx.io.Buffer
 import kotlinx.io.RawSource
 
 public abstract class MemoryRawSource(
-    @IntWasmPtr protected var baseAddr: WasmPtr,
-    @IntWasmPtr protected val toAddrExclusive: WasmPtr,
+    @param:IntWasmPtr protected var baseAddr: WasmPtr,
+    @param:IntWasmPtr protected val toAddrExclusive: WasmPtr,
 ) : RawSource {
     private var isClosed: Boolean = false
     protected val bytesLeft: Long

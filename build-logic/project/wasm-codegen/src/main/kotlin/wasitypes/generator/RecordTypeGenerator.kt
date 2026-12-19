@@ -121,11 +121,15 @@ internal class RecordTypeGenerator(
         return when (typedef) {
             is NumberType, is ListType, is HandlerType -> AnnotationSpec.builder(
                 typeIdentifier.markerAnnotationClassName(typenamesPackage),
-            ).build()
+            )
+                .useSiteTarget(AnnotationSpec.UseSiteTarget.PARAM)
+                .build()
 
             is FlagsType -> AnnotationSpec.builder(
                 typeIdentifier.flagsMarkerAnnotationClassName(typenamesPackage),
-            ).build()
+            )
+                .useSiteTarget(AnnotationSpec.UseSiteTarget.PARAM)
+                .build()
 
             else -> null
         }

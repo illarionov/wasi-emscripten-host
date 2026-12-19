@@ -46,7 +46,7 @@ public class PathReadlinkFunctionHandle(
             ReadLink(path, BaseDirectory.DirectoryFd(fd)),
         ).onRight { symlinkTarget: VirtualPath ->
             val targetEncoded: ByteString = symlinkTarget.utf8Bytes
-            val size = targetEncoded.size.toInt().coerceAtMost(bufLen)
+            val size = targetEncoded.size.coerceAtMost(bufLen)
             memory.sinkWithMaxSize(bufAddr, size).buffered().use {
                 it.write(targetEncoded, 0, size)
             }

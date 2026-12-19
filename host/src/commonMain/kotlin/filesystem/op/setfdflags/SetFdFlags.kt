@@ -20,10 +20,10 @@ import at.released.weh.filesystem.op.FileSystemOperation
  */
 @WasiEmscriptenHostDataModel
 public class SetFdFlags(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
 
-    @FdflagsType
+    @param:FdflagsType
     public val flags: Fdflags,
 ) {
     public companion object : FileSystemOperation<SetFdFlags, SetFdFlagsError, Unit> {

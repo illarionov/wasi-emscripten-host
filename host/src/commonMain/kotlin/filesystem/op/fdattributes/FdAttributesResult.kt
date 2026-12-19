@@ -25,7 +25,7 @@ import at.released.weh.filesystem.model.Filetype
 @WasiEmscriptenHostDataModel
 public class FdAttributesResult(
     public val type: Filetype,
-    @FdflagsType public val flags: Fdflags,
-    @FdRightsType public val rights: FdRights,
-    @FdRightsType public val inheritingRights: FdRights,
+    @param:FdflagsType public val flags: Fdflags,
+    @param:FdRightsType public val rights: FdRights,
+    @param:FdRightsType public val inheritingRights: FdRights,
 )

@@ -15,10 +15,10 @@ import at.released.weh.filesystem.op.FileSystemOperation
 
 @WasiEmscriptenHostDataModel
 public class ChmodFd(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
 
-    @FileMode
+    @param:FileMode
     public val mode: Int,
 ) {
     override fun toString(): String = "ChmodFd(fd=$fd, mode=0${mode.toString(8)}"

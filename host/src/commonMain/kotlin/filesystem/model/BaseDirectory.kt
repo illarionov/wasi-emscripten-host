@@ -22,7 +22,9 @@ public sealed class BaseDirectory {
      * Relative paths are resolved relative to the directory associated with the file descriptor [fd]
      */
     @WasiEmscriptenHostDataModel
-    public class DirectoryFd(@IntFileDescriptor public val fd: FileDescriptor) : BaseDirectory()
+    public class DirectoryFd(
+        @param:IntFileDescriptor public val fd: FileDescriptor,
+    ) : BaseDirectory()
 
     public companion object
 }

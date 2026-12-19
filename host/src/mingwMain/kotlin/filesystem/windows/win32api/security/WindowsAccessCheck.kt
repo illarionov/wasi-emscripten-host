@@ -79,6 +79,7 @@ internal fun windowsAccessCheck(
 }
 
 private fun Set<FileAccessibilityCheck>.toDesiredAccessMask(): UInt = fold(0U) { mask, check ->
+    @Suppress("REDUNDANT_CALL_OF_CONVERSION_METHOD")
     mask or when (check) {
         READABLE -> GENERIC_READ.toUInt()
         WRITEABLE -> GENERIC_WRITE.toUInt()

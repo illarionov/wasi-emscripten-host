@@ -15,11 +15,11 @@ import at.released.weh.wasm.core.WasmPtr
 
 internal class ManagedPthread(
     name: String,
-    @IntWasmPtr(StructPthread::class)
+    @param:IntWasmPtr(StructPthread::class)
     override var pthreadPtr: WasmPtr?,
     private val startRoutine: Int,
 
-    @IntWasmPtr
+    @param:IntWasmPtr
     private val arg: WasmPtr,
 
     stateListener: StateListener,

@@ -13,7 +13,7 @@ import at.released.weh.filesystem.path.virtual.VirtualPath
 
 @WasiEmscriptenHostDataModel
 public class PrestatResult(
-    @IntFileDescriptor
+    @param:IntFileDescriptor
     public val fd: FileDescriptor,
     public val path: VirtualPath,
 )

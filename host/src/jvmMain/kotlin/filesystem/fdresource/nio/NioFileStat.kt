@@ -72,7 +72,7 @@ internal object NioFileStat {
         val nlink: Long = (unixAttrs[ATTR_UNI_NLINK] as? Int)?.toLong() ?: 1L
         val uid: Long = (unixAttrs[ATTR_UNI_UID] as? Int)?.toLong() ?: 0L
         val gid: Long = (unixAttrs[ATTR_UNI_GID] as? Int)?.toLong() ?: 0L
-        val rdev: Long = (unixAttrs[ATTR_UNI_RDEV] as? Long)?.toLong() ?: 1L
+        val rdev: Long = (unixAttrs[ATTR_UNI_RDEV] as? Long) ?: 1L
         val size: Long = basicFileAttrs.size()
         val blksize: Long = blockSize
         val blocks: Long = (size + blksize - 1L) / blksize
