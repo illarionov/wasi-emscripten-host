@@ -16,6 +16,14 @@ ij_continuation_indent_size = 8
 [{*.bat,*.cmd}]
 end_of_line = crlf
 
+[{*.ats,*.cts,*.mts,*.ts,*.tsx}]
+indent_size = 2
+tab_width = 2
+ij_continuation_indent_size = 2
+
+[{*.cjs,*.es6,*.js,*.mjs}]
+ij_continuation_indent_size = 4
+
 [{*.kt,*.kts}]
 ij_kotlin_code_style_defaults = KOTLIN_OFFICIAL
 ij_kotlin_import_nested_classes = true
