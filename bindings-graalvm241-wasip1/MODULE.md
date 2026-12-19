@@ -57,4 +57,23 @@ private fun executeCode(embedderHost: EmbedderHost) {
 }
  ```
 
+## Memory selection
+
+GraalWasm links the [WASI module's memory import](https://weh.released.at/Memory#how-wasi-preview-1-accesses-memory)
+to an export. By default, `GraalvmWasiPreview1Builder` uses `MemorySource.ImportedMemory()`.
+This tells the WASI module to import `memory` from `main`, GraalWasm's special name for
+the main module. A guest that exports `memory` needs no extra configuration.
+
+If the guest exports its memory as `buffer`, set `memorySource` on the builder.
+
+```kotlin
+GraalvmWasiPreview1Builder {
+    host = embedderHost
+    memorySource = MemorySource.ImportedMemory(memoryName = "buffer")
+}.build(context)
+```
+
+If another module supplies the guest's memory and the guest doesn't re-export it, set
+`moduleName` and `memoryName` to the supplying module and its export.
+
 [GraalWasm]: https://www.graalvm.org/latest/reference-manual/wasm/

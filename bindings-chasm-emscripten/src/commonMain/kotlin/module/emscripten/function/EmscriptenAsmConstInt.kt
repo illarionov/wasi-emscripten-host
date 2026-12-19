@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,17 +10,18 @@ import at.released.weh.bindings.chasm.ext.asWasmAddr
 import at.released.weh.bindings.chasm.module.emscripten.HostFunctionProvider
 import at.released.weh.emcripten.runtime.function.EmscriptenAsmConstIntFunctionHandle
 import at.released.weh.host.EmbedderHost
-import io.github.charlietap.chasm.embedding.shapes.HostFunction
-import io.github.charlietap.chasm.runtime.value.NumberValue
+import io.github.charlietap.chasm.host.HostFunction
+import io.github.charlietap.chasm.host.readI32
+import io.github.charlietap.chasm.host.writeI32
 
 internal class EmscriptenAsmConstInt(host: EmbedderHost) : HostFunctionProvider {
     private val handle = EmscriptenAsmConstIntFunctionHandle(host)
-    override val function: HostFunction = { args ->
+    override val function: HostFunction = HostFunction { args, results ->
         val result = handle.execute(
-            emAsmAddr = args[0].asWasmAddr(),
-            sigPtr = args[1].asWasmAddr(),
-            argbuf = args[2].asWasmAddr(),
+            emAsmAddr = args.readI32(0).asWasmAddr(),
+            sigPtr = args.readI32(1).asWasmAddr(),
+            argbuf = args.readI32(2).asWasmAddr(),
         )
-        listOf(NumberValue.I32(result))
+        results.writeI32(0, result)
     }
 }

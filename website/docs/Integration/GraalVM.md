@@ -192,6 +192,25 @@ public class App {
     </TabItem>
 </Tabs>
 
+### Memory selection
+
+GraalWasm links the [WASI module's memory import](../Memory.md#how-wasi-preview-1-accesses-memory)
+to an export. By default, `GraalvmWasiPreview1Builder` uses `MemorySource.ImportedMemory()`.
+This tells the WASI module to import `memory` from `main`, GraalWasm's special name for
+the main module. A guest that exports `memory` needs no extra configuration.
+
+If the guest exports its memory as `buffer`, set `memorySource` on the builder.
+
+```kotlin
+GraalvmWasiPreview1Builder {
+    host = embedderHost
+    memorySource = MemorySource.ImportedMemory(memoryName = "buffer")
+}.build(context)
+```
+
+If another module supplies the guest's memory and the guest doesn't re-export it, set
+`moduleName` and `memoryName` to the supplying module and its export.
+
 ### GraalVM's Built-in WASI Preview 1 Functions
 
 It is worth noting that GraalWasm provides its own implementation of the WASI Preview 1 interfaces.  
@@ -397,6 +416,34 @@ public class App {
 ```
     </TabItem>
 </Tabs>
+
+### Emscripten memory
+
+`MemorySource` describes what the **host module** does. By default,
+`setupEmscriptenFunctions()` uses `MemorySource.ExportedMemory`, so `env` creates and
+exports `memory`. The WASI module still looks for `memory` on the main module.
+
+If the guest [imports `env.memory`](../Memory.md#emscripten) without re-exporting it,
+point WASI at `env` too. Set the memory limits to match the guest's import requirements.
+
+```kotlin
+// Example for a guest that imports a fixed-size memory of 258 pages.
+val guestMemorySpec = MemorySpec {
+    minSize = Pages(258)
+    maxSize = Pages(258)
+}
+installer.setupWasiPreview1Module(memory = MemorySource.ImportedMemory(moduleName = "env"))
+val emscriptenInstaller = installer.setupEmscriptenFunctions(
+    memory = MemorySource.ExportedMemory(spec = guestMemorySpec),
+)
+```
+
+If the guest defines and exports `memory`, both host modules can import it from the guest.
+
+```kotlin
+installer.setupWasiPreview1Module()
+val emscriptenInstaller = installer.setupEmscriptenFunctions(memory = MemorySource.ImportedMemory())
+```
 
 ## Other samples
 

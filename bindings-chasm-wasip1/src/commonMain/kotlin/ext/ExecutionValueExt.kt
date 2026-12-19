@@ -35,3 +35,8 @@ public inline fun ExecutionValue.asULong(): ULong = (this as NumberValue.I64).va
 @IntWasmPtr
 @InternalWasiEmscriptenHostApi
 public inline fun ExecutionValue.asWasmAddr(): WasmPtr = this.asInt()
+
+/** Marks a raw i32 read from the Chasm host stack as a guest memory address. */
+@IntWasmPtr
+@InternalWasiEmscriptenHostApi
+public inline fun Int.asWasmAddr(): WasmPtr = this

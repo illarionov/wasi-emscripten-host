@@ -12,9 +12,16 @@ The implementation passes the [WASI Testsuite] with some exceptions that should 
 To compile C++ applications, you can use Emscripten with the `STANDALONE_WASM` flag.
 See [Emscripten Standalone Mode](Emscripten.md#emscripten-standalone-mode) for more details.
 
-Refer to the sections on integration with runtimes for usage instructions.
+## Guest memory
 
-#### Implementation Specifics
+WASI functions exchange data with the guest through its linear memory. For example, `fd_write`
+reads the bytes to print from guest memory and writes the byte count back into it.
+The WASI module imports memory, while the guest can define its own memory or import one.
+
+See [WebAssembly memory](Memory.md#how-wasi-preview-1-accesses-memory) for a complete `fd_write`
+example and [the defaults for each binding](Memory.md#wasi-binding-setup).
+
+## Implementation Specifics
 
 In fact, there are 4 different implementations of file system access functions.
 

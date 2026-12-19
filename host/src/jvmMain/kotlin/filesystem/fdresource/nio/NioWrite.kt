@@ -21,6 +21,7 @@ import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy.CurrentPosition
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy.Position
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.channels.AsynchronousCloseException
 import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.ClosedChannelException
@@ -29,20 +30,25 @@ import java.nio.channels.NonWritableChannelException
 internal fun NioFileChannel.nioWrite(
     cIovecs: List<FileSystemByteBuffer>,
     strategy: ReadWriteStrategy,
-) = when (strategy) {
+) = nioWrite(Array(cIovecs.size) { cIovecs[it].asByteBuffer() }, strategy)
+
+@InternalWasiEmscriptenHostApi
+public fun NioFileChannel.nioWrite(
+    cIovecs: Array<ByteBuffer>,
+    strategy: ReadWriteStrategy,
+): Either<WriteError, ULong> = when (strategy) {
     CurrentPosition -> writeChangePosition(cIovecs)
     is Position -> writeDoNotChangePosition(strategy.position, cIovecs)
 }
 
 private fun NioFileChannel.writeDoNotChangePosition(
     startPosition: Long,
-    cIovecs: List<FileSystemByteBuffer>,
+    cIovecs: Array<ByteBuffer>,
 ): Either<WriteError, ULong> = either {
     var position = startPosition
 
     var totalBytesWritten = 0UL
-    for (ciovec in cIovecs) {
-        val byteBuffer = ciovec.asByteBuffer()
+    for (byteBuffer in cIovecs) {
         val bytesWritten = writeCatching {
             channel.write(byteBuffer, position)
         }.bind()
@@ -50,22 +56,21 @@ private fun NioFileChannel.writeDoNotChangePosition(
             position += bytesWritten
             totalBytesWritten += bytesWritten.toULong()
         }
-        if (bytesWritten < ciovec.length) {
+        if (byteBuffer.hasRemaining()) {
             break
         }
     }
     totalBytesWritten
 }
 
-private fun NioFileChannel.writeChangePosition(cIovecs: List<FileSystemByteBuffer>): Either<WriteError, ULong> {
-    val byteBuffers = Array(cIovecs.size) { cIovecs[it].asByteBuffer() }
+private fun NioFileChannel.writeChangePosition(cIovecs: Array<ByteBuffer>): Either<WriteError, ULong> {
     return either {
         if (isInAppendMode()) {
             // XXX change position and write should be atomic
             setPosition(0, END).mapLeft(::toWriteError).bind()
         }
         writeCatching {
-            channel.write(byteBuffers).toULong()
+            channel.write(cIovecs).toULong()
         }.bind()
     }
 }

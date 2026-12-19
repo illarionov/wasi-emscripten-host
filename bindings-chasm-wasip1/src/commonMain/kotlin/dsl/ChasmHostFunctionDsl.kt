@@ -20,7 +20,9 @@ public class ChasmHostFunctionDsl @InternalWasiEmscriptenHostApi constructor() {
     public var host: EmbedderHost? = null
 
     /**
-     * Sets memory in the Chasm WebAssembly Store used for all operations. For multi-memory scenarios.
+     * Selects a memory from this store for WASI and Emscripten operations.
+     * By default host calls use memory 0 of the calling module. Outside host calls, Emscripten
+     * uses the export named `memory` or the first exported memory.
      */
     public var memoryProvider: (Store.() -> ChasmMemory)? = null
 }

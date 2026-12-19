@@ -9,7 +9,7 @@ package at.released.weh.bindings.chasm
 import at.released.weh.bindings.chasm.dsl.ChasmHostFunctionDsl
 import at.released.weh.bindings.chasm.exports.ChasmEmscriptenMainExports
 import at.released.weh.bindings.chasm.exports.ChasmEmscriptenStackExports
-import at.released.weh.bindings.chasm.memory.ChasmMemoryAdapter
+import at.released.weh.bindings.chasm.memory.ChasmMemoryProvider
 import at.released.weh.bindings.chasm.module.emscripten.createEmscriptenHostFunctions
 import at.released.weh.bindings.chasm.wasip1.ChasmWasiPreview1Builder
 import at.released.weh.common.api.Logger
@@ -35,34 +35,58 @@ import io.github.charlietap.chasm.embedding.shapes.Instance as ChasmInstance
  * Usage example:
  *
  * ```kotlin
- * val store: Store = store()
- *
- * val chasmHostBuilder = ChasmEmscriptenHostBuilder(store) {
- *     this.host = embedderHost
+ * fun main() {
+ *     // Create the host and run the code.
+ *     EmbedderHost {
+ *         fileSystem {
+ *             // This example gives the guest unrestricted access to the host file system.
+ *             unrestricted = true
+ *         }
+ *     }.use { embedderHost ->
+ *         val store = store()
+ *         try {
+ *             executeCode(embedderHost, store)
+ *         } finally {
+ *             // Release the store and its WebAssembly memory, even if execution fails.
+ *             dropStore(store)
+ *         }
+ *     }
  * }
- * val wasiHostFunctions = chasmHostBuilder.setupWasiPreview1HostFunctions()
- * val emscriptenFinalizer = chasmHostBuilder.setupEmscriptenFunctions()
  *
- * val hostImports: List<Import> = buildList {
- *     addAll(emscriptenInstaller.emscriptenFunctions)
- *     addAll(wasiHostFunctions)
+ * private fun executeCode(embedderHost: EmbedderHost, store: Store) {
+ *     // Prepare the WASI and Emscripten host imports.
+ *     val builder = ChasmEmscriptenHostBuilder(store) {
+ *         host = embedderHost
+ *     }
+ *     val wasiImports = builder.setupWasiPreview1HostFunctions()
+ *     val installer = builder.setupEmscriptenFunctions()
+ *     val hostImports = installer.emscriptenFunctions + wasiImports
+ *
+ *     // Load the WebAssembly binary from the application resources.
+ *     val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
+ *         .readBytes()
+ *
+ *     // Instantiate the WebAssembly module with both sets of imports.
+ *     val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
+ *     val instance = instance(store, module, hostImports).expect("Cannot instantiate WebAssembly module")
+ *
+ *     // Finalize the Emscripten setup once the module's exports are available.
+ *     val emscriptenRuntime = installer.finalize(instance)
+ *
+ *     // Initialize the Emscripten runtime on the main thread.
+ *     emscriptenRuntime.initMainThread()
+ *
+ *     // Execute the program's main(argc, argv) function without command-line arguments.
+ *     invoke(
+ *         store = store,
+ *         instance = instance,
+ *         name = "main",
+ *         args = listOf(
+ *             I32(0), // argc is the number of arguments.
+ *             I32(0), // argv is a null pointer because there is no argument array.
+ *         ),
+ *     ).expect("main failed")
  * }
- *
- * // Instantiate the WebAssembly module
- * val instance = module(helloWorldBytes).flatMap { module ->
- *     instance(store, module, hostImports)
- * }.fold(
- *     onSuccess = { it },
- *     onError = { error("Can node instantiate WebAssembly binary: $it") },
- * )
- *
- * // Finalize initialization after module instantiation
- * val emscriptenRuntime = emscriptenInstaller.finalize(instance)
- *
- * // Initialize Emscripten runtime environment
- * emscriptenRuntime.initMainThread()
- *
- * // Execute code
  * ```
  */
 public class ChasmEmscriptenHostBuilder private constructor(
@@ -70,8 +94,6 @@ public class ChasmEmscriptenHostBuilder private constructor(
     private val memoryProvider: (Store.() -> Memory)?,
     private val host: EmbedderHost,
 ) {
-    private val memory = ChasmMemoryAdapter(store, memoryProvider)
-
     public fun setupWasiPreview1HostFunctions(
         moduleName: String = WASI_SNAPSHOT_PREVIEW1_MODULE_NAME,
     ): List<Import> = ChasmWasiPreview1Builder(store) {
@@ -82,14 +104,14 @@ public class ChasmEmscriptenHostBuilder private constructor(
     public fun setupEmscriptenFunctions(
         moduleName: String = ENV_MODULE_NAME,
     ): ChasmEmscriptenSetupFinalizer {
-        return ChasmEmscriptenSetupFinalizer(store, memory, host.rootLogger).apply {
+        return ChasmEmscriptenSetupFinalizer(store, ChasmMemoryProvider(store, memoryProvider), host.rootLogger).apply {
             setupEmscriptenFunctions(host, moduleName)
         }
     }
 
     public class ChasmEmscriptenSetupFinalizer internal constructor(
         private val store: Store,
-        private val memory: ChasmMemoryAdapter,
+        private val memoryProvider: ChasmMemoryProvider,
         private val rootLogger: Logger,
     ) {
         public var emscriptenFunctions: List<Import> = emptyList()
@@ -105,7 +127,7 @@ public class ChasmEmscriptenHostBuilder private constructor(
         ) {
             emscriptenFunctions = createEmscriptenHostFunctions(
                 store = store,
-                memory = memory,
+                memoryProvider = memoryProvider,
                 host = host,
                 emscriptenStackRef = ::emscriptenStack,
                 moduleName = moduleName,
@@ -116,7 +138,7 @@ public class ChasmEmscriptenHostBuilder private constructor(
             val emscriptenRuntime = DefaultEmscriptenRuntime.emscriptenSingleThreadedRuntime(
                 mainExports = ChasmEmscriptenMainExports(store, instance),
                 stackExports = ChasmEmscriptenStackExports(store, instance),
-                memory = memory,
+                memory = memoryProvider.forInstance(instance),
                 logger = rootLogger,
             )
             _emscriptenStack = emscriptenRuntime.stack

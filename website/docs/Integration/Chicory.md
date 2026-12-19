@@ -60,7 +60,7 @@ dependencies {
 
 ### Usage
 
-Below is an example demonstrating the execution of **helloworld.wasm**, build using Emscripten with the `STANDALONE_WASM` flag.
+Below is an example demonstrating the execution of **helloworld_wasi.wasm**, built using Emscripten with the `STANDALONE_WASM` flag.
 
 <Tabs>
     <TabItem value="kotlin" label="Kotlin" default>
@@ -73,7 +73,7 @@ import com.dylibso.chicory.runtime.HostFunction
 import com.dylibso.chicory.runtime.ImportValues
 import com.dylibso.chicory.runtime.Instance
 import com.dylibso.chicory.wasm.Parser
-import com.dylibso.chicory.wasm.WasmModule
+import java.io.File
 import kotlin.system.exitProcess
 
 fun main() {
@@ -95,7 +95,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
 
     // Instantiate the WebAssembly module
     val instance = Instance
-        .builder(File("helloworld_wasi.wasm"))
+        .builder(Parser.parse(File("helloworld_wasi.wasm")))
         .withImportValues(hostImports)
         .withInitialize(true)
         .withStart(false)
@@ -125,7 +125,7 @@ import com.dylibso.chicory.runtime.HostFunction;
 import com.dylibso.chicory.runtime.ImportValues;
 import com.dylibso.chicory.runtime.Instance;
 import com.dylibso.chicory.wasm.Parser;
-import com.dylibso.chicory.wasm.WasmModule;
+import java.io.File;
 import java.util.Collection;
 import java.util.List;
 
@@ -136,7 +136,7 @@ public class App {
         hostBuilder.fileSystem().addPreopenedDirectory(".", "/data");
 
         try (var embedderHost = hostBuilder.build()) {
-            executeWasmCode(embedderHost, wasmModule);
+            executeWasmCode(embedderHost);
         }
     }
 
@@ -147,7 +147,7 @@ public class App {
         var hostImports = ImportValues.builder().withFunctions(List.copyOf(wasiImports)).build();
 
         // Instantiate the WebAssembly module
-        var instance = Instance.builder(new File("helloworld_wasi.wasm"))
+        var instance = Instance.builder(Parser.parse(new File("helloworld_wasi.wasm")))
                 .withImportValues(hostImports)
                 .withInitialize(true)
                 .withStart(false)
@@ -168,6 +168,16 @@ public class App {
     </TabItem>
 </Tabs>
 
+
+### Memory selection
+
+By default, WEH accesses [WASI buffers](../Memory.md#how-wasi-preview-1-accesses-memory)
+through `instance.memory()` on the calling Chicory instance. The binding doesn't look up
+an export by name. If the guest imports memory, supply it when building the instance.
+
+To customize how WEH accesses the bytes, set `memoryProvider` on `ChicoryWasiPreview1Builder`.
+A `ChicoryMemoryProvider` receives the calling `Instance` and returns a WEH `Memory`
+that reads and writes the guest's buffers.
 
 ## Chicory WASI Preview 1 implementation
 
@@ -225,6 +235,7 @@ import com.dylibso.chicory.runtime.HostFunction
 import com.dylibso.chicory.runtime.ImportValues
 import com.dylibso.chicory.runtime.Instance
 import com.dylibso.chicory.wasm.Parser
+import java.io.File
 
 fun main() {
     // Create Host and run code
@@ -250,7 +261,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
 
     // Instantiate the WebAssembly module
     val instance = Instance
-        .builder(File("helloworld.wasm"))
+        .builder(Parser.parse(File("helloworld.wasm")))
         .withImportValues(hostImports)
         .withInitialize(true)
         .withStart(false)
@@ -282,7 +293,7 @@ import com.dylibso.chicory.runtime.ImportFunction;
 import com.dylibso.chicory.runtime.ImportValues;
 import com.dylibso.chicory.runtime.Instance;
 import com.dylibso.chicory.wasm.Parser;
-import com.dylibso.chicory.wasm.WasmModule;
+import java.io.File;
 import java.util.ArrayList;
 
 public class App {
@@ -308,7 +319,7 @@ public class App {
         var hostImports = ImportValues.builder().withFunctions(hostFunctions).build();
 
         // Instantiate the WebAssembly module
-        var instance = Instance.builder(new File("helloworld.wasm"))
+        var instance = Instance.builder(Parser.parse(new File("helloworld.wasm")))
                 .withImportValues(hostImports)
                 .withInitialize(true)
                 .withStart(false)
@@ -332,6 +343,15 @@ public class App {
     </TabItem>
 </Tabs>
 
+
+### Emscripten memory
+
+`ChicoryEmscriptenHostInstaller` uses `instance.memory()` by default, including when you
+call `emscriptenFinalizer.finalize(instance)`. If the guest [imports `env.memory`](../Memory.md#emscripten),
+include that memory in the instance's imports alongside the host functions.
+
+If you need a custom `memoryProvider`, set it on the installer builder. The installer uses
+it for both the WASI functions it creates and Emscripten initialization.
 
 ## Other samples
 

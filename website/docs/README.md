@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # WASI-Emscripten-Host
 
-This Kotlin Multiplatform library provides an implementation of the of the host functions specified in [WASI Preview 1],
+This Kotlin Multiplatform library provides an implementation of the host functions specified in [WASI Preview 1],
 as well as an experimental implementation of the [Emscripten JS][Emscripten] environment host functions.
 It is designed to work with JVM/Multiplatform WebAssembly runtimes such as [GraalWASM][GraalWasm], [Chicory], and [Chasm].
 
@@ -13,22 +13,21 @@ The primary goal is to run WebAssembly binaries compiled for WASM WASI or for Em
 without the need for a browser or JavaScript.
 
 The library currently implements all non-deprecated functions of the WASI Preview 1 specification
-and mostly passes the [WASI Testsuite]. For more details, refer to the  the [WASI Preview 1 Implementation](WASIP1.md).
+and mostly passes the [WASI Testsuite].
 
-A limited set of Emscripten environment is also implemented, sufficient to run a single-threaded 
-version of SQLite compiled with Emscripten. The description of the Emscripten
-implementation and an example of compiling a C++ application to work with this library can be found on the
- [Emscripten environment](Emscripten.md).
+The library also implements enough of the Emscripten environment to run a single-threaded
+version of SQLite compiled with Emscripten.
 
 Supported Kotlin targets: _JVM_, _macosArm64_, macosX64_, _iosArm64_, _iosX64_, _iosSimulatorArm64_, _linuxX64_, _linuxArm64_, _mingwX64_.
 
 ## Usage
 
-Refer to the sections on integration with runtimes:
+To install the bindings and run a WASI program, follow the guide for
+[Chasm](Integration/Chasm.md), [Chicory](Integration/Chicory.md) or [GraalWasm](Integration/GraalVM.md).
 
-* [Usage with Chasm](Integration/Chasm)
-* [Usage with Chicory](Integration/Chicory.md)
-* [Usage with GraalVM](Integration/GraalVM.md)
+* [WASI Preview 1](WASIP1.md) covers supported functions and how the host handles file access.
+* [WebAssembly memory](Memory.md) explains how WASI accesses guest buffers and how to check whether you need to supply memory.
+* [Emscripten environment](Emscripten.md) shows how to compile a C++ program and lists the available host functions.
 
 ## Releases
 

@@ -1,6 +1,6 @@
 ---
 sidebar_label: 'Emscripten Environment'
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 # Emscripten JS environment
@@ -51,8 +51,10 @@ Debugging symbols can later be removed from the binary using the `wasm-strip` co
 Feel free to experiment with other compilation options. All Emscripten options can be found in
 [emscripten/src/settings.js](https://github.com/emscripten-core/emscripten/blob/main/src/settings.js).
 
-If you need to find out the memory limits declared in the WebAssembly binary, you can use the `wasm-objdump` 
-from the [WABT] package:
+### Memory limits
+
+For a binary that defines its own memory, use `wasm-objdump` from [WABT] to read the limits
+in the `Memory` section.
 
 ```shell
 $ wasm-objdump -x helloworld.wasm -j Memory
@@ -63,8 +65,11 @@ Section Details:
 
 Memory[1]:
  - memory[0] pages: initial=258 max=258
-
 ```
+
+If the guest imports `env.memory`, its limits appear in the `Import` section instead.
+Run `wasm-objdump -x helloworld.wasm` without the section filter to see both.
+See [Emscripten memory setup](Memory.md#emscripten) for how to share that memory with WASI.
 
 ## Implemented functions
 

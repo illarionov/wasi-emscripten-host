@@ -12,14 +12,6 @@ import com.squareup.kotlinpoet.MemberName
 object ChasmBindingsClassname {
     const val PACKAGE = "at.released.weh.bindings.chasm.module.wasi"
     val CHASM_FUNCTIONS_CLASS_NAME = ClassName(PACKAGE, "ChasmWasiPreview1Functions")
-    val CHASM_MEMORY_ADAPTER = ClassName("at.released.weh.bindings.chasm.memory", "ChasmMemoryAdapter")
-
-    object ChasmExt {
-        const val PACKAGE = "at.released.weh.bindings.chasm.ext"
-        val VALUE_AS_BYTE = MemberName(PACKAGE, "asByte")
-        val VALUE_AS_SHORT = MemberName(PACKAGE, "asShort")
-        val VALUE_AS_INT = MemberName(PACKAGE, "asInt")
-        val VALUE_AS_LONG = MemberName(PACKAGE, "asLong")
-        val VALUE_AS_WASM_ADDR = MemberName(PACKAGE, "asWasmAddr")
-    }
+    val AS_WASM_ADDR = MemberName("at.released.weh.bindings.chasm.ext", "asWasmAddr")
+    val MEMORY_PROVIDER = ClassName("at.released.weh.bindings.chasm.memory", "ChasmMemoryProvider")
 }

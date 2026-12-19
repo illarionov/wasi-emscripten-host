@@ -1,6 +1,6 @@
 # Module bindings-chasm-emscripten
 
-Implementation of Emscripten host functions for the [Chasm] JVM WebAssembly runtime integration.
+Implementation of Emscripten host functions for the [Chasm] Kotlin Multiplatform WebAssembly runtime.
 
 [<img alt="Maven Central Version" src="https://img.shields.io/maven-central/v/at.released.weh/bindings-chasm-emscripten?style=flat-square">](https://central.sonatype.com/artifact/at.released.weh/bindings-chasm-emscripten/overview)
 
@@ -9,65 +9,89 @@ Implementation of Emscripten host functions for the [Chasm] JVM WebAssembly runt
 Use [ChasmEmscriptenHostBuilder](https://weh.released.at/api/bindings-chasm-emscripten/at.released.weh.bindings.chasm/-chasm-emscripten-host-builder/index.html)
 to set up host functions.
 
+Run the sample with `./gradlew :app-chasm-emscripten:jvmRun` from `samples/wasm-gradle`.
+
 ```kotlin
 import at.released.weh.bindings.chasm.ChasmEmscriptenHostBuilder
 import at.released.weh.host.EmbedderHost
+import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
-import io.github.charlietap.chasm.embedding.shapes.Import
 import io.github.charlietap.chasm.embedding.shapes.Store
-import io.github.charlietap.chasm.embedding.shapes.Value.Number.I32
-import io.github.charlietap.chasm.embedding.shapes.flatMap
-import io.github.charlietap.chasm.embedding.shapes.fold
+import io.github.charlietap.chasm.embedding.shapes.expect
 import io.github.charlietap.chasm.embedding.store
+import io.github.charlietap.chasm.runtime.value.NumberValue.I32
 
-// Create Host and run code
-EmbedderHost {
-    fileSystem {
-        unrestricted = true
+fun main() {
+    // Create the host and run the code.
+    EmbedderHost {
+        fileSystem {
+            // This example gives the guest unrestricted access to the host file system.
+            unrestricted = true
+        }
+    }.use { embedderHost ->
+        val store = store()
+        try {
+            executeCode(embedderHost, store)
+        } finally {
+            // Release the store and its WebAssembly memory, even if execution fails.
+            dropStore(store)
+        }
     }
-}.use(::executeCode)
+}
 
-private fun executeCode(embedderHost: EmbedderHost) {
-    val store: Store = store()
-
-    // Prepare WASI and Emscripten host imports
-    val chasmBuilder = ChasmEmscriptenHostBuilder(store) {
-        this.host = embedderHost
+private fun executeCode(embedderHost: EmbedderHost, store: Store) {
+    // Prepare the WASI and Emscripten host imports.
+    val builder = ChasmEmscriptenHostBuilder(store) {
+        host = embedderHost
     }
-    val wasiHostFunctions = chasmBuilder.setupWasiPreview1HostFunctions()
-    val emscriptenInstaller = chasmBuilder.setupEmscriptenFunctions()
+    val wasiImports = builder.setupWasiPreview1HostFunctions()
+    val installer = builder.setupEmscriptenFunctions()
+    val hostImports = installer.emscriptenFunctions + wasiImports
 
-    val hostImports: List<Import> = buildList {
-        addAll(emscriptenInstaller.emscriptenFunctions)
-        addAll(wasiHostFunctions)
-    }
+    // Load the WebAssembly binary from the application resources.
+    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
+        .readBytes()
 
-    // Instantiate the WebAssembly module
-    val instance = module(wasmBinary).flatMap { module ->
-        instance(store, module, hostImports)
-    }.fold(
-        onSuccess = { it },
-        onError = { error("Can node instantiate WebAssembly binary: $it") },
-    )
+    // Instantiate the WebAssembly module with both sets of imports.
+    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
+    val instance = instance(store, module, hostImports).expect("Cannot instantiate WebAssembly module")
 
-    // Finalize initialization after module instantiation
-    val emscriptenRuntime = emscriptenInstaller.finalize(instance)
+    // Finalize the Emscripten setup once the module's exports are available.
+    val emscriptenRuntime = installer.finalize(instance)
 
-    // Initialize Emscripten runtime environment
+    // Initialize the Emscripten runtime on the main thread.
     emscriptenRuntime.initMainThread()
 
-    // Execute code
+    // Execute the program's main(argc, argv) function without command-line arguments.
     invoke(
         store = store,
         instance = instance,
         name = "main",
-        args = listOf(I32(0), I32(0)),
-    ).fold(
-        onSuccess = { it },
-        onError = { error("main() failed") },
-    )
+        args = listOf(
+            I32(0), // argc is the number of arguments.
+            I32(0), // argv is a null pointer because there is no argument array.
+        ),
+    ).expect("main failed")
+}
+```
+
+## Memory selection
+
+During host calls, WEH uses the caller's memory 0 by default.
+[Initializing Emscripten](https://weh.released.at/Memory#emscripten) also requires memory outside a host call.
+When you call `installer.finalize(instance)`, WEH looks for an export named `memory`,
+then falls back to the first exported memory.
+
+If the guest imports `env.memory` without re-exporting it, set `memoryProvider` to return
+the same Chasm `Memory` you supplied to the guest. You can also use this provider to select
+a specific memory when there are several. It applies to both initialization and host calls.
+
+```kotlin
+val builder = ChasmEmscriptenHostBuilder(store) {
+    host = embedderHost
+    memoryProvider = { guestMemory }
 }
 ```
 
