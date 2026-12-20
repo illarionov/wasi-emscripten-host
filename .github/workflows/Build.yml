@@ -43,27 +43,10 @@ jobs:
           fetch-depth: 0
           submodules: true
 
-      - name: Setup Java
-        uses: actions/setup-java@v6
+      - name: Set up the build environment
+        uses: $/.github/actions/setup-build-environment
         with:
-          distribution: 'corretto'
-          java-version: '26'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          build-scan-publish: true
-          build-scan-terms-of-use-url: "https://gradle.com/terms-of-service"
-          build-scan-terms-of-use-agree: "yes"
           cache-encryption-key: ${{ secrets.GRADLEENCRYPTIONKEY }}
-          dependency-graph: generate
-
-      - name: Restore Kotlin Native Cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
-          restore-keys: ${{ runner.os }}-konan-
 
       - name: Assemble debug build, run tests
         run: >
@@ -71,34 +54,21 @@ jobs:
           build --stacktrace --scan
 
       - name: Publish test results
-        uses: EnricoMi/publish-unit-test-result-action/macos@v2
-        if: ${{ !cancelled() && (github.actor != 'dependabot[bot]') }}
+        if: ${{ !cancelled() && github.actor != 'dependabot[bot]' }}
+        uses: $/.github/actions/publish-test-results
         with:
-          comment_mode: off
-          junit_files: '**/build/*test-results/**/*.xml'
-          check_name: "Linux test results"
-
-      - name: Bundle the test reports and outputs
-        if: failure()
-        run: >
-          find . \(
-          -type d -path '*/build/reports'  -o -type d -path '*/build/outputs'
-          \) -print0
-          | xargs -0 tar -c -I 'zstd -19 -T0' -f test-reports-linux.tar.zst
+          check-name: "Linux test results"
 
       - name: Upload test reports
-        uses: actions/upload-artifact@v7
         if: failure()
+        uses: $/.github/actions/upload-test-reports
         with:
-          name: test-reports
-          path: test-reports-linux.tar.zst
+          artifact-name: test-reports
+          archive-path: test-reports-linux.tar.zst
 
-      - name: Save Kotlin Native Cache
-        uses: actions/cache/save@v6
+      - name: Save Kotlin/Native cache
         if: github.ref_name == 'main'
-        with:
-          path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
+        uses: $/.github/actions/save-kotlin-native-cache
 
   test-macos:
     name: Run tests on MacOS
@@ -113,27 +83,10 @@ jobs:
           fetch-depth: 0
           submodules: true
 
-      - name: Setup Java
-        uses: actions/setup-java@v6
+      - name: Set up the build environment
+        uses: $/.github/actions/setup-build-environment
         with:
-          distribution: 'corretto'
-          java-version: '26'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          build-scan-publish: true
-          build-scan-terms-of-use-url: "https://gradle.com/terms-of-service"
-          build-scan-terms-of-use-agree: "yes"
-          cache-encryption-key: ${{ secrets.GradleEncryptionKey }}
-          dependency-graph: generate
-
-      - name: Restore Kotlin Native Cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
-          restore-keys: ${{ runner.os }}-konan-
+          cache-encryption-key: ${{ secrets.GRADLEENCRYPTIONKEY }}
 
       - name: Assemble debug build, run tests
         run: >
@@ -141,34 +94,21 @@ jobs:
           check --stacktrace --scan
 
       - name: Publish test results
-        uses: EnricoMi/publish-unit-test-result-action/macos@v2
-        if: ${{ !cancelled() && (github.actor != 'dependabot[bot]') }}
+        if: ${{ !cancelled() && github.actor != 'dependabot[bot]' }}
+        uses: $/.github/actions/publish-test-results
         with:
-          comment_mode: off
-          junit_files: '**/build/*test-results/**/*.xml'
-          check_name: "macOS test results"
-
-      - name: Bundle the test reports and outputs
-        if: failure()
-        run: >
-          find . \(
-          -type d -path '*/build/reports'  -o -type d -path '*/build/outputs'
-          \) -print0
-          | xargs -0 tar -c --zstd --options zstd:compression-level=20 -f test-reports-macos.tar.zst
+          check-name: "macOS test results"
 
       - name: Upload test reports
-        uses: actions/upload-artifact@v7
         if: failure()
+        uses: $/.github/actions/upload-test-reports
         with:
-          name: test-reports-macos
-          path: test-reports-macos.tar.zst
+          artifact-name: test-reports-macos
+          archive-path: test-reports-macos.tar.zst
 
-      - name: Save Kotlin Native Cache
-        uses: actions/cache/save@v6
+      - name: Save Kotlin/Native cache
         if: github.ref_name == 'main'
-        with:
-          path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
+        uses: $/.github/actions/save-kotlin-native-cache
 
   test-windows:
     name: Run tests on Windows
@@ -183,27 +123,10 @@ jobs:
           fetch-depth: 0
           submodules: true
 
-      - name: Setup Java
-        uses: actions/setup-java@v6
+      - name: Set up the build environment
+        uses: $/.github/actions/setup-build-environment
         with:
-          distribution: 'corretto'
-          java-version: '26'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          build-scan-publish: true
-          build-scan-terms-of-use-url: "https://gradle.com/terms-of-service"
-          build-scan-terms-of-use-agree: "yes"
-          cache-encryption-key: ${{ secrets.GradleEncryptionKey }}
-          dependency-graph: generate
-
-      - name: Restore Kotlin Native Cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
-          restore-keys: ${{ runner.os }}-konan-
+          cache-encryption-key: ${{ secrets.GRADLEENCRYPTIONKEY }}
 
       - name: Assemble debug build, run tests
         run: >
@@ -211,33 +134,21 @@ jobs:
           check --stacktrace --scan
 
       - name: Publish test results
-        uses: EnricoMi/publish-unit-test-result-action/windows@v2
-        if: ${{ !cancelled() && (github.actor != 'dependabot[bot]') }}
+        if: ${{ !cancelled() && github.actor != 'dependabot[bot]' }}
+        uses: $/.github/actions/publish-test-results
         with:
-          comment_mode: off
-          junit_files: '**/build/*test-results/**/*.xml'
-          check_name: "Windows test results"
-
-      - name: Bundle the test reports and outputs
-        if: failure()
-        run: >
-          tar -c --zstd --options zstd:compression-level=20 -f test-reports-windows.tar.zst
-          --exclude "configuration-cache"
-          @(Get-ChildItem -Path . -Include "reports" -Directory -Name -Recurse)
+          check-name: "Windows test results"
 
       - name: Upload test reports
-        uses: actions/upload-artifact@v7
         if: failure()
+        uses: $/.github/actions/upload-test-reports
         with:
-          name: test-reports-windows
-          path: test-reports-windows.tar.zst
+          artifact-name: test-reports-windows
+          archive-path: test-reports-windows.tar.zst
 
-      - name: Save Kotlin Native Cache
-        uses: actions/cache/save@v6
+      - name: Save Kotlin/Native cache
         if: github.ref_name == 'main'
-        with:
-          path: ~/.konan
-          key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
+        uses: $/.github/actions/save-kotlin-native-cache
 
   static-analysis:
     name: Style check
@@ -255,20 +166,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Java
-        uses: actions/setup-java@v6
+      - name: Set up the build environment
+        uses: $/.github/actions/setup-build-environment
         with:
-          distribution: 'corretto'
-          java-version: '26'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          build-scan-publish: true
-          build-scan-terms-of-use-url: "https://gradle.com/terms-of-service"
-          build-scan-terms-of-use-agree: "yes"
-          cache-encryption-key: ${{ secrets.GradleEncryptionKey }}
-          dependency-graph: generate
+          cache-encryption-key: ${{ secrets.GRADLEENCRYPTIONKEY }}
+          restore-kotlin-native-cache: 'false'
 
       - name: Run static code analyzers
         run: >
