@@ -89,6 +89,7 @@
          <trusted-key id="CB764D538CF417822B4108341CF69814023DEDE9" group="dev.adamko.dokkatoo" name="dokkatoo-plugin"/>
          <trusted-key id="D477D51812E692011DB11E66A6EA2E2BF22E0543" group="io.github.java-diff-utils" name="java-diff-utils"/>
          <trusted-key id="DBD744ACE7ADE6AA50DD591F66B50994442D2D40" group="^com[.]squareup($|([.].*))" regex="true"/>
+         <trusted-key id="DD046C7DB1DDA4472AFD5D140A2C647C569337AE" group="run.endive"/>
          <trusted-key id="E2879931BCA1A42E55F2D64DD9B2DFBD9F3298BA">
             <trusting group="com.gradle"/>
             <trusting group="org.gradle"/>

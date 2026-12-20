@@ -49,7 +49,7 @@ const config: Config = {
     image: 'img/docusaurus-social-card.jpg',
     metadata: [{
       name: "keywords",
-        content: "kotlin, wasm, emscripten, graalvm, chicory, chasm"
+        content: "kotlin, wasm, emscripten, graalvm, graalwasm, chicory, endive, chasm"
       }],
     navbar: {
       title: 'Wasi-emscripten-host',

@@ -1,0 +1,31 @@
+public final class at/released/weh/bindings/endive/EndiveEmscriptenHostInstaller {
+	public static final field Companion Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$Companion;
+	public final fun setupEmscriptenFunctions ()Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$EndiveEmscriptenSetupFinalizer;
+	public final fun setupEmscriptenFunctions (Ljava/lang/String;)Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$EndiveEmscriptenSetupFinalizer;
+	public static synthetic fun setupEmscriptenFunctions$default (Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller;Ljava/lang/String;ILjava/lang/Object;)Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$EndiveEmscriptenSetupFinalizer;
+	public final fun setupWasiPreview1HostFunctions ()Ljava/util/List;
+	public final fun setupWasiPreview1HostFunctions (Ljava/lang/String;)Ljava/util/List;
+	public static synthetic fun setupWasiPreview1HostFunctions$default (Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class at/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$Builder {
+	public fun <init> ()V
+	public final fun build ()Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller;
+	public final fun getHost ()Lat/released/weh/host/EmbedderHost;
+	public final fun getMemoryProvider ()Lat/released/weh/bindings/endive/memory/EndiveMemoryProvider;
+	public final fun setHost (Lat/released/weh/host/EmbedderHost;)Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$Builder;
+	public final synthetic fun setHost (Lat/released/weh/host/EmbedderHost;)V
+	public final fun setMemoryProvider (Lat/released/weh/bindings/endive/memory/EndiveMemoryProvider;)Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$Builder;
+	public final synthetic fun setMemoryProvider (Lat/released/weh/bindings/endive/memory/EndiveMemoryProvider;)V
+}
+
+public final class at/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$Companion {
+	public final synthetic fun invoke (Lkotlin/jvm/functions/Function1;)Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller;
+	public static synthetic fun invoke$default (Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$Companion;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lat/released/weh/bindings/endive/EndiveEmscriptenHostInstaller;
+}
+
+public final class at/released/weh/bindings/endive/EndiveEmscriptenHostInstaller$EndiveEmscriptenSetupFinalizer {
+	public final fun finalize (Lrun/endive/runtime/Instance;)Lat/released/weh/emcripten/runtime/export/EmscriptenRuntime;
+	public final fun getEmscriptenFunctions ()Ljava/util/List;
+}
+

@@ -1,13 +1,11 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package at.released.weh.gradle.wasm.codegen.chicory
+package at.released.weh.gradle.wasm.codegen.endive
 
-import at.released.weh.gradle.wasm.codegen.chicory.ChicoryClassname.Bindings.WASI_MEMORY_READER_PROVIDER
-import at.released.weh.gradle.wasm.codegen.chicory.ChicoryClassname.Bindings.WASI_MEMORY_WRITER_PROVIDER
 import at.released.weh.gradle.wasm.codegen.util.classname.WehHostClassname
 import at.released.weh.gradle.wasm.codegen.util.toCamelCasePropertyName
 import at.released.weh.gradle.wasm.codegen.witx.helper.BaseFunctionType
@@ -21,7 +19,6 @@ import at.released.weh.gradle.wasm.codegen.witx.helper.WasiBaseTypeResolver
 import at.released.weh.gradle.wasm.codegen.witx.parser.model.Identifier
 import at.released.weh.gradle.wasm.codegen.witx.parser.model.WasiFunc
 import at.released.weh.gradle.wasm.codegen.witx.parser.model.WasiType
-import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier.INTERNAL
 import com.squareup.kotlinpoet.LIST
@@ -30,10 +27,10 @@ import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.STRING
 
-internal class ChicoryFactoryFunctionGenerator(
+internal class EndiveFactoryFunctionGenerator(
+    private val names: EndiveAdapterNames,
     wasiTypenames: Map<Identifier, WasiType>,
     private val wasiFunctions: List<WasiFunc>,
-    private val functionsClassName: ClassName,
     private val factoryFunctionName: String = "createWasiPreview1HostFunctions",
 ) {
     private val baseTypeResolver = WasiBaseTypeResolver(wasiTypenames)
@@ -41,13 +38,13 @@ internal class ChicoryFactoryFunctionGenerator(
     fun generate(): FunSpec = FunSpec.builder(factoryFunctionName).apply {
         addModifiers(INTERNAL)
         addParameter("host", WehHostClassname.EMBEDDER_HOST)
-        addParameter("memoryProvider", ChicoryClassname.Bindings.CHICORY_MEMORY_PROVIDER_CLASS_NAME)
-        addParameter("wasiMemoryReaderProvider", WASI_MEMORY_READER_PROVIDER)
-        addParameter("wasiMemoryWriterProvider", WASI_MEMORY_WRITER_PROVIDER)
+        addParameter("memoryProvider", names.memoryProvider)
+        addParameter("wasiMemoryReaderProvider", names.readerProvider)
+        addParameter("wasiMemoryWriterProvider", names.writerProvider)
         addParameter(
             ParameterSpec.builder("moduleName", STRING).defaultValue("%S", "wasi_snapshot_preview1").build(),
         )
-        returns(LIST.parameterizedBy(ChicoryClassname.HOST_FUNCTION))
+        returns(LIST.parameterizedBy(names.hostFunction))
 
         getListInstances(wasiFunctions, baseTypeResolver).forEach { listOfArgs: List<BaseWebAssemblyType> ->
             val propertyName = listOfArgs.listPropertyName()
@@ -58,22 +55,22 @@ internal class ChicoryFactoryFunctionGenerator(
                     separator = ", ",
                 ) { "%M" },
                 args = (
-                        listOf(propertyName, ChicoryClassname.VAL_TYPE) +
-                                listOfArgs.map { it.chicoryValueType }
+                        listOf(propertyName, names.valType) +
+                                listOfArgs.map { it.valueType }
                         ).toTypedArray(),
             )
         }
 
         addCode(
             "val functions = %T(host, memoryProvider, wasiMemoryReaderProvider, wasiMemoryWriterProvider)\n",
-            functionsClassName,
+            names.functions,
         )
 
         getBaseFunctionTypes(wasiFunctions, baseTypeResolver).forEach { functionType ->
             addCode(
                 "val %N = %M(%N, %N)\n",
                 functionType.propertyName,
-                ChicoryClassname.FUNCTION_TYPE_OF,
+                names.functionTypeOf,
                 functionType.input.listPropertyName(),
                 functionType.results.listPropertyName(),
             )
@@ -86,7 +83,7 @@ internal class ChicoryFactoryFunctionGenerator(
 
             addCode(
                 "%T(moduleName, %S, %N, functions::%N),\n",
-                ChicoryClassname.HOST_FUNCTION,
+                names.hostFunction,
                 wasiFunc.export,
                 baseType.propertyName,
                 wasiNameCamelCase,
@@ -95,11 +92,9 @@ internal class ChicoryFactoryFunctionGenerator(
         addCode("⇤⇤)")
     }.build()
 
-    private companion object {
-        private val BaseWebAssemblyType.chicoryValueType: MemberName
-            get() = when (this) {
-                I32 -> ChicoryClassname.VAL_TYPE_I32
-                I64 -> ChicoryClassname.VAL_TYPE_I64
-            }
-    }
+    private val BaseWebAssemblyType.valueType: MemberName
+        get() = when (this) {
+            I32 -> names.i32
+            I64 -> names.i64
+        }
 }

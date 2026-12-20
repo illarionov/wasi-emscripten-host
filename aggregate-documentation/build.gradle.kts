@@ -42,6 +42,8 @@ dependencies {
     dokka(projects.bindingsChasmWasip1)
     dokka(projects.bindingsChicoryEmscripten)
     dokka(projects.bindingsChicoryWasip1)
+    dokka(projects.bindingsEndiveEmscripten)
+    dokka(projects.bindingsEndiveWasip1)
     dokka(projects.bindingsGraalvm255Emscripten)
     dokka(projects.bindingsGraalvm255Wasip1)
     dokka(projects.commonApi)

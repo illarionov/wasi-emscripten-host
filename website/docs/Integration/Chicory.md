@@ -1,6 +1,6 @@
 ---
 sidebar_label: 'Chicory'
-sidebar_position: 2
+sidebar_position: 3
 description: 'Implementation of WASI Preview 1 and Emscripten host functions for Chicory'
 ---
 
