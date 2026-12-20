@@ -1,9 +1,8 @@
 package at.released.weh.sample.graalvm.maven;
 
-import at.released.weh.bindings.graalvm241.GraalvmHostFunctionInstaller;
+import at.released.weh.bindings.graalvm255.GraalvmHostFunctionInstaller;
 import at.released.weh.host.EmbedderHost;
 import at.released.weh.host.EmbedderHostBuilder;
-import java.io.IOException;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 
@@ -28,28 +27,20 @@ public class App {
         }
     }
 
-    private void executeWasmCode(EmbedderHost embedderHost, Source wasmSource) throws IOException {
+    private void executeWasmCode(EmbedderHost embedderHost, Source wasmSource) {
         // Setup Polyglot Context
         try (var context = Context.newBuilder("wasm").build()) {
-            // Context must be initialized before installing modules
-            context.initialize("wasm");
-
-            // Setup modules
+            // Set up the host functions for env and WASI.
             var installer = new GraalvmHostFunctionInstaller.Builder(context).setHost(embedderHost).build();
-            installer.setupWasiPreview1Module();
 
-            var emscriptenInstaller = installer.setupEmscriptenFunctions();
+            // Compile the module and link its imports to the host functions.
+            var module = context.eval(wasmSource);
+            try (var environment = installer.instantiate(module)) {
+                // Initialize the Emscripten runtime and run the guest's constructors before main.
+                environment.getEmscriptenRuntime().initMainThread();
 
-            // Evaluate the WebAssembly module
-            context.eval(wasmSource);
-
-            // Finish initialization after module instantiation
-            try (var emscriptenEnvironment = emscriptenInstaller.finalize(HELLO_WORLD_MODULE_NAME)) {
-                // Initialize Emscripten runtime environment
-                emscriptenEnvironment.getEmscriptenRuntime().initMainThread();
-
-                // Execute code
-                var main = context.getBindings("wasm").getMember(HELLO_WORLD_MODULE_NAME).getMember("main");
+                // This example passes no command-line arguments, so argv is a null pointer.
+                var main = environment.getInstance().getMember("exports").getMember("main");
                 main.execute(/* argc */ 0, /* argv */ 0).asInt();
             }
         }

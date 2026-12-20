@@ -1,9 +1,8 @@
 package at.released.weh.sample.graalvm.wasip1.maven;
 
-import at.released.weh.bindings.graalvm241.wasip1.GraalvmWasiPreview1Builder;
+import at.released.weh.bindings.graalvm255.wasip1.GraalvmWasiPreview1Builder;
 import at.released.weh.host.EmbedderHost;
 import at.released.weh.host.EmbedderHostBuilder;
-import java.io.IOException;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Source;
@@ -29,26 +28,20 @@ public class App {
         }
     }
 
-    private void executeWasmCode(EmbedderHost embedderHost, Source wasmSource) throws IOException {
+    private void executeWasmCode(EmbedderHost embedderHost, Source wasmSource) {
         // Setup Polyglot Context
         try (var context = Context.newBuilder("wasm").build()) {
-            // Context must be initialized before installing modules
-            context.initialize("wasm");
+            // Compile the source, then create an instance with the WASI imports.
+            var module = context.eval(wasmSource);
+            var wasi = new GraalvmWasiPreview1Builder().setHost(embedderHost);
+            var instance = wasi.instantiate(context, module);
 
-            // Setup WASI Preview 1 module
-            new GraalvmWasiPreview1Builder().setHost(embedderHost).build(context);
-
-            // Evaluate the WebAssembly module
-            context.eval(wasmSource);
-
-            // Execute code
-            var startFunction = context.getBindings("wasm").getMember(HELLO_WORLD_MODULE_NAME).getMember("_start");
-            try {
-                startFunction.execute();
-            } catch (PolyglotException re) {
-                if (re.getMessage() == null || !re.getMessage().startsWith("Program exited with status code")) {
-                    throw re;
-                }
+            // Start the command through its exported entry point.
+            instance.getMember("exports").invokeMember("_start");
+        } catch (PolyglotException exit) {
+            // A WASI command can finish by calling proc_exit instead of returning.
+            if (!exit.isExit() || exit.getExitStatus() != 0) {
+                throw exit;
             }
         }
     }

@@ -16,6 +16,7 @@ import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import kotlinx.io.Buffer
 import kotlinx.io.IOException
 import kotlinx.io.RawSource
+import kotlinx.io.readTo
 
 @Suppress("LoopWithTooManyJumpStatements", "SwallowedException")
 internal fun RawSource.transferTo(
@@ -44,8 +45,7 @@ internal fun RawSource.transferTo(
             break
         }
 
-        val bytesMoved = buffer.readAtMostTo(iovec.array, iovec.offset, iovec.offset + bytesRead)
-        check(bytesMoved == bytesRead)
+        buffer.readTo(iovec.array, iovec.offset, iovec.offset + bytesRead)
 
         totalBytesMoved += bytesRead.toULong()
 

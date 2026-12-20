@@ -3,7 +3,7 @@ kotlin = "2.5.0"
 
 chasm = "2.5.0"
 chicory = "1.7.5"
-graalvm = "24.1.2"
+graalvm = "25.5.5.0.3"
 weh = "0.6.0"
 
 [libraries]
@@ -15,8 +15,8 @@ weh-chasm-emscripten = { group = "at.released.weh", name = "bindings-chasm-emscr
 weh-chasm-wasip1 = { group = "at.released.weh", name = "bindings-chasm-wasip1", version = "0.7.0" }
 weh-chicory-emscripten = { group = "at.released.weh", name = "bindings-chicory-emscripten", version.ref = "weh" }
 weh-chicory-wasip1 = { group = "at.released.weh", name = "bindings-chicory-wasip1", version.ref = "weh" }
-weh-graalvm-emscripten = { group = "at.released.weh", name = "bindings-graalvm241-emscripten", version.ref = "weh" }
-weh-graalvm-wasip1 = { group = "at.released.weh", name = "bindings-graalvm241-wasip1", version.ref = "weh" }
+weh-graalvm-emscripten = { group = "at.released.weh", name = "bindings-graalvm255-emscripten", version = "0.7.0" }
+weh-graalvm-wasip1 = { group = "at.released.weh", name = "bindings-graalvm255-wasip1", version = "0.7.0" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

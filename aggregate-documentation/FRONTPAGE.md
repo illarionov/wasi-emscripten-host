@@ -8,4 +8,4 @@ Website: [https://weh.released.at/](https://weh.released.at/)
 [Emscripten]: https://emscripten.org/
 [Chasm]: https://github.com/CharlieTap/chasm
 [Chicory]: https://chicory.dev/
-[GraalWasm]: https://www.graalvm.org/latest/reference-manual/wasm/
+[GraalWasm]: https://www.graalvm.org/webassembly/docs/

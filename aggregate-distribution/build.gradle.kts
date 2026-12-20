@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -13,8 +13,8 @@ dependencies {
     mavenSnapshotAggregation(projects.bindingsChasmWasip1)
     mavenSnapshotAggregation(projects.bindingsChicoryEmscripten)
     mavenSnapshotAggregation(projects.bindingsChicoryWasip1)
-    mavenSnapshotAggregation(projects.bindingsGraalvm241Emscripten)
-    mavenSnapshotAggregation(projects.bindingsGraalvm241Wasip1)
+    mavenSnapshotAggregation(projects.bindingsGraalvm255Emscripten)
+    mavenSnapshotAggregation(projects.bindingsGraalvm255Wasip1)
     mavenSnapshotAggregation(projects.commonApi)
     mavenSnapshotAggregation(projects.commonUtil)
     mavenSnapshotAggregation(projects.emscriptenRuntime)

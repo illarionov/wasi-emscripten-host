@@ -1,12 +1,12 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package at.released.weh.sample.graalvm.gradle.app
 
-import at.released.weh.bindings.graalvm241.wasip1.GraalvmWasiPreview1Builder
+import at.released.weh.bindings.graalvm255.wasip1.GraalvmWasiPreview1Builder
 import at.released.weh.host.EmbedderHost
 import org.graalvm.polyglot.Context
 import org.graalvm.polyglot.PolyglotException
@@ -31,30 +31,24 @@ private fun executeCode(embedderHost: EmbedderHost) {
         .name(HELLO_WORLD_MODULE_NAME)
         .build()
 
-    // Setup Polyglot Context
-    val context: Context = Context.newBuilder().build()
-    context.use {
-        // Context must be initialized before installing modules
-        context.initialize("wasm")
+    // Set up WASI Preview 1 with this application's host resources.
+    val wasi = GraalvmWasiPreview1Builder {
+        host = embedderHost
+    }
 
-        // Setup WASI Preview 1 module
-        GraalvmWasiPreview1Builder {
-            host = embedderHost
-        }.build(context)
+    try {
+        // Compile the source, then create an instance with the WASI imports.
+        Context.create("wasm").use { context ->
+            val module = context.eval(source)
+            val instance = wasi.instantiate(context, module)
 
-        // Evaluate the WebAssembly module
-        context.eval(source)
-
-        // Run code
-        val startFunction = context.getBindings("wasm").getMember(HELLO_WORLD_MODULE_NAME).getMember("_start")
-
-        try {
-            startFunction.execute()
-        } catch (re: PolyglotException) {
-            if (re.message?.startsWith("Program exited with status code") == false) {
-                throw re
-            }
-            Unit
+            // Start the command through its exported entry point.
+            instance.getMember("exports").invokeMember("_start")
+        }
+    } catch (exit: PolyglotException) {
+        // A WASI command can finish by calling proc_exit instead of returning.
+        if (!exit.isExit || exit.exitStatus != 0) {
+            throw exit
         }
     }
 }
