@@ -23,7 +23,7 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
@@ -38,9 +38,14 @@ open class GenerateWasiTestsuiteTestsTask @Inject constructor(
     objects: ObjectFactory,
     projectLayout: ProjectLayout,
 ) : DefaultTask() {
-    @get:InputDirectory
-    @get:PathSensitive(RELATIVE)
+    @get:Internal
     val wasiTestsuiteTestsRoot: DirectoryProperty = objects.directoryProperty()
+
+    @get:InputFiles
+    @get:PathSensitive(RELATIVE)
+    val testBinaries = wasiTestsuiteTestsRoot.asFileTree.matching {
+        SubtestType.entries.forEach { include("${it.testsuiteSubdir}/*.wasm") }
+    }
 
     @get:Input
     val assemblyscriptIgnores: ListProperty<TestIgnore> = objects.listProperty<TestIgnore>()
@@ -118,14 +123,13 @@ open class GenerateWasiTestsuiteTestsTask @Inject constructor(
         private fun getWasiTestNames(
             subdirectory: File,
         ): List<String> {
-            val wasmFiles = subdirectory.listFiles { _, name: String ->
-                name.endsWith(".wasm")
+            val wasmFiles = requireNotNull(subdirectory.listFiles()) {
+                "Cannot read $subdirectory"
+            }.filter { it.isFile && it.extension == "wasm" }
+            require(wasmFiles.isNotEmpty()) {
+                "No WASI Preview 1 binaries found in $subdirectory. Check the wasi-testsuite submodule."
             }
-            requireNotNull(wasmFiles) {
-                "Can not read $subdirectory"
-            }
-
-            return wasmFiles.map { it.name.substringBeforeLast(".wasm") }.sorted()
+            return wasmFiles.map { it.nameWithoutExtension }.sorted()
         }
     }
 }

@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import at.released.weh.gradle.multiplatform.test.setupCopyDirectoryToIosTestResources
+import at.released.weh.gradle.multiplatform.test.setupCopyFilesToIosTestResources
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.JVM_ON_WINDOWS
 import at.released.weh.gradle.wasi.testsuite.codegen.generator.WasmRuntimeBindings
+import org.gradle.api.tasks.testing.AbstractTestTask
 import org.jetbrains.kotlin.gradle.plugin.ExecutionTaskHolder
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTargetWithHostTests
 import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
@@ -24,7 +25,16 @@ group = "at.released.weh"
 
 private val wasiTestSuiteRoot = layout.projectDirectory.dir("../wasi-testsuite/tests")
 
-setupCopyDirectoryToIosTestResources(provider { wasiTestSuiteRoot })
+private val wasiPreview1Files = wasiTestSuiteRoot.asFileTree.matching {
+    include("*/testsuite/wasm32-wasip1/**")
+}
+
+setupCopyFilesToIosTestResources(wasiPreview1Files)
+
+// A new binary, JSON specification or fixture can change a test without changing its generated Kotlin wrapper.
+tasks.withType<AbstractTestTask>().configureEach {
+    inputs.files(wasiPreview1Files).withPathSensitivity(PathSensitivity.RELATIVE)
+}
 
 wasiTestsuiteTestGen {
     wasiTestsuiteTestsRoot = wasiTestSuiteRoot
@@ -34,15 +44,8 @@ wasiTestsuiteTestGen {
         WasmRuntimeBindings.CHICORY_BYTEARRAY_MEMORY,
         WasmRuntimeBindings.GRAALVM,
     )
-    cIgnores = listOf(
-        TestIgnore("sock_shutdown-invalid_fd"),
-        TestIgnore("sock_shutdown-not_sock"),
-    )
     rustIgnores = listOf(
-        // legacy, not used anywhere
-        TestIgnore("fd_fdstat_set_rights"),
-
-        // Fails on JVM for Windows because hardlinks to file must have the same inode,
+        // The Windows JVM backend reports different inode numbers for hard links to the same file.
         TestIgnore("path_link", setOf(JVM_ON_WINDOWS)),
     )
 }
