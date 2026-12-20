@@ -1,0 +1,41 @@
+# 🔗 Links:
+# https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action
+# https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#runs-for-composite-actions
+
+# ✍️ Description:
+# Publishes Gradle JUnit XML results as a GitHub check on Linux, macOS, or Windows.
+# The calling job needs permission to write checks.
+
+# 👀 Example usage:
+#   - name: Publish test results
+#     if: ${{ !cancelled() && github.actor != 'dependabot[bot]' }}
+#     uses: $/.github/actions/publish-test-results
+#     with:
+#       check-name: Linux test results
+
+name: Publish test results
+description: Publish Gradle JUnit XML results as a GitHub check
+
+inputs:
+  check-name:
+    description: Name of the GitHub check
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Publish test results on Linux and macOS
+      if: runner.os == 'Linux' || runner.os == 'macOS'
+      uses: EnricoMi/publish-unit-test-result-action/macos@v2
+      with:
+        comment_mode: off
+        junit_files: '**/build/*test-results/**/*.xml'
+        check_name: ${{ inputs.check-name }}
+
+    - name: Publish test results on Windows
+      if: runner.os == 'Windows'
+      uses: EnricoMi/publish-unit-test-result-action/windows@v2
+      with:
+        comment_mode: off
+        junit_files: '**/build/*test-results/**/*.xml'
+        check_name: ${{ inputs.check-name }}

@@ -1,0 +1,57 @@
+# 🔗 Links:
+# https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action
+# https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#runs-for-composite-actions
+
+# ✍️ Description:
+# Sets up JDK and Gradle after checkout, and optionally restores the Kotlin/Native cache.
+# Build scans and dependency graph generation are enabled by default.
+# Pass the Gradle cache encryption key from the workflow if it is available.
+
+# 👀 Example usage:
+#   - name: Set up the build environment
+#     uses: $/.github/actions/setup-build-environment
+#     with:
+#       cache-encryption-key: ${{ secrets.GRADLEENCRYPTIONKEY }}
+
+name: Set up the build environment
+description: Set up Java and Gradle and restore the Kotlin/Native cache
+
+inputs:
+  cache-encryption-key:
+    description: Optional encryption key for the Gradle configuration cache
+    default: ''
+  build-scan-publish:
+    description: Whether to enable Gradle build scan publishing
+    default: 'true'
+  dependency-graph:
+    description: Dependency graph mode passed to gradle/actions/setup-gradle
+    default: 'generate'
+  restore-kotlin-native-cache:
+    description: Whether to restore the Kotlin/Native cache
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'corretto'
+        java-version: '26'
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v6
+      with:
+        build-scan-publish: ${{ inputs.build-scan-publish }}
+        build-scan-terms-of-use-url: 'https://gradle.com/terms-of-service'
+        build-scan-terms-of-use-agree: 'yes'
+        cache-encryption-key: ${{ inputs.cache-encryption-key }}
+        dependency-graph: ${{ inputs.dependency-graph }}
+
+    - name: Restore Kotlin/Native cache
+      if: inputs.restore-kotlin-native-cache == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.konan
+        key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
+        restore-keys: ${{ runner.os }}-konan-

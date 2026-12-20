@@ -1,0 +1,46 @@
+# 🔗 Links:
+# https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action
+# https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#runs-for-composite-actions
+
+# ✍️ Description:
+# Packages Gradle build/reports and build/outputs directories into a tar archive
+# compressed with Zstandard (zstd). Excludes configuration-cache directories
+# and uploads the .tar.zst file on Linux, Windows, and macOS.
+
+# 👀 Example usage:
+#   - name: Upload test reports
+#     if: failure()
+#     uses: $/.github/actions/upload-test-reports
+#     with:
+#       artifact-name: test-reports
+#       archive-path: test-reports-linux.tar.zst
+
+name: Upload test reports
+description: Compress Gradle reports and outputs with Zstandard and upload the .tar.zst archive
+
+inputs:
+  artifact-name:
+    description: Name of the uploaded workflow artifact
+    required: true
+  archive-path:
+    description: Workspace-relative path of the .tar.zst archive to create and upload
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Archive Gradle reports and outputs with zstd
+      shell: bash
+      env:
+        ARCHIVE_PATH: ${{ inputs.archive-path }}
+      run: |
+        find . -type d \( -path '*/build/reports' -o -path '*/build/outputs' \) -prune -print0 |
+          tar -cf - --format pax --exclude=configuration-cache --null -T - |
+          zstd -19 -T0 -c > "$ARCHIVE_PATH"
+
+    - name: Upload .tar.zst archive
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.archive-path }}

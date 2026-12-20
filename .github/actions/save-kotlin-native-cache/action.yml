@@ -1,0 +1,24 @@
+# 🔗 Links:
+# https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action
+# https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#runs-for-composite-actions
+
+# ✍️ Description:
+# Saves the Kotlin/Native cache after a successful build, using the same path
+# and key as the restore step in setup-build-environment.
+
+# 👀 Example usage:
+#   - name: Save Kotlin/Native cache
+#     if: github.ref_name == 'main'
+#     uses: $/.github/actions/save-kotlin-native-cache
+
+name: Save Kotlin/Native cache
+description: Save the Kotlin/Native toolchain and dependency cache for the current runner
+
+runs:
+  using: composite
+  steps:
+    - name: Save Kotlin/Native cache
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.konan
+        key: ${{ runner.os }}-konan-${{ hashFiles('**/*.gradle.kts', 'buildSrc') }}
