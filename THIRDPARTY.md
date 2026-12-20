@@ -12,6 +12,7 @@ This document contains a list of used third-party libraries.
 - [Diktat](https://github.com/saveourtool/diktat). The MIT License
 - [Dokka](https://github.com/Kotlin/dokka). Apache 2.0 License.
 - [Dokkatoo](https://github.com/adamko-dev/dokkatoo). Apache 2.0 License.
+- [Endive]. Apache 2.0 License.
 - [GraalVM SDK, GraalWasm, Truffle Framework](https://github.com/oracle/graal) Universal Permissive License
 - [Gradle Maven Publish Plugin](https://github.com/vanniktech/gradle-maven-publish-plugin). Apache 2.0 License.
 - [Gradle Node Plugin](https://github.com/node-gradle/gradle-node-plugin). Apache 2.0 License.
@@ -26,3 +27,5 @@ This document contains a list of used third-party libraries.
 - [Spotless](https://github.com/diffplug/spotless). Apache 2.0 License.
 - [WASI](https://github.com/WebAssembly/WASI). W3C Community Contributor License Agreement (CLA).
 - [Wasi Testsuite](https://github.com/WebAssembly/wasi-testsuite). Apache 2.0 License.
+
+[Endive]: https://github.com/bytecodealliance/endive

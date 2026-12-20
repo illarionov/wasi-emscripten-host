@@ -1,0 +1,121 @@
+/*
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+package at.released.weh.bindings.endive.memory
+
+import arrow.core.Either
+import at.released.weh.filesystem.FileSystem
+import at.released.weh.filesystem.error.ReadError
+import at.released.weh.filesystem.error.WriteError
+import at.released.weh.filesystem.model.FileDescriptor
+import at.released.weh.filesystem.model.IntFileDescriptor
+import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
+import at.released.weh.filesystem.op.readwrite.ReadFd
+import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
+import at.released.weh.filesystem.op.readwrite.WriteFd
+import at.released.weh.wasi.preview1.memory.WasiMemoryReader
+import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
+import at.released.weh.wasi.preview1.type.Ciovec
+import at.released.weh.wasi.preview1.type.Iovec
+import run.endive.runtime.Memory
+
+/**
+ * Reads and writes WASI vectors directly in Endive's memory pages when possible.
+ * This avoids copying data between Wasm memory and temporary file system buffers.
+ *
+ * If [EndiveMemoryPages] cannot access the page table or map every vector, the entire
+ * request falls back to copying through [Memory.write] or [Memory.readBytes]. We choose
+ * the path before starting I/O so a partial transfer is never repeated.
+ */
+internal class EndiveWasiMemoryOperations(
+    private val memory: Memory,
+    private val fileSystem: FileSystem,
+) : WasiMemoryWriter, WasiMemoryReader {
+    private val pages = EndiveMemoryPages.tryCreate(memory)
+
+    override fun read(
+        @IntFileDescriptor fd: FileDescriptor,
+        strategy: ReadWriteStrategy,
+        iovecs: List<Iovec>,
+    ): Either<ReadError, ULong> {
+        // Try page slices first so the file system can write directly into Wasm memory without temporary arrays.
+        pages?.readBuffers(iovecs)?.let { direct: List<FileSystemByteBuffer> ->
+            return fileSystem.execute(
+                operation = ReadFd,
+                input = ReadFd(fd, direct, strategy),
+            )
+        }
+
+        // If any slice is unavailable, read into temporary arrays and copy the data through Endive's public API.
+        val memorySize = memory.pages().toLong() * Memory.PAGE_SIZE
+        val buffers = iovecs.map { iovec ->
+            require(iovec.buf >= 0 && iovec.bufLen >= 0 && iovec.buf.toLong() + iovec.bufLen <= memorySize) {
+                "Out of bounds memory access"
+            }
+            FileSystemByteBuffer(ByteArray(iovec.bufLen))
+        }
+        return fileSystem.execute(
+            operation = ReadFd,
+            input = ReadFd(fd, buffers, strategy),
+        ).onRight { bytesRead ->
+            copyBytesReadToWasmMemory(
+                sourceBuffers = buffers,
+                destinations = iovecs,
+                bytesRead = bytesRead,
+            )
+        }
+    }
+
+    override fun write(
+        @IntFileDescriptor fd: FileDescriptor,
+        strategy: ReadWriteStrategy,
+        cioVecs: List<Ciovec>,
+    ): Either<WriteError, ULong> {
+        // Try page slices first so the file system can read Wasm memory without copying it into temporary arrays.
+        pages?.writeBuffers(cioVecs)?.let { direct: List<FileSystemByteBuffer> ->
+            return fileSystem.execute(
+                operation = WriteFd,
+                input = WriteFd(fd, direct, strategy),
+            )
+        }
+
+        // If any slice is unavailable, copy all vectors through Endive's public API.
+        val buffers = cioVecs.map { ciovec ->
+            FileSystemByteBuffer(memory.readBytes(ciovec.buf, ciovec.bufLen))
+        }
+        return fileSystem.execute(
+            operation = WriteFd,
+            input = WriteFd(fd, buffers, strategy),
+        )
+    }
+
+    /**
+     * Copies exactly [bytesRead] bytes across the corresponding [sourceBuffers] and [destinations] in order.
+     * After a short read, all guest memory beyond the last byte read stays unchanged.
+     */
+    private fun copyBytesReadToWasmMemory(
+        sourceBuffers: List<FileSystemByteBuffer>,
+        destinations: List<Iovec>,
+        bytesRead: ULong,
+    ) {
+        var remaining = bytesRead
+        for (index in sourceBuffers.indices) {
+            if (remaining == 0UL) {
+                break
+            }
+            val buffer = sourceBuffers[index]
+            val bytesToCopy = remaining.coerceAtMost(buffer.length.toULong())
+            @Suppress("CommentWrapping")
+            memory.write(
+                /* addr = */ destinations[index].buf,
+                /* data = */ buffer.array,
+                /* offset = */ buffer.offset,
+                /* size = */ bytesToCopy.toInt(),
+            )
+            remaining -= bytesToCopy
+        }
+    }
+}

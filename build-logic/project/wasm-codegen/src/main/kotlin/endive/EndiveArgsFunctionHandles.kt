@@ -1,12 +1,12 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
 @file:Suppress("LOCAL_VARIABLE_EARLY_DECLARATION")
 
-package at.released.weh.gradle.wasm.codegen.chicory
+package at.released.weh.gradle.wasm.codegen.endive
 
 import at.released.weh.gradle.wasm.codegen.util.WasiFunctionHandlerProperty
 import at.released.weh.gradle.wasm.codegen.util.WasiFunctionHandlersExt.NO_MEMORY_FUNCTIONS
@@ -33,29 +33,30 @@ import com.squareup.kotlinpoet.KModifier.VARARG
 import com.squareup.kotlinpoet.LONG
 import com.squareup.kotlinpoet.LONG_ARRAY
 
-internal class ChicoryArgsFunctionHandles(
+internal class EndiveArgsFunctionHandles(
+    private val names: EndiveAdapterNames,
     wasiTypes: Map<Identifier, WasiType>,
     private val wasiFunctions: List<WasiFunc>,
 ) {
     private val baseTypeResolver = WasiBaseTypeResolver(wasiTypes)
-    fun getFunctionHandles(): List<ChicoryWasiFunctionHandle> {
+    fun getFunctionHandles(): List<EndiveWasiFunctionHandle> {
         return wasiFunctions.map { wasiFunc: WasiFunc ->
             val wasiNameCamelCase = wasiFunc.export.toCamelCasePropertyName()
-            ChicoryWasiFunctionHandle(
+            EndiveWasiFunctionHandle(
                 func = wasiFunc,
                 hostFunctionName = wasiNameCamelCase,
             )
         }.sortedBy { it.func.export }
     }
 
-    inner class ChicoryWasiFunctionHandle(
+    inner class EndiveWasiFunctionHandle(
         val func: WasiFunc,
         val hostFunctionName: String,
     ) {
         val handlerProperty = WasiFunctionHandlerProperty(func)
 
         fun hostFunctionDeclaration(): FunSpec = FunSpec.builder(hostFunctionName).apply {
-            addParameter("instance", ChicoryClassname.INSTANCE)
+            addParameter("instance", names.instance)
             addParameter("args", LONG, VARARG)
             returns(LONG_ARRAY)
 
@@ -77,7 +78,7 @@ internal class ChicoryArgsFunctionHandles(
                 when (baseType) {
                     POINTER -> {
                         argsFormatSpecs.add("\nargs[$index].%M(), /* $comment */")
-                        argSpecs.add(ChicoryClassname.Bindings.VALUE_AS_WASM_ADDR)
+                        argSpecs.add(names.asWasmAddr)
                     }
 
                     S8, U8 -> argsFormatSpecs.add("\nargs[$index].toByte(), /* $comment */")

@@ -42,6 +42,8 @@ wasiTestsuiteTestGen {
         WasmRuntimeBindings.CHASM,
         WasmRuntimeBindings.CHICORY,
         WasmRuntimeBindings.CHICORY_BYTEARRAY_MEMORY,
+        WasmRuntimeBindings.ENDIVE,
+        WasmRuntimeBindings.ENDIVE_BYTEARRAY_MEMORY,
         WasmRuntimeBindings.GRAALVM,
     )
     rustIgnores = listOf(
@@ -91,6 +93,7 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.chicory.wasi)
             implementation(projects.bindingsChicoryWasip1)
+            implementation(projects.bindingsEndiveWasip1)
             implementation(projects.bindingsGraalvm255Wasip1)
         }
     }

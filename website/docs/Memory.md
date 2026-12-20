@@ -1,7 +1,7 @@
 ---
 sidebar_label: 'WebAssembly memory'
 sidebar_position: 4
-description: 'Find out who creates memory for a WASI program and how to supply it in Chasm, Chicory and GraalWasm.'
+description: 'Find out who creates memory for a WASI program and how to supply it in Chasm, Endive, Chicory and GraalWasm.'
 ---
 
 import Tabs from '@theme/Tabs';
@@ -191,7 +191,7 @@ The [WASI Preview 1 interface definition][witx] describes the WASI module as
 importing **memory** so the function can read the guest's buffers. In the original greeting
 program, WASI supplies the function and the guest supplies the memory.
 
-All three bindings can reach memory 0 even if the guest keeps it private.
+All four bindings can reach memory 0 even if the guest keeps it private.
 The main difference is who supplies the memory when the guest imports it.
 
 Choose your runtime below. The snippets show what to change in the Kotlin integration
@@ -233,18 +233,18 @@ WASI now sees `guestMemory` as the caller's memory 0. You can leave
 changes how host calls find memory. You still need `memoryImport` to give it to the guest.
 
 </TabItem>
-<TabItem value="chicory" label="Chicory">
+<TabItem value="endive" label="Endive / Chicory">
 
-For a guest that defines its own memory, follow the [Chicory example](Integration/Chicory.md#usage).
+For a guest that defines its own memory, follow the [Endive example](Integration/Endive.md#usage).
 WASI reads the memory from `instance.memory()`, even if the guest doesn't export it.
 
-For our imported version, create a Chicory memory and add it to `ImportValues`.
+If the guest imports `env.memory`, create the memory and add it to `ImportValues`.
 Keep `wasiImports` from the guide and load `hello.wasm` into `wasmBinary`.
 
 ```kotlin
-import com.dylibso.chicory.runtime.ByteBufferMemory
-import com.dylibso.chicory.runtime.ImportMemory
-import com.dylibso.chicory.wasm.types.MemoryLimits
+import run.endive.runtime.ByteBufferMemory
+import run.endive.runtime.ImportMemory
+import run.endive.wasm.types.MemoryLimits
 
 val guestMemory = ByteBufferMemory(MemoryLimits(2, 8))
 val hostImports = ImportValues.builder()
@@ -258,8 +258,11 @@ val instance = Instance.builder(Parser.parse(wasmBinary))
     .build()
 ```
 
-Chicory returns that same `guestMemory` from `instance.memory()`. The default
-[WASI memory provider](Integration/Chicory.md#memory-selection) already knows how to use it.
+Endive returns that same `guestMemory` from `instance.memory()`. The default
+[WASI memory provider](Integration/Endive.md#memory-selection) already knows how to use it.
+
+For [Chicory](Integration/Chicory.md#usage), use the same memory setup.
+Replace `run.endive` with `com.dylibso.chicory` in the three imports above.
 
 </TabItem>
 <TabItem value="graal" label="GraalWasm">
@@ -314,8 +317,8 @@ point there is no calling guest from which to obtain the memory.
 - [Chasm](Integration/Chasm.md#emscripten-memory) looks for an exported memory during
   initialization. If the guest imports memory and keeps it private, give the installer
   the same memory through `memoryProvider`.
-- [Chicory](Integration/Chicory.md#emscripten-memory) gets the instance when you call
-  `finalize(instance)` and can read its memory directly.
+- [Endive](Integration/Endive.md#emscripten-memory) and [Chicory](Integration/Chicory.md#emscripten-memory)
+  get the instance when you call `finalize(instance)` and can read its memory directly.
 - [GraalWasm](Integration/GraalVM.md#emscripten-memory) uses memory 0 for both
   Emscripten and WASI. If the guest imports memory, the installer provides it
   just as in the WASI example above.

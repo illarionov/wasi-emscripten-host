@@ -1,6 +1,6 @@
 ---
 sidebar_label: 'GraalWasm'
-sidebar_position: 3
+sidebar_position: 4
 description: 'Run WASI Preview 1 and Emscripten programs on the JVM with GraalWasm.'
 ---
 

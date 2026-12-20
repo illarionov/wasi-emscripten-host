@@ -13,6 +13,8 @@ dependencies {
     mavenSnapshotAggregation(projects.bindingsChasmWasip1)
     mavenSnapshotAggregation(projects.bindingsChicoryEmscripten)
     mavenSnapshotAggregation(projects.bindingsChicoryWasip1)
+    mavenSnapshotAggregation(projects.bindingsEndiveEmscripten)
+    mavenSnapshotAggregation(projects.bindingsEndiveWasip1)
     mavenSnapshotAggregation(projects.bindingsGraalvm255Emscripten)
     mavenSnapshotAggregation(projects.bindingsGraalvm255Wasip1)
     mavenSnapshotAggregation(projects.commonApi)

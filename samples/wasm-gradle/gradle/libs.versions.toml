@@ -3,18 +3,22 @@ kotlin = "2.5.0"
 
 chasm = "2.5.0"
 chicory = "1.7.5"
+endive = "1.3.1"
 graalvm = "25.5.5.0.3"
 weh = "0.6.0"
 
 [libraries]
 chasm = { group = "io.github.charlietap.chasm", name = "chasm", version.ref = "chasm" }
 chicory = { group = "com.dylibso.chicory", name = "runtime", version.ref = "chicory" }
+endive = { group = "run.endive", name = "runtime", version.ref = "endive" }
 graalvm-polyglot = { group = "org.graalvm.polyglot", name = "polyglot", version.ref = "graalvm" }
 graalvm-wasm = { group = "org.graalvm.polyglot", name = "wasm", version.ref = "graalvm" }
 weh-chasm-emscripten = { group = "at.released.weh", name = "bindings-chasm-emscripten", version = "0.7.0" }
 weh-chasm-wasip1 = { group = "at.released.weh", name = "bindings-chasm-wasip1", version = "0.7.0" }
 weh-chicory-emscripten = { group = "at.released.weh", name = "bindings-chicory-emscripten", version.ref = "weh" }
+weh-endive-emscripten = { group = "at.released.weh", name = "bindings-endive-emscripten", version = "0.7.0" }
 weh-chicory-wasip1 = { group = "at.released.weh", name = "bindings-chicory-wasip1", version.ref = "weh" }
+weh-endive-wasip1 = { group = "at.released.weh", name = "bindings-endive-wasip1", version = "0.7.0" }
 weh-graalvm-emscripten = { group = "at.released.weh", name = "bindings-graalvm255-emscripten", version = "0.7.0" }
 weh-graalvm-wasip1 = { group = "at.released.weh", name = "bindings-graalvm255-wasip1", version = "0.7.0" }
 
