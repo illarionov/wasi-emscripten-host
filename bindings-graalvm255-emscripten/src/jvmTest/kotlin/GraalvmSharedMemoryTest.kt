@@ -13,6 +13,7 @@ import at.released.weh.host.EmbedderHost
 import org.graalvm.polyglot.Context
 import org.graalvm.polyglot.Source
 import org.graalvm.polyglot.io.ByteSequence
+import org.graalvm.polyglot.proxy.ProxyExecutable
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.test.AfterTest
@@ -23,7 +24,7 @@ class GraalvmSharedMemoryTest {
     private val mainContext = createContext()
     private val workerContext = createContext()
     private val source = Source.newBuilder("wasm", ByteSequence.create(GUEST), "shared").build()
-    private val installer = GraalvmHostFunctionInstaller.Builder(mainContext).setHost(host).build()
+    private val installer = GraalvmHostFunctionInstaller.Builder(mainContext, host).build()
 
     @AfterTest
     fun tearDown() {
@@ -83,6 +84,37 @@ class GraalvmSharedMemoryTest {
         }
     }
 
+    @Test
+    fun workersCreateTheirOwnCallbacksForSharedMemory() {
+        val source = Source.newBuilder("wasm", ByteSequence.create(CALLBACK), "callback").build()
+        val installer = GraalvmHostFunctionInstaller(mainContext, host) {
+            imports("app") {
+                function("add") { memory ->
+                    var calls = 0
+                    ProxyExecutable { args ->
+                        val address = args.single().asInt()
+                        calls++
+                        val total = memory.readI32(address) + calls
+                        memory.writeI32(address, total)
+                        total
+                    }
+                }
+            }
+        }
+
+        installer.instantiate(mainContext.eval(source)).use { main ->
+            val worker = main.getWorkerThreadInstaller(workerContext)
+            worker.instantiate(workerContext.eval(source)).use { child ->
+                // Both callbacks update the same cell. Each starts with a private call count of zero.
+                val results = listOf(main, child, main).map {
+                    it.instance.getMember("exports").invokeMember("add").asInt()
+                }
+
+                assertThat(results).containsExactly(1, 2, 4)
+            }
+        }
+    }
+
     private fun createContext(): Context = Context.newBuilder("wasm")
         .allowExperimentalOptions(true)
         .option("wasm.Threads", "true")
@@ -94,6 +126,16 @@ class GraalvmSharedMemoryTest {
         const val OK = 0
         const val NOT_EQUAL = 1
         const val TIMED_OUT = 2
+
+        // Compiled with wat2wasm --enable-threads
+        // (module
+        //   (import "env" "memory" (memory 1 2 shared))
+        //   (import "app" "add" (func $add (param i32) (result i32)))
+        //   (func (export "add") (result i32) (call $add (i32.const 8))))
+        val CALLBACK = (
+            "0061736d01000000010a0260017f017f6000017f021a0203656e76066d656d6f7279020301020361" +
+                    "7070036164640000030201010707010361646400010a08010600410810000b"
+            ).hexToByteArray()
 
         // Compiled with wat2wasm --enable-threads
         // (module

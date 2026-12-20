@@ -32,9 +32,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
         .build()
 
     // Set up WASI Preview 1 with this application's host resources.
-    val wasi = GraalvmWasiPreview1Builder {
-        host = embedderHost
-    }
+    val wasi = GraalvmWasiPreview1Builder(embedderHost)
 
     try {
         // Compile the source, then create an instance with the WASI imports.

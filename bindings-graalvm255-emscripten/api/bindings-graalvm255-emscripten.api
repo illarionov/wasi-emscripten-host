@@ -18,20 +18,20 @@ public final class at/released/weh/bindings/graalvm255/GraalvmHostFunctionInstal
 }
 
 public final class at/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller$Builder {
-	public fun <init> (Lorg/graalvm/polyglot/Context;)V
+	public fun <init> (Lorg/graalvm/polyglot/Context;Lat/released/weh/host/EmbedderHost;)V
 	public final fun build ()Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller;
 	public final fun getHost ()Lat/released/weh/host/EmbedderHost;
 	public final fun getWasiModuleName ()Ljava/lang/String;
 	public final fun getWasmContext ()Lorg/graalvm/polyglot/Context;
-	public final fun setHost (Lat/released/weh/host/EmbedderHost;)Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller$Builder;
-	public final synthetic fun setHost (Lat/released/weh/host/EmbedderHost;)V
+	public final fun imports (Ljava/lang/String;Lat/released/weh/bindings/graalvm255/GraalvmHostModule$Builder;)Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller$Builder;
+	public final fun imports (Ljava/lang/String;Lat/released/weh/bindings/graalvm255/GraalvmHostModule;)Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller$Builder;
 	public final fun setWasiModuleName (Ljava/lang/String;)Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller$Builder;
 	public final synthetic fun setWasiModuleName (Ljava/lang/String;)V
 }
 
 public final class at/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller$Companion {
-	public final synthetic fun invoke (Lorg/graalvm/polyglot/Context;Lkotlin/jvm/functions/Function1;)Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller;
-	public static synthetic fun invoke$default (Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller$Companion;Lorg/graalvm/polyglot/Context;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller;
+	public final synthetic fun invoke (Lorg/graalvm/polyglot/Context;Lat/released/weh/host/EmbedderHost;Lkotlin/jvm/functions/Function1;)Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller;
+	public static synthetic fun invoke$default (Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller$Companion;Lorg/graalvm/polyglot/Context;Lat/released/weh/host/EmbedderHost;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lat/released/weh/bindings/graalvm255/GraalvmHostFunctionInstaller;
 }
 
 public final class at/released/weh/bindings/graalvm255/host/GraalvmEmscriptenRuntime : at/released/weh/emcripten/runtime/export/DefaultEmscriptenRuntime {

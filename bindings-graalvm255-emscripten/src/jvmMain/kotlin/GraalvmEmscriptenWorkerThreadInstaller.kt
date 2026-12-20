@@ -16,6 +16,7 @@ public class GraalvmEmscriptenWorkerThreadInstaller internal constructor(
     private val host: EmbedderHost,
     private val envModuleName: String,
     private val wasiModuleName: String?,
+    private val modules: Map<String, GraalvmHostModule>,
 ) {
     /** Compile the same source in the worker's context before calling this method. */
     public fun instantiate(module: Value): GraalvmEmscriptenEnvironment = instantiateEmscripten(
@@ -24,6 +25,7 @@ public class GraalvmEmscriptenWorkerThreadInstaller internal constructor(
         host = host,
         envModuleName = envModuleName,
         wasiModuleName = wasiModuleName,
+        modules = modules,
         memorySource = parent.memory.sharedMemory(context),
         parent = parent,
     )

@@ -31,7 +31,7 @@ public class App {
         // Setup Polyglot Context
         try (var context = Context.newBuilder("wasm").build()) {
             // Set up the host functions for env and WASI.
-            var installer = new GraalvmHostFunctionInstaller.Builder(context).setHost(embedderHost).build();
+            var installer = new GraalvmHostFunctionInstaller.Builder(context, embedderHost).build();
 
             // Compile the module and link its imports to the host functions.
             var module = context.eval(wasmSource);

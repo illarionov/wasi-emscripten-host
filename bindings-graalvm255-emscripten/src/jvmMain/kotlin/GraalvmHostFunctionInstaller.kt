@@ -6,13 +6,12 @@
 
 package at.released.weh.bindings.graalvm255
 
-import at.released.weh.bindings.graalvm255.host.module.emscripten.EmscriptenEnvModuleBuilder
+import at.released.weh.bindings.graalvm255.host.module.emscripten.EmscriptenFunctionFactory
 import at.released.weh.bindings.graalvm255.memory.GraalvmWasmHostMemoryAdapter
 import at.released.weh.bindings.graalvm255.memory.MemorySource
 import at.released.weh.bindings.graalvm255.memory.instantiateWasmModule
 import at.released.weh.common.api.WasiEmscriptenHostDsl
 import at.released.weh.host.EmbedderHost
-import at.released.weh.host.EmbedderHostBuilder
 import at.released.weh.wasm.core.WasmModules.ENV_MODULE_NAME
 import at.released.weh.wasm.core.WasmModules.WASI_SNAPSHOT_PREVIEW1_MODULE_NAME
 import org.graalvm.polyglot.Context
@@ -23,6 +22,7 @@ public class GraalvmHostFunctionInstaller private constructor(
     private val host: EmbedderHost,
     private val context: Context,
     private val wasiModuleName: String?,
+    private val modules: Map<String, GraalvmHostModule>,
 ) {
     /**
      * Instantiate the module returned by [Context.eval]. The guest and both sets of host functions
@@ -40,23 +40,24 @@ public class GraalvmHostFunctionInstaller private constructor(
         envModuleName = moduleName,
         wasiModuleName = wasiModuleName,
         memorySource = memorySource,
+        modules = modules,
     )
 
     @WasiEmscriptenHostDsl
     public class Builder(
         public val wasmContext: Context,
+        /** The caller owns the host and closes it after the main instance and its workers. */
+        public val host: EmbedderHost,
     ) {
-        /**
-         * Implementation of a host object that provides access from the WebAssembly to external host resources.
-         */
-        @set:JvmSynthetic
-        public var host: EmbedderHost? = null
+        private val modules = mutableMapOf<String, GraalvmHostModule>()
 
-        /**
-         * Sets implementation of a host object that provides access from the WebAssembly to external host resources.
-         */
-        public fun setHost(host: EmbedderHost?): Builder = apply {
-            this.host = host
+        /** Workers inherit these registrations and create their own functions. */
+        public fun imports(moduleName: String, builder: GraalvmHostModule.Builder): Builder =
+            imports(moduleName, GraalvmHostModule.create(builder))
+
+        public fun imports(moduleName: String, module: GraalvmHostModule): Builder = apply {
+            require(moduleName !in modules) { "Duplicate host module '$moduleName'" }
+            modules[moduleName] = module
         }
 
         /** Set to null if the guest does not use WASI Preview 1. */
@@ -68,8 +69,7 @@ public class GraalvmHostFunctionInstaller private constructor(
         }
 
         public fun build(): GraalvmHostFunctionInstaller {
-            val host = host ?: EmbedderHostBuilder().build()
-            return GraalvmHostFunctionInstaller(host, wasmContext, wasiModuleName)
+            return GraalvmHostFunctionInstaller(host, wasmContext, wasiModuleName, modules.toMap())
         }
     }
 
@@ -77,9 +77,10 @@ public class GraalvmHostFunctionInstaller private constructor(
         @JvmSynthetic
         public operator fun invoke(
             wasmContext: Context,
+            host: EmbedderHost,
             block: Builder.() -> Unit = {},
         ): GraalvmHostFunctionInstaller {
-            return Builder(wasmContext).apply(block).build()
+            return Builder(wasmContext, host).apply(block).build()
         }
     }
 }
@@ -91,26 +92,28 @@ internal fun instantiateEmscripten(
     envModuleName: String,
     wasiModuleName: String?,
     memorySource: MemorySource?,
+    modules: Map<String, GraalvmHostModule>,
     parent: GraalvmEmscriptenEnvironment? = null,
 ): GraalvmEmscriptenEnvironment {
     val memory = GraalvmWasmHostMemoryAdapter()
     // These callbacks need the guest's exports, which become available after instantiation.
     lateinit var environment: GraalvmEmscriptenEnvironment
-    val envFunctions = EmscriptenEnvModuleBuilder(
+    val envFunctions = EmscriptenFunctionFactory(
         host = host,
         memory = memory,
         pthreadRef = { (parent ?: environment).pthreadManager },
         emscriptenStackRef = { (parent ?: environment).emscriptenRuntime.stack },
-    ).build()
+    )
     val instance = instantiateWasmModule(
         context = context,
         module = module,
         host = host,
         memory = memory,
         memorySource = memorySource,
+        modules = modules,
         wasiModuleName = wasiModuleName,
         envModuleName = envModuleName,
-        envFunctions = envFunctions,
+        createEnvFunction = envFunctions::createFunction,
     )
     environment = GraalvmEmscriptenEnvironment(
         instance = instance,
@@ -118,6 +121,7 @@ internal fun instantiateEmscripten(
         envModuleName = envModuleName,
         wasiModuleName = wasiModuleName,
         host = host,
+        modules = modules,
         parent = parent,
     )
     return environment

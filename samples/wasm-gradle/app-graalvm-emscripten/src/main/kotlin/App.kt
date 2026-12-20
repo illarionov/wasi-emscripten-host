@@ -33,9 +33,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
 
     // Set up the Polyglot context and the host functions for env and WASI.
     Context.create("wasm").use { context ->
-        val installer = GraalvmHostFunctionInstaller(context) {
-            host = embedderHost
-        }
+        val installer = GraalvmHostFunctionInstaller(context, embedderHost)
 
         // Compile the module and link its imports to the host functions.
         val module = context.eval(source)

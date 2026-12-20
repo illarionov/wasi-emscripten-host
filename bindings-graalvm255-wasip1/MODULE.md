@@ -8,6 +8,10 @@ Implementation of WASI Preview 1 host functions for [GraalWasm] WebAssembly runt
 
 Use [GraalvmWasiPreview1Builder](https://weh.released.at/api/bindings-graalvm255-wasip1/at.released.weh.bindings.graalvm255.wasip1/-graalvm-wasi-preview1-builder/index.html) to instantiate a module with host functions on GraalWasm 25.5.x.
 
+The caller supplies an `EmbedderHost` and closes it after all instances and workers have finished.
+The binding creates only the functions the guest imports. You can also register
+[custom host modules](https://weh.released.at/Integration/GraalVM#custom-imports) with `imports`.
+
 ## Usage
 
 ```kotlin
@@ -37,9 +41,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
         .build()
 
     // Set up WASI Preview 1 with this application's host resources.
-    val wasi = GraalvmWasiPreview1Builder {
-        host = embedderHost
-    }
+    val wasi = GraalvmWasiPreview1Builder(embedderHost)
 
     try {
         // Compile the source, then create an instance with the WASI imports.
@@ -80,8 +82,7 @@ val spec = MemorySpec {
     minSize = Pages(4)
     maxSize = Pages(8)
 }
-val wasi = GraalvmWasiPreview1Builder {
-    host = embedderHost
+val wasi = GraalvmWasiPreview1Builder(embedderHost) {
     memorySource = MemorySource.NewMemory(spec)
 }
 val instance = wasi.instantiate(context, context.eval(source))

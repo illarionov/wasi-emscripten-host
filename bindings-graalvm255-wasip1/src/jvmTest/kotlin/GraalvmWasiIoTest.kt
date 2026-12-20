@@ -94,7 +94,7 @@ class GraalvmWasiIoTest {
     private fun withGuest(host: EmbedderHost, test: (Value, Value) -> Unit) {
         Context.create("wasm").use { context ->
             val source = Source.newBuilder("wasm", ByteSequence.create(GUEST), "io").build()
-            val instance = GraalvmWasiPreview1Builder().setHost(host).instantiate(context, context.eval(source))
+            val instance = GraalvmWasiPreview1Builder(host).instantiate(context, context.eval(source))
             val exports = instance.getMember("exports")
             test(exports, exports.getMember("memory"))
         }

@@ -10,7 +10,6 @@ import at.released.weh.gradle.wasm.codegen.util.WasiFunctionHandlerProperty
 import at.released.weh.gradle.wasm.codegen.util.WasiFunctionHandlersExt.NO_MEMORY_FUNCTIONS
 import at.released.weh.gradle.wasm.codegen.util.WasiFunctionHandlersExt.WASI_MEMORY_READER_FUNCTIONS
 import at.released.weh.gradle.wasm.codegen.util.WasiFunctionHandlersExt.WASI_MEMORY_WRITER_FUNCTIONS
-import at.released.weh.gradle.wasm.codegen.util.classname.WehHostClassname
 import at.released.weh.gradle.wasm.codegen.witx.helper.WasiBaseTypeResolver
 import at.released.weh.gradle.wasm.codegen.witx.helper.WasiBaseTypeResolver.WasiBaseWasmType.HANDLE
 import at.released.weh.gradle.wasm.codegen.witx.helper.WasiBaseTypeResolver.WasiBaseWasmType.POINTER
@@ -28,9 +27,7 @@ import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier.INTERNAL
-import com.squareup.kotlinpoet.MAP
 import com.squareup.kotlinpoet.MemberName
-import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.STRING
 import java.io.File
 
@@ -42,22 +39,15 @@ internal class GraalvmHostFunctionsGenerator(
     private val baseTypeResolver = WasiBaseTypeResolver(wasiTypenames)
 
     fun generate() {
-        val functions = FunSpec.builder("createWasiFunctions")
+        val functions = FunSpec.builder("createFunction")
             .addModifiers(INTERNAL)
-            .addParameter("host", WehHostClassname.EMBEDDER_HOST)
-            .addParameter("memory", ClassName(MEMORY_PACKAGE, "GraalvmWasmHostMemoryAdapter"))
-            .returns(MAP.parameterizedBy(STRING, PROXY_EXECUTABLE))
-            .beginControlFlow("return buildMap")
-            .addStatement(
-                "val reader = %T(memory, host.fileSystem)",
-                ClassName(MEMORY_PACKAGE, "GraalvmWasiMemoryReader"),
-            )
-            .addStatement(
-                "val writer = %T(memory, host.fileSystem)",
-                ClassName(MEMORY_PACKAGE, "GraalvmWasiMemoryWriter"),
-            )
-            .addStatement("put(%S, ProcExit)", "proc_exit")
+            .receiver(ClassName("$PACKAGE_NAME.wasip1", "WasiFunctionFactory"))
+            .addParameter("name", STRING)
+            .returns(PROXY_EXECUTABLE.copy(nullable = true))
+            .beginControlFlow("return when (name)")
+            .addStatement("%S -> ProcExit", "proc_exit")
             .apply { wasiFunctions.forEach { addFunctionImport(it) } }
+            .addStatement("else -> null")
             .endControlFlow()
             .build()
 
@@ -69,8 +59,15 @@ internal class GraalvmHostFunctionsGenerator(
 
     private fun FunSpec.Builder.addFunctionImport(func: WasiFunc) {
         val handle = WasiFunctionHandlerProperty(func)
+        beginControlFlow("%S ->", func.export)
         addStatement("val %N = %L", handle.propertyName, handle.initializer)
-        addCode("put(%S, %T { args ->\n⇥", func.export, PROXY_EXECUTABLE)
+        if (func.export in WASI_MEMORY_READER_FUNCTIONS) {
+            addStatement("val reader = this.reader")
+        }
+        if (func.export in WASI_MEMORY_WRITER_FUNCTIONS) {
+            addStatement("val writer = this.writer")
+        }
+        addCode("%T { args ->\n⇥", PROXY_EXECUTABLE)
         addCode("%N.execute(\n⇥", handle.propertyName)
         if (func.export !in NO_MEMORY_FUNCTIONS) {
             addCode("memory,\n")
@@ -91,12 +88,12 @@ internal class GraalvmHostFunctionsGenerator(
             }
             addCode("args.%M(%L), /* %L */\n", MemberName("$PACKAGE_NAME.ext", conversion), index, name)
         }
-        addCode("⇤).code\n⇤})\n")
+        addCode("⇤).code\n⇤}\n")
+        endControlFlow()
     }
 
     private companion object {
         const val PACKAGE_NAME = "at.released.weh.bindings.graalvm255"
-        const val MEMORY_PACKAGE = "$PACKAGE_NAME.memory"
         val PROXY_EXECUTABLE = ClassName("org.graalvm.polyglot.proxy", "ProxyExecutable")
     }
 }

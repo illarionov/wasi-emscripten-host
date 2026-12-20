@@ -30,9 +30,7 @@ class GraalvmWasmTestRuntime(
     ): Int {
         val source = Source.newBuilder("wasm", ByteSequence.create(wasmFile), "testproc").build()
 
-        val wasi = GraalvmWasiPreview1Builder {
-            this.host = host
-        }
+        val wasi = GraalvmWasiPreview1Builder(host)
         return try {
             Context.newBuilder().engine(engine).build().use { context ->
                 val instance = wasi.instantiate(context, context.eval(source))
