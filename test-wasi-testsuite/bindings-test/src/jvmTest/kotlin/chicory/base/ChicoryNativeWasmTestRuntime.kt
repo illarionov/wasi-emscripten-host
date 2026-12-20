@@ -47,8 +47,8 @@ object ChicoryNativeWasmTestRuntime : WasmTestRuntime {
             .withArguments(listOf("chicorytest") + arguments.args)
             .apply {
                 arguments.env.forEach { (key, value) -> withEnvironment(key, value) }
-                arguments.dirs.forEach {
-                    withDirectory(it, Path.of(rootDir.toString(), it))
+                if (arguments.root != null) {
+                    withDirectory("/", Path.of(rootDir.toString()))
                 }
             }
             .build()

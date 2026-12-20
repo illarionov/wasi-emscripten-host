@@ -38,10 +38,7 @@ class GraalvmNativeWasmTestRuntime(
 
         val source = Source.newBuilder("wasm", ByteSequence.create(wasmFile), "testproc").build()
 
-        val preopenedDirs = arguments.dirs.joinToString(",") { virtualPath ->
-            val hostPath = Path(rootDir, virtualPath).toString()
-            "$virtualPath::$hostPath"
-        }
+        val preopenedDirs = if (arguments.root != null) "/::$rootDir" else ""
 
         val context: Context = Context.newBuilder()
             .engine(engine)

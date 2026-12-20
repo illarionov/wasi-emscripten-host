@@ -8,8 +8,7 @@ package at.released.weh.gradle.multiplatform.test
 
 import at.released.weh.gradle.multiplatform.ext.capitalizeAscii
 import org.gradle.api.Project
-import org.gradle.api.file.Directory
-import org.gradle.api.provider.Provider
+import org.gradle.api.file.FileTree
 import org.gradle.api.tasks.Copy
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
@@ -19,8 +18,8 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
  * Place resources into the test binary's output directory on Apple platforms so that they can be accessed using
  * NSBundle.mainBundle.
  */
-public fun Project.setupCopyDirectoryToIosTestResources(
-    directory: Provider<Directory>,
+public fun Project.setupCopyFilesToIosTestResources(
+    files: FileTree,
     dstDirectory: String = "wasi-testsuite",
     appleTargetsWithResources: Set<String> = setOf("iosSimulatorArm64", "iosArm64", "iosX64"),
 ) {
@@ -28,13 +27,13 @@ public fun Project.setupCopyDirectoryToIosTestResources(
         .withType(KotlinNativeTarget::class.java)
         .matching { target -> target.name in appleTargetsWithResources }
         .configureEach {
-            configureCopyTestResources(this, directory, dstDirectory)
+            configureCopyTestResources(this, files, dstDirectory)
         }
 }
 
 private fun configureCopyTestResources(
     nativeTarget: KotlinNativeTarget,
-    directory: Provider<Directory>,
+    files: FileTree,
     dstDirectory: String,
 ) {
     val copyResourcesTask = nativeTarget.project.tasks.register(
@@ -45,7 +44,7 @@ private fun configureCopyTestResources(
     nativeTarget.binaries.withType(TestExecutable::class.java).all {
         val testExec = this
         copyResourcesTask.configure {
-            from(directory)
+            from(files)
             into(testExec.outputDirectory.resolve(dstDirectory))
         }
 

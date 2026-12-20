@@ -30,7 +30,7 @@ internal fun checkOpenFlags(
         if ((isDirectoryRequested || openFlags and O_DIRECTORY == O_DIRECTORY) &&
             rights.rights and readWriteMask == readWriteMask
         ) {
-            // See wasi-testsuite/tests/rust/src/bin/path_open_preopen.rs
+            // See wasi-testsuite/tests/rust/wasm32-wasip1/src/bin/path_open_preopen.rs
             raise(
                 PathIsDirectory("opening directory with read/write rights should fail with ISDIR"),
             )

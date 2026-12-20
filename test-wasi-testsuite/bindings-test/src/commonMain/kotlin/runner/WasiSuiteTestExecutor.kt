@@ -14,7 +14,7 @@ import at.released.weh.host.CommandArgsProvider
 import at.released.weh.host.EmbedderHost
 import at.released.weh.host.SystemEnvProvider
 import at.released.weh.test.logger.TestLogger
-import at.released.weh.wasi.bindings.test.ext.copyRecursively
+import at.released.weh.wasi.bindings.test.ext.copyTestFixtures
 import co.touchlab.kermit.Severity.Verbose
 import kotlinx.io.buffered
 import kotlinx.io.files.FileSystem
@@ -43,13 +43,16 @@ public class WasiSuiteTestExecutor(
     private val testStderr = TestSinkProvider()
 
     public fun runTest() {
-        val wasmFilename = readWasm()
+        val wasmBytes = readWasm()
         val arguments = readArguments()
 
-        prepareTempRoot(arguments.dirs)
+        // Each test gets a writable copy of its fixtures, mounted at the guest's root.
+        arguments.root?.let {
+            fileSystem.copyTestFixtures(Path(testsRoot, it), tempRoot)
+        }
         val exitCode: Int = setupHost(arguments).use { host: EmbedderHost ->
             wasmTestRuntime.runTest(
-                wasmFile = wasmFilename,
+                wasmFile = wasmBytes,
                 host = host,
                 arguments = arguments,
                 rootDir = tempRoot,
@@ -78,21 +81,11 @@ public class WasiSuiteTestExecutor(
         }
 
         return Json.decodeFromString(
-            fileSystem.source(argumentsFilePath).buffered().readString(),
+            fileSystem.source(argumentsFilePath).buffered().use { it.readString() },
         )
     }
 
-    private fun readWasm(): ByteArray = fileSystem.source(wasmFilePath).buffered().readByteArray()
-
-    private fun prepareTempRoot(
-        dirs: List<String>,
-    ) {
-        for (dir in dirs) {
-            val srcDir = Path(testsRoot, dir)
-            val dstDir = Path(tempRoot, dir)
-            fileSystem.copyRecursively(srcDir, dstDir)
-        }
-    }
+    private fun readWasm(): ByteArray = fileSystem.source(wasmFilePath).buffered().use { it.readByteArray() }
 
     private fun setupHost(
         arguments: WasiTestsuiteArguments,
@@ -104,10 +97,10 @@ public class WasiSuiteTestExecutor(
         stderr = testStderr
         fileSystem {
             unrestricted = false
-            for (subdirectory in arguments.dirs) {
+            if (arguments.root != null) {
                 addPreopenedDirectory(
-                    realPath = Path(tempRoot, subdirectory).toString(),
-                    virtualPath = subdirectory,
+                    realPath = tempRoot.toString(),
+                    virtualPath = "/",
                 )
             }
         }

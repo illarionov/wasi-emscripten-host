@@ -41,8 +41,9 @@ Current known limitations of the WASI Preview 1 implementation:
 
 * Network sockets are not implemented.  
   The WASI Preview 1 specification does not define any functions for creating sockets. 
-  Current stub implementation of the `sock_accept`, `sock_recv`, `sock_send`, and `sock_shutdown` functions returns
-  an `NOTSUPP` error.
+  `sock_accept`, `sock_recv` and `sock_send` return `NOTSUP`.
+  `sock_shutdown` returns `BADF` for an invalid descriptor, `NOTSOCK` for a descriptor
+  that is not a socket and `NOTSUP` for a socket.
 * File system operations depend heavily on the limitations of the actual file system being used.  
   For example, on Windows, file names cannot contain the characters `:` and `?`, while on Android, the maximum 
   file name length on external storage can be limited to around 255 characters.  
@@ -60,7 +61,7 @@ Current known limitations of the WASI Preview 1 implementation:
 * Pagination in the `fd_readdir` function, based on the `cookie` parameter, is partially implemented.  
   Most file systems do not provide an API to implement it correctly. The Cookie-based approach was removed 
   in WASI Preview 2.
-* The `fd_fdstat_set_rights` function is not implemented as it is considered deprecated and is not used anywhere.
+* The deprecated `fd_fdstat_set_rights` function returns `NOTSUP`.
 * The `process_cputime_id` and `thread_cputime_id` clocks are not implemented on some targets (e.g., JVM) or may have low precision.
 * The `poll_oneoff` implementation on JVM uses a non-optimal variant based on periodic polling, which may affect interactive applications.
 
