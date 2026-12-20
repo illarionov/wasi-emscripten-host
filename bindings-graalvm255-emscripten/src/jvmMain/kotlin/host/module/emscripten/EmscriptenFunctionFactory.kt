@@ -50,15 +50,14 @@ import at.released.weh.emcripten.runtime.function.SyscallStatLstat64FunctionHand
 import at.released.weh.host.EmbedderHost
 import org.graalvm.polyglot.proxy.ProxyExecutable
 
-internal class EmscriptenEnvModuleBuilder(
+internal class EmscriptenFunctionFactory(
     private val host: EmbedderHost,
     private val memory: GraalvmWasmHostMemoryAdapter,
     private val pthreadRef: () -> GraalvmPthreadManager,
     private val emscriptenStackRef: () -> EmscriptenStack,
 ) {
-    fun build(): Map<String, ProxyExecutable> = EmscriptenHostFunction.entries.associate { function ->
-        function.wasmName to createFunction(function)
-    }
+    fun createFunction(name: String): ProxyExecutable? =
+        EmscriptenHostFunction.byWasmName[name]?.let(::createFunction)
 
     @Suppress("CyclomaticComplexMethod")
     private fun createFunction(function: EmscriptenHostFunction): ProxyExecutable = when (function) {

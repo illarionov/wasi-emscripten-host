@@ -9,33 +9,28 @@ import TabItem from '@theme/TabItem';
 
 # GraalWasm Integration
 
-The GraalWasm bindings run [WASI Preview 1](../WASIP1.md) and
-[Emscripten](../Emscripten.md) programs on the JVM. Both examples follow the
-[GraalWasm] instantiation model. First, `context.eval(source)` compiles the program.
-The binding then calls `module.newInstance(imports)` with the host functions and any
-memory the program imports. You can call the program's functions through the
-instance's `exports` member.
+[GraalWasm] runs WebAssembly code on the JVM. The binding supplies the functions
+that a Wasm program calls to do things like print a message or open a file.
+
+Choose the example that matches how you built your program.
+
+- **[WASI Preview 1](#wasi-preview-1)** for a WASI command that exports `_start`.
+- **[Emscripten](#emscripten)** for a program that needs the Emscripten runtime
+  before you can call `main`. This binding also supplies WASI functions.
 
 ## Requirements
 
-The `255` in `bindings-graalvm255` identifies the supported GraalWasm major and
-minor version, **25.5**. The bindings use the public Polyglot API to supply host
-functions, but they also call internal GraalWasm APIs to access linear memory.
-These internal APIs can change between releases, so upgrading to a different major or minor version may require
-new bindings.
+The examples use JDK 25 and GraalVM libraries **25.5.5.0.3**.
+Keep Polyglot, GraalWasm and Truffle on the same exact version. Mixing versions
+can cause a call to fail at runtime because a method has changed or moved.
 
-Within the 25.5 series, use the same exact version for all GraalVM libraries,
-including Polyglot, GraalWasm and Truffle. Mixing releases can cause a
-`NoSuchMethodError` at runtime if one library calls a method that changed in
-another. The examples use JDK 25 and GraalVM libraries version `25.5.5.0.3`.
+The `255` in the binding name means **GraalWasm 25.5**. The bindings use
+internal GraalWasm APIs to access memory. These APIs can change, so if you
+switch to another major or minor release, check for a matching binding.
 
-## WASI Preview 1 Bindings Integration
-
-Check [WASI Preview 1](../WASIP1) to see the limitations of the WASI P1 implementation.
+## WASI Preview 1
 
 ### Installation
-
-Add these dependencies to your project.
 
 <Tabs>
     <TabItem value="gradle" label="Gradle" default>
@@ -76,7 +71,21 @@ dependencies {
 
 ### Usage
 
-The WASI example runs **helloworld_wasi.wasm**. The program exports `_start`, the entry point for a WASI command.
+This example prints `hello, world!`. Place [helloworld_wasi.wasm][wasi-binary]
+in your resources under the same package as `App`, so `getResource` can find it.
+
+Your JVM application is the **host**. The Wasm program is the **guest**.
+You pass an `EmbedderHost` to the binding to control which resources the guest
+can use. Here the guest sees the host's current directory as `/data`.
+You can omit the directory mapping if the program only prints a greeting.
+
+There are three steps to running a command.
+
+1. `context.eval(source)` loads the Wasm file and returns a **module**.
+2. `wasi.instantiate(context, module)` creates an **instance** with its own
+   state and connects the WASI functions the program asks for.
+3. The instance's `exports` are the functions and data the guest makes available
+   to you. Call `_start` there to run the command.
 
 <Tabs>
     <TabItem value="kotlin" label="Kotlin" default>
@@ -93,7 +102,7 @@ internal object App
 const val HELLO_WORLD_MODULE_NAME: String = "helloworld"
 
 fun main() {
-    // Create Host and run code
+    // Keep the host open until the guest has finished.
     EmbedderHost {
         fileSystem {
             addPreopenedDirectory(".", "/data")
@@ -102,15 +111,13 @@ fun main() {
 }
 
 private fun executeCode(embedderHost: EmbedderHost) {
-    // Prepare Source
+    // Load the Wasm file from the application resources.
     val source = Source.newBuilder("wasm", App::class.java.getResource("helloworld_wasi.wasm"))
         .name(HELLO_WORLD_MODULE_NAME)
         .build()
 
     // Set up WASI Preview 1 with this application's host resources.
-    val wasi = GraalvmWasiPreview1Builder {
-        host = embedderHost
-    }
+    val wasi = GraalvmWasiPreview1Builder(embedderHost)
 
     try {
         // Compile the source, then create an instance with the WASI imports.
@@ -118,11 +125,11 @@ private fun executeCode(embedderHost: EmbedderHost) {
             val module = context.eval(source)
             val instance = wasi.instantiate(context, module)
 
-            // Start the command through its exported entry point.
+            // Run the WASI command.
             instance.getMember("exports").invokeMember("_start")
         }
     } catch (exit: PolyglotException) {
-        // A WASI command can finish by calling proc_exit instead of returning.
+        // Treat proc_exit(0) as success and propagate all other failures.
         if (!exit.isExit || exit.exitStatus != 0) {
             throw exit
         }
@@ -150,12 +157,12 @@ public class App {
     }
 
     public void start() throws Exception {
-        // Prepare source
+        // Load the Wasm file from the application resources.
         var source = Source.newBuilder("wasm", App.class.getResource("helloworld_wasi.wasm"))
                 .name(HELLO_WORLD_MODULE_NAME)
                 .build();
 
-        // Prepare Host
+        // Make the current directory available to the guest as /data.
         var hostBuilder = new EmbedderHostBuilder();
         hostBuilder.fileSystem().addPreopenedDirectory(".", "/data");
         try (var embedderHost = hostBuilder.build()) {
@@ -164,17 +171,17 @@ public class App {
     }
 
     private void executeWasmCode(EmbedderHost embedderHost, Source wasmSource) {
-        // Setup Polyglot Context
+        // Close the context before closing the host.
         try (var context = Context.newBuilder("wasm").build()) {
             // Compile the source, then create an instance with the WASI imports.
             var module = context.eval(wasmSource);
-            var wasi = new GraalvmWasiPreview1Builder().setHost(embedderHost);
+            var wasi = new GraalvmWasiPreview1Builder(embedderHost);
             var instance = wasi.instantiate(context, module);
 
-            // Start the command through its exported entry point.
+            // Run the WASI command.
             instance.getMember("exports").invokeMember("_start");
         } catch (PolyglotException exit) {
-            // A WASI command can finish by calling proc_exit instead of returning.
+            // Treat proc_exit(0) as success and propagate all other failures.
             if (!exit.isExit() || exit.getExitStatus() != 0) {
                 throw exit;
             }
@@ -186,17 +193,25 @@ public class App {
     </TabItem>
 </Tabs>
 
+A command can return from `_start` or call `proc_exit`. GraalWasm reports
+`proc_exit` as a `PolyglotException`, even when the exit code is zero.
+That is why the example checks both `isExit` and the exit code.
+
+See [WASI Preview 1](../WASIP1.md) for supported operations and limitations.
+
 ### Memory selection
 
-The binding uses the guest's first [linear memory](../Memory.md#how-wasi-preview-1-accesses-memory).
-If the guest declares memory, GraalWasm allocates it. The guest can keep it private
-or export it under any name. If the guest imports memory, the binding reads the
-module name, field name and limits from the import and allocates a matching memory.
-Neither case needs configuration.
+**Most programs need no memory settings.** When a guest prints a message,
+it passes WASI the address of the text in its [linear memory](../Memory.md).
+The binding uses the guest's first memory, even if the guest keeps it private.
 
-You can choose a different initial size or a tighter limit for **imported** memory.
-For example, a guest that requests at least two pages and allows up to eight
-can start with four pages.
+- If the guest **defines** memory, GraalWasm allocates it when you create the instance.
+- If the guest **imports** memory, it asks the host to supply it. The binding reads
+  the required size and limits from the module and allocates matching memory.
+
+Set `memorySource` only for a guest that imports memory. For example, suppose
+the guest asks for at least two pages and allows up to eight. To start with
+four pages and leave room to grow to eight, use the following settings.
 
 ```kotlin
 import at.released.weh.bindings.graalvm255.memory.MemorySource
@@ -207,21 +222,21 @@ val spec = MemorySpec {
     minSize = Pages(4)
     maxSize = Pages(8)
 }
-val wasi = GraalvmWasiPreview1Builder {
-    host = embedderHost
+val wasi = GraalvmWasiPreview1Builder(embedderHost) {
     memorySource = MemorySource.NewMemory(spec)
 }
 val instance = wasi.instantiate(context, context.eval(source))
 ```
 
-If another instance in the same context already exports a suitable memory,
-pass it as [MemorySource.ExistingMemory](../Memory.md#wasi-binding-setup).
+To reuse memory that another instance already exports, see the
+[example with two modules](../Memory.md#wasi-binding-setup).
 
-### GraalVM's Built-in WASI Preview 1 Functions
+<details>
+<summary>Using GraalWasm's built-in WASI implementation</summary>
 
-GraalWasm also ships a WASI Preview 1 implementation. To run the same example
-with the built-in functions, enable `wasm.Builtins` and instantiate the module
-directly. GraalWasm then handles WASI calls using the context's own settings.
+GraalWasm also provides its own WASI functions. To try them with the same
+`source`, enable `wasm.Builtins` and call `newInstance()` directly.
+In this case GraalWasm takes its filesystem settings from the Polyglot context.
 
 ```kotlin
 val context = Context.newBuilder("wasm")
@@ -239,13 +254,16 @@ try {
 }
 ```
 
-See the [GraalWasm options][graalvm-running-webassembly-embedded-in-java] for filesystem and other settings.
+See [GraalWasm options][graalvm-running-webassembly-embedded-in-java] for details.
 
-## Emscripten bindings integration
+</details>
+
+## Emscripten
 
 ### Installation
 
-Add these dependencies to your project.
+The Emscripten binding includes the WASI binding. You only need to add the
+following dependencies.
 
 <Tabs>
     <TabItem value="gradle" label="Gradle" default>
@@ -286,8 +304,19 @@ dependencies {
 
 ### Usage
 
-This example runs [helloworld.wasm](../Emscripten#example). The installer supplies both
-`env` and `wasi_snapshot_preview1` imports. Call `initMainThread()` before the first call to `main`.
+Place [helloworld.wasm][emscripten-binary] in your resources under the same
+package as `App`. See the [Emscripten example](../Emscripten.md#example)
+for the compiler settings.
+
+`GraalvmHostFunctionInstaller` supplies functions from both `env` and
+`wasi_snapshot_preview1`. Its `instantiate` method returns an **environment**
+that gives you the Wasm instance and the Emscripten runtime.
+
+The example allows unrestricted file access. Only use this setting with trusted programs.
+
+Call `initMainThread()` once before `main`. It sets up the stack and runs
+the program's constructors. Keep the environment open while the program runs,
+then close it before the context and the host.
 
 <Tabs>
     <TabItem value="kotlin" label="Kotlin" default>
@@ -304,7 +333,7 @@ internal object App
 const val HELLO_WORLD_MODULE_NAME: String = "helloworld"
 
 fun main() {
-    // Create Host and run code
+    // This example allows access to files outside preopened directories.
     EmbedderHost {
         fileSystem {
             unrestricted = true
@@ -313,16 +342,14 @@ fun main() {
 }
 
 private fun executeCode(embedderHost: EmbedderHost) {
-    // Prepare Source
+    // Load the Wasm file from the application resources.
     val source = Source.newBuilder("wasm", App::class.java.getResource("helloworld.wasm"))
         .name(HELLO_WORLD_MODULE_NAME)
         .build()
 
     // Set up the Polyglot context and the host functions for env and WASI.
     Context.create("wasm").use { context ->
-        val installer = GraalvmHostFunctionInstaller(context) {
-            host = embedderHost
-        }
+        val installer = GraalvmHostFunctionInstaller(context, embedderHost)
 
         // Compile the module and link its imports to the host functions.
         val module = context.eval(source)
@@ -335,7 +362,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
 }
 
 private fun run(instance: Value) {
-    // This example passes no command-line arguments, so argv is a null pointer.
+    // argc counts the arguments. With no arguments, argv is a null pointer.
     val mainFunction = instance.getMember("exports").getMember("main")
     val argc = 0
     val argv = 0
@@ -361,12 +388,12 @@ public class App {
     }
 
     public void start() throws Exception {
-        // Prepare source
+        // Load the Wasm file from the application resources.
         var source = Source.newBuilder("wasm", App.class.getResource("helloworld.wasm"))
                 .name(HELLO_WORLD_MODULE_NAME)
                 .build();
 
-        // Prepare Host
+        // This example allows access to files outside preopened directories.
         var hostBuilder = new EmbedderHostBuilder();
         hostBuilder.fileSystem().setUnrestricted(true);
         try (var embedderHost = hostBuilder.build()) {
@@ -375,10 +402,10 @@ public class App {
     }
 
     private void executeWasmCode(EmbedderHost embedderHost, Source wasmSource) {
-        // Setup Polyglot Context
+        // Close the context before closing the host.
         try (var context = Context.newBuilder("wasm").build()) {
             // Set up the host functions for env and WASI.
-            var installer = new GraalvmHostFunctionInstaller.Builder(context).setHost(embedderHost).build();
+            var installer = new GraalvmHostFunctionInstaller.Builder(context, embedderHost).build();
 
             // Compile the module and link its imports to the host functions.
             var module = context.eval(wasmSource);
@@ -386,7 +413,7 @@ public class App {
                 // Initialize the Emscripten runtime and run the guest's constructors before main.
                 environment.getEmscriptenRuntime().initMainThread();
 
-                // This example passes no command-line arguments, so argv is a null pointer.
+                // argc counts the arguments. With no arguments, argv is a null pointer.
                 var main = environment.getInstance().getMember("exports").getMember("main");
                 main.execute(/* argc */ 0, /* argv */ 0).asInt();
             }
@@ -399,15 +426,15 @@ public class App {
 
 ### Emscripten memory
 
-The Emscripten runtime, `env` functions and WASI functions all use the guest's
-first [linear memory](../Memory.md#emscripten). This also works when the guest
-imports `env.memory` and never exports it. By default, the installer allocates
-the memory with the limits specified by that import. If the guest defines its
-own memory, GraalWasm allocates it during instantiation.
+Emscripten and WASI read and write the same bytes. If your program imports
+`env.memory`, the installer supplies it automatically. The program can use
+that memory without exporting it again.
 
-For a guest that imports memory, you can use [MemorySource.NewMemory(spec)](#memory-selection)
-or an existing memory from the same context. For example, suppose another
-instance exports a memory named `buffer`.
+To change the size of imported memory, pass
+[`MemorySource.NewMemory(spec)`](#memory-selection) to `installer.instantiate`.
+You can also reuse memory from another instance in the same context. Suppose
+`provider` exports its memory as `buffer`. The two names can differ because
+you pass the memory itself to the installer.
 
 ```kotlin
 import at.released.weh.bindings.graalvm255.memory.MemorySource
@@ -419,7 +446,137 @@ installer.instantiate(module, memorySource = MemorySource.ExistingMemory(buffer)
 }
 ```
 
-## Other samples
+## Custom imports
+
+An **import** is something the guest asks the host to provide by name.
+For example, the following module asks for a function called `increment`
+in a module called `app`. Your JVM application will supply that function.
+
+```wat
+(module
+  (import "app" "increment" (func $increment (param i32) (result i32)))
+  (memory 1)
+  (func (export "next") (result i32)
+    (call $increment (i32.const 8))))
+```
+
+Every call to `next` passes the same number, `8`. The two sides agree that
+this number is the **address** of a 32-bit counter in the guest's memory.
+The memory starts out filled with zeros. The host reads the counter, adds
+one, writes it back and returns the new value. The first call returns `1`
+and the second returns `2`.
+
+Save the module as `counter.wat` and compile it with
+`wat2wasm counter.wat -o counter.wasm`. Use the [WASI dependencies](#installation)
+and run the example from the directory containing `counter.wasm`.
+
+<Tabs>
+    <TabItem value="kotlin" label="Kotlin" default>
+
+```kotlin
+import at.released.weh.bindings.graalvm255.GraalvmHostModule
+import at.released.weh.bindings.graalvm255.wasip1.GraalvmWasiPreview1Builder
+import at.released.weh.host.EmbedderHost
+import org.graalvm.polyglot.Context
+import org.graalvm.polyglot.Source
+import org.graalvm.polyglot.proxy.ProxyExecutable
+import java.io.File
+
+fun main() {
+    val app = GraalvmHostModule.create {
+        function("increment") { memory ->
+            // Create a callback for this instance's memory.
+            ProxyExecutable { args ->
+                // Read and update the counter each time the guest calls us.
+                val address = args.single().asInt()
+                val next = memory.readI32(address) + 1
+                memory.writeI32(address, next)
+                next
+            }
+        }
+    }
+
+    val source = Source.newBuilder("wasm", File("counter.wasm")).build()
+    EmbedderHost {}.use { embedderHost ->
+        val wasi = GraalvmWasiPreview1Builder(embedderHost) {
+            imports("app", app)
+        }
+        Context.create("wasm").use { context ->
+            val instance = wasi.instantiate(context, context.eval(source))
+            val exports = instance.getMember("exports")
+            println(exports.invokeMember("next").asInt()) // 1
+            println(exports.invokeMember("next").asInt()) // 2
+        }
+    }
+}
+```
+
+    </TabItem>
+    <TabItem value="java" label="Java">
+
+```java
+import at.released.weh.bindings.graalvm255.GraalvmHostModule;
+import at.released.weh.bindings.graalvm255.wasip1.GraalvmWasiPreview1Builder;
+import at.released.weh.host.EmbedderHostBuilder;
+import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.Source;
+import java.io.File;
+
+public class Counter {
+    public static void main(String[] args) throws Exception {
+        var app = GraalvmHostModule.create(functions -> {
+            functions.function("increment", memory -> arguments -> {
+                // Read and update the counter each time the guest calls us.
+                int address = arguments[0].asInt();
+                int next = memory.readI32(address) + 1;
+                memory.writeI32(address, next);
+                return next;
+            });
+        });
+
+        var source = Source.newBuilder("wasm", new File("counter.wasm")).build();
+        try (var embedderHost = new EmbedderHostBuilder().build();
+             var context = Context.create("wasm")) {
+            var wasi = new GraalvmWasiPreview1Builder(embedderHost).imports("app", app);
+            var instance = wasi.instantiate(context, context.eval(source));
+            var exports = instance.getMember("exports");
+            System.out.println(exports.invokeMember("next").asInt()); // 1
+            System.out.println(exports.invokeMember("next").asInt()); // 2
+        }
+    }
+}
+```
+
+    </TabItem>
+</Tabs>
+
+The binding creates the callback once per instance that imports `app.increment`.
+At that point GraalWasm may still be setting up the guest's memory.
+Read and write memory inside the callback, when the guest calls the function.
+
+If an Emscripten program imports `app.increment`, register `app` on the installer.
+
+```kotlin
+val installer = GraalvmHostFunctionInstaller(context, embedderHost) {
+    imports("app", app)
+}
+```
+
+<details>
+<summary>Adding more functions or reusing an existing module</summary>
+
+- Register each module name once and group its functions together. You can
+  extend `env` and `wasi_snapshot_preview1`. If names overlap, the binding
+  keeps its built-in functions and the guest's memory import.
+- To supply a Polyglot `ProxyObject`, wrap it in `GraalvmHostModule(proxy)`.
+- To use another instance's exports in the same context, pass
+  `GraalvmHostModule(provider.getMember("exports"))`.
+- Emscripten workers run in separate contexts. Use `GraalvmHostModule.create`
+  as above so each worker can create its own callbacks.
+
+</details>
+
+## Sample projects
 
 * [Kotlin examples with Gradle][samples/wasm-gradle/app-graalvm]
 * [Java examples with Maven][samples/wasm-maven/graalvm-maven]
@@ -443,6 +600,8 @@ If you run a program repeatedly, you can also [share an Engine across contexts][
 to reuse compiled code.
 
 [GraalWasm]: https://www.graalvm.org/webassembly/docs/
+[wasi-binary]: https://github.com/illarionov/wasi-emscripten-host/blob/main/samples/wasm-gradle/app-graalvm-wasip1/src/main/resources/at/released/weh/sample/graalvm/gradle/app/helloworld_wasi.wasm
+[emscripten-binary]: https://github.com/illarionov/wasi-emscripten-host/blob/main/samples/wasm-gradle/app-graalvm-emscripten/src/main/resources/at/released/weh/sample/graalvm/gradle/app/helloworld.wasm
 [samples/wasm-gradle/app-graalvm]: https://github.com/illarionov/wasi-emscripten-host/tree/main/samples/wasm-gradle
 [samples/wasm-maven/graalvm-maven]: https://github.com/illarionov/wasi-emscripten-host/tree/main/samples/wasm-maven
 [graalvm-running-webassembly-embedded-in-java]: https://www.graalvm.org/webassembly/docs/#options

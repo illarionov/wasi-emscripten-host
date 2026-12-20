@@ -288,8 +288,7 @@ val providerSource = Source.newBuilder("wasm", File("env.wasm")).build()
 val provider = context.eval(providerSource).newInstance()
 val buffer = provider.getMember("exports").getMember("buffer")
 
-val wasi = GraalvmWasiPreview1Builder {
-    host = embedderHost
+val wasi = GraalvmWasiPreview1Builder(embedderHost) {
     memorySource = MemorySource.ExistingMemory(buffer)
 }
 val instance = wasi.instantiate(context, context.eval(source))

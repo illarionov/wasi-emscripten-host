@@ -34,6 +34,7 @@ public class GraalvmEmscriptenEnvironment internal constructor(
     @InternalWasiEmscriptenHostApi public val memory: GraalvmWasmHostMemoryAdapter,
     private val envModuleName: String,
     private val wasiModuleName: String?,
+    private val modules: Map<String, GraalvmHostModule>,
     private val host: EmbedderHost,
     private val parent: GraalvmEmscriptenEnvironment?,
 ) : AutoCloseable {
@@ -128,6 +129,7 @@ public class GraalvmEmscriptenEnvironment internal constructor(
         host = host,
         envModuleName = envModuleName,
         wasiModuleName = wasiModuleName,
+        modules = modules,
     )
 
     /** Wait for workers before the caller closes the context that owns their shared memory. */

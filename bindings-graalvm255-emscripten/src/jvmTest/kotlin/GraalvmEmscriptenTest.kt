@@ -26,7 +26,7 @@ class GraalvmEmscriptenTest {
     private val host = EmbedderHost {
         commandArgs = CommandArgsProvider { listOf("hello") }
     }
-    private val installer = GraalvmHostFunctionInstaller(context) { host = this@GraalvmEmscriptenTest.host }
+    private val installer = GraalvmHostFunctionInstaller(context, host)
     private val module = context.eval(Source.newBuilder("wasm", ByteSequence.create(GUEST), "guest").build())
 
     @AfterTest

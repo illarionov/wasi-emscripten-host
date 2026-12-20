@@ -33,7 +33,7 @@ public class App {
         try (var context = Context.newBuilder("wasm").build()) {
             // Compile the source, then create an instance with the WASI imports.
             var module = context.eval(wasmSource);
-            var wasi = new GraalvmWasiPreview1Builder().setHost(embedderHost);
+            var wasi = new GraalvmWasiPreview1Builder(embedderHost);
             var instance = wasi.instantiate(context, module);
 
             // Start the command through its exported entry point.

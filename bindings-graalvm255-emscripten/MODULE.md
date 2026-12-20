@@ -8,6 +8,10 @@ Implementation of Emscripten host functions for the [GraalWasm] JVM WebAssembly 
 
 Use [GraalvmHostFunctionInstaller](https://weh.released.at/api/bindings-graalvm255-emscripten/at.released.weh.bindings.graalvm255/-graalvm-host-function-installer/index.html) to instantiate a module with host functions on GraalWasm 25.5.x.
 
+The caller supplies an `EmbedderHost` and closes it after all instances and workers have finished.
+The binding creates only the functions the guest imports. You can also register
+[custom host modules](https://weh.released.at/Integration/GraalVM#custom-imports) with `imports`.
+
 ## Usage
 
 ```kotlin
@@ -38,9 +42,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
 
     // Set up the Polyglot context and the host functions for env and WASI.
     Context.create("wasm").use { context ->
-        val installer = GraalvmHostFunctionInstaller(context) {
-            host = embedderHost
-        }
+        val installer = GraalvmHostFunctionInstaller(context, embedderHost)
 
         // Compile the module and link its imports to the host functions.
         val module = context.eval(source)

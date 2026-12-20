@@ -6,28 +6,35 @@
 
 package at.released.weh.bindings.graalvm255.wasip1
 
+import at.released.weh.bindings.graalvm255.GraalvmHostModule
 import at.released.weh.bindings.graalvm255.memory.GraalvmWasmHostMemoryAdapter
 import at.released.weh.bindings.graalvm255.memory.MemorySource
 import at.released.weh.bindings.graalvm255.memory.instantiateWasmModule
 import at.released.weh.common.api.WasiEmscriptenHostDsl
 import at.released.weh.host.EmbedderHost
-import at.released.weh.host.EmbedderHostBuilder
 import at.released.weh.wasm.core.WasmModules.WASI_SNAPSHOT_PREVIEW1_MODULE_NAME
 import org.graalvm.polyglot.Context
 import org.graalvm.polyglot.Value
 
 /** Instantiates a compiled GraalWasm module with WASI Preview 1 imports. */
 @WasiEmscriptenHostDsl
-public class GraalvmWasiPreview1Builder {
-    @set:JvmSynthetic
-    public var host: EmbedderHost? = null
+public class GraalvmWasiPreview1Builder(
+    /** The caller owns the host and closes it after all instances have finished. */
+    public val host: EmbedderHost,
+) {
+    private val modules = mutableMapOf<String, GraalvmHostModule>()
 
     /** By default, allocate imported memory with the limits declared by the guest. */
     @set:JvmSynthetic
     public var memorySource: MemorySource? = null
 
-    public fun setHost(host: EmbedderHost?): GraalvmWasiPreview1Builder = apply {
-        this.host = host
+    /** Adds host functions under the module name used by the guest's imports. */
+    public fun imports(moduleName: String, builder: GraalvmHostModule.Builder): GraalvmWasiPreview1Builder =
+        imports(moduleName, GraalvmHostModule.create(builder))
+
+    public fun imports(moduleName: String, module: GraalvmHostModule): GraalvmWasiPreview1Builder = apply {
+        require(moduleName !in modules) { "Duplicate host module '$moduleName'" }
+        modules[moduleName] = module
     }
 
     public fun setMemorySource(memorySource: MemorySource?): GraalvmWasiPreview1Builder = apply {
@@ -45,7 +52,6 @@ public class GraalvmWasiPreview1Builder {
         moduleName: String = WASI_SNAPSHOT_PREVIEW1_MODULE_NAME,
     ): Value {
         val memory = GraalvmWasmHostMemoryAdapter()
-        val host = host ?: EmbedderHostBuilder().build()
         return instantiateWasmModule(
             context = context,
             module = module,
@@ -53,13 +59,15 @@ public class GraalvmWasiPreview1Builder {
             memorySource = memorySource,
             host = host,
             wasiModuleName = moduleName,
+            modules = modules,
         )
     }
 
     public companion object {
         @JvmSynthetic
         public operator fun invoke(
-            block: GraalvmWasiPreview1Builder.() -> Unit = {},
-        ): GraalvmWasiPreview1Builder = GraalvmWasiPreview1Builder().apply(block)
+            host: EmbedderHost,
+            block: GraalvmWasiPreview1Builder.() -> Unit,
+        ): GraalvmWasiPreview1Builder = GraalvmWasiPreview1Builder(host).apply(block)
     }
 }

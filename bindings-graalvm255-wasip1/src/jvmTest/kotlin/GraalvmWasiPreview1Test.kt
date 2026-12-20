@@ -28,7 +28,7 @@ class GraalvmWasiPreview1Test {
     private val host = EmbedderHost {
         commandArgs = CommandArgsProvider { listOf("hello", "world") }
     }
-    private val wasi = GraalvmWasiPreview1Builder().setHost(host)
+    private val wasi = GraalvmWasiPreview1Builder(host)
 
     @AfterTest
     fun tearDown() {
