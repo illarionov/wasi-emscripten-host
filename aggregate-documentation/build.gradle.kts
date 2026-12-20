@@ -1,5 +1,5 @@
 /*
- * Copyright 2024-2025, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -42,8 +42,8 @@ dependencies {
     dokka(projects.bindingsChasmWasip1)
     dokka(projects.bindingsChicoryEmscripten)
     dokka(projects.bindingsChicoryWasip1)
-    dokka(projects.bindingsGraalvm241Emscripten)
-    dokka(projects.bindingsGraalvm241Wasip1)
+    dokka(projects.bindingsGraalvm255Emscripten)
+    dokka(projects.bindingsGraalvm255Wasip1)
     dokka(projects.commonApi)
     dokka(projects.host)
     dokka(projects.hostTestFixtures)

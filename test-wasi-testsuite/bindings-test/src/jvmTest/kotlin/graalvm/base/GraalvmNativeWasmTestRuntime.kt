@@ -55,25 +55,14 @@ class GraalvmNativeWasmTestRuntime(
             .allowIO(IOAccess.ALL)
             .build()
 
-        val exitCode = context.use {
-            context.eval(source)
-
-            val startFunc = context
-                .getBindings("wasm")
-                .getMember("testproc")
-                .getMember("_start")
-
-            val exitCode = try {
-                startFunc.execute()
+        val exitCode = try {
+            context.use {
+                val instance = context.eval(source).newInstance()
+                instance.getMember("exports").invokeMember("_start")
                 0
-            } catch (pex: PolyglotException) {
-                if (pex.isExit) {
-                    pex.exitStatus
-                } else {
-                    throw pex
-                }
             }
-            exitCode
+        } catch (pex: PolyglotException) {
+            if (pex.isExit) pex.exitStatus else throw pex
         }
 
         arguments.stdout?.let { assertThat(stdOut.toByteArray().toString(UTF_8)).isEqualTo(it) }

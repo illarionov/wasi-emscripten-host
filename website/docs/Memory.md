@@ -191,9 +191,8 @@ The [WASI Preview 1 interface definition][witx] describes the WASI module as
 importing **memory** so the function can read the guest's buffers. In the original greeting
 program, WASI supplies the function and the guest supplies the memory.
 
-Chasm and Chicory let a host function ask the calling instance for its memory.
-GraalWasm links the WASI module to a named memory export. This difference matters
-when the guest keeps its memory private or imports it from somewhere else.
+All three bindings can reach memory 0 even if the guest keeps it private.
+The main difference is who supplies the memory when the guest imports it.
 
 Choose your runtime below. The snippets show what to change in the Kotlin integration
 guides for the version of `hello.wasm` that imports `env.memory`. Keep the host setup
@@ -265,39 +264,39 @@ Chicory returns that same `guestMemory` from `instance.memory()`. The default
 </TabItem>
 <TabItem value="graal" label="GraalWasm">
 
-The [GraalWasm example](Integration/GraalVM.md#usage) expects the main module to
-export `memory`. If you build the guest yourself, exporting its memory under this
-name is the simplest setup. If it uses a different name, set
-[`memorySource`](Integration/GraalVM.md#memory-selection) to match.
+The [GraalWasm example](Integration/GraalVM.md#usage) works for both versions of
+the greeting program. If the guest declares its own memory, GraalWasm creates it.
+If it imports `env.memory`, the binding reads that declaration and supplies two
+pages with room to grow to eight. WASI uses the same memory in both cases.
 
-For our imported version, another module must supply `env.memory`. A tiny module
-is enough. Save it as `env.wat` and run `wat2wasm env.wat -o env.wasm`.
+You may already have an instance that exports memory. To use it with the imported
+version, first compile this small provider with `wat2wasm env.wat -o env.wasm`.
 
 ```wat
 (module
-  (memory (export "memory") 2 8))
+  (memory (export "buffer") 2 8))
 ```
 
-In the initialized context, load the provider under the name `env`. Tell WASI to
-import its memory from there too. In this example `source` is the guest program.
+The provider's export is called `buffer`, while the guest asks for `env.memory`.
+The binding connects the two when you pass the exported memory to the builder.
 
 ```kotlin
-import at.released.weh.bindings.graalvm241.memory.MemorySource
+import at.released.weh.bindings.graalvm255.memory.MemorySource
 import java.io.File
 
-val provider = Source.newBuilder("wasm", File("env.wasm")).name("env").build()
-context.eval(provider)
+val providerSource = Source.newBuilder("wasm", File("env.wasm")).build()
+val provider = context.eval(providerSource).newInstance()
+val buffer = provider.getMember("exports").getMember("buffer")
 
-GraalvmWasiPreview1Builder {
+val wasi = GraalvmWasiPreview1Builder {
     host = embedderHost
-    memorySource = MemorySource.ImportedMemory(moduleName = "env", memoryName = "memory")
-}.build(context)
-
-context.eval(source)
+    memorySource = MemorySource.ExistingMemory(buffer)
+}
+val instance = wasi.instantiate(context, context.eval(source))
 ```
 
-The engine allocates memory for `env`. Both the guest and WASI import it. If the
-guest re-exports the memory as `memory`, WASI can also use the guest's export.
+Both instances must belong to the same context. To adjust the limits of a new
+memory, see [Memory selection](Integration/GraalVM.md#memory-selection).
 
 </TabItem>
 </Tabs>
@@ -318,9 +317,9 @@ point there is no calling guest from which to obtain the memory.
   the same memory through `memoryProvider`.
 - [Chicory](Integration/Chicory.md#emscripten-memory) gets the instance when you call
   `finalize(instance)` and can read its memory directly.
-- [GraalWasm](Integration/GraalVM.md#emscripten-memory) can create and export memory
-  in the Emscripten `env` module. If the guest imports it, point WASI at that same
-  export. If the guest supplies the memory, both host modules can import it from the guest.
+- [GraalWasm](Integration/GraalVM.md#emscripten-memory) uses memory 0 for both
+  Emscripten and WASI. If the guest imports memory, the installer provides it
+  just as in the WASI example above.
 
 ## Further reading
 

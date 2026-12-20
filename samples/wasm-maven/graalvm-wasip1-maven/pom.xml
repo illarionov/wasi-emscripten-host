@@ -11,7 +11,7 @@
     <properties>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
-        <graalvm.version>24.1.2</graalvm.version>
+        <graalvm.version>25.5.5.0.3</graalvm.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -30,8 +30,8 @@
         </dependency>
         <dependency>
             <groupId>at.released.weh</groupId>
-            <artifactId>bindings-graalvm241-wasip1-jvm</artifactId>
-            <version>0.6.0</version>
+            <artifactId>bindings-graalvm255-wasip1-jvm</artifactId>
+            <version>0.7.0</version>
         </dependency>
     </dependencies>
 </project>

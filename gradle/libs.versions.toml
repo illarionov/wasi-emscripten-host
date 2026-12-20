@@ -11,7 +11,7 @@ chasm = "2.5.0"
 chicory = "1.7.5"
 detekt = "1.23.8"
 dokka = "2.3.1"
-graalvm241 = "24.1.2"
+graalvm255 = "25.5.5.0.3"
 gradle-maven-publish-plugin = "0.37.0"
 kotest = "6.2.7"
 kotlin = "2.5.0"
@@ -33,11 +33,10 @@ assertk = { group = "com.willowtreeapps.assertk", name = "assertk", version.ref 
 chasm = { group = "io.github.charlietap.chasm", name = "chasm", version.ref = "chasm" }
 chicory-runtime = { group = "com.dylibso.chicory", name = "runtime", version.ref = "chicory" }
 chicory-wasi = { group = "com.dylibso.chicory", name = "wasi", version.ref = "chicory" }
-graalvm241-polyglot-polyglot = { group = "org.graalvm.polyglot", name = "polyglot", version.ref = "graalvm241" }
-graalvm241-polyglot-wasm = { group = "org.graalvm.polyglot", name = "wasm-community", version.ref = "graalvm241" }
-graalvm241-truffle-api = { group = "org.graalvm.truffle", name = "truffle-api", version.ref = "graalvm241" }
-graalvm241-truffle-dsl-processor = { group = "org.graalvm.truffle", name = "truffle-dsl-processor", version.ref = "graalvm241" }
-graalvm241-wasm-language = { group = "org.graalvm.wasm", name = "wasm-language", version.ref = "graalvm241" }
+graalvm255-polyglot-polyglot = { group = "org.graalvm.polyglot", name = "polyglot", version.ref = "graalvm255" }
+graalvm255-polyglot-wasm = { group = "org.graalvm.polyglot", name = "wasm-community", version.ref = "graalvm255" }
+graalvm255-truffle-api = { group = "org.graalvm.truffle", name = "truffle-api", version.ref = "graalvm255" }
+graalvm255-wasm-language = { group = "org.graalvm.wasm", name = "wasm-language", version.ref = "graalvm255" }
 kermit = { group = "co.touchlab", name = "kermit", version.ref = "kermit" }
 kotest-property = { group = "io.kotest", name = "kotest-property", version.ref = "kotest" }
 kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinx-datetime" }

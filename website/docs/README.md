@@ -42,7 +42,7 @@ repositories {
 [Emscripten]: https://emscripten.org/
 [Chasm]: https://github.com/CharlieTap/chasm
 [Chicory]: https://github.com/dylibso/chicory
-[GraalWasm]: https://www.graalvm.org/latest/reference-manual/wasm/
+[GraalWasm]: https://www.graalvm.org/webassembly/docs/
 [Maven Central]: https://central.sonatype.com/artifact/at.released.weh/bindings-chasm-wasip1
 [WASI Preview 1]: https://wasi.dev/
 [WASI Testsuite]: https://github.com/WebAssembly/wasi-testsuite

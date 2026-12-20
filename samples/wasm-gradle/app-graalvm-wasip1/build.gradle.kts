@@ -15,7 +15,6 @@ application {
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(23)
-        vendor = JvmVendorSpec.GRAAL_VM
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
