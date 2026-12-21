@@ -1,0 +1,17 @@
+public final class at/released/weh/bindings/kwasm/KwasmEmscriptenHostInstaller {
+	public fun <init> (Lat/released/weh/host/EmbedderHost;)V
+	public final fun finalize (Lio/heapy/kwasm/Instance;)Lat/released/weh/bindings/kwasm/KwasmEmscriptenRuntime;
+	public final fun install (Lio/heapy/kwasm/Linker;Lio/heapy/kwasm/binary/Module;)V
+}
+
+public final class at/released/weh/bindings/kwasm/KwasmEmscriptenRuntime {
+	public final fun getStack ()Lat/released/weh/bindings/kwasm/KwasmEmscriptenStack;
+	public final fun initMainThread (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class at/released/weh/bindings/kwasm/KwasmEmscriptenStack {
+	public final fun checkStackCookie (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun current (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun restore (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+

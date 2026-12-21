@@ -46,6 +46,8 @@ dependencies {
     dokka(projects.bindingsEndiveWasip1)
     dokka(projects.bindingsGraalvm255Emscripten)
     dokka(projects.bindingsGraalvm255Wasip1)
+    dokka(projects.bindingsKwasmWasip1)
+    dokka(projects.bindingsKwasmEmscripten)
     dokka(projects.commonApi)
     dokka(projects.host)
     dokka(projects.hostTestFixtures)

@@ -31,7 +31,7 @@ internal fun PatternFilterable.excludeNonLintedDirectories() {
     exclude {
         it.isDirectory && it.relativePath.startsWith("test-wasi-testsuite/wasi-testsuite")
     }
-    exclude("local/**")
+    exclude("local/**", "vendor/**")
     exclude("**/api/**/*.api")
 }
 

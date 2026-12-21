@@ -18,10 +18,20 @@ include("app-endive-emscripten")
 include("app-endive-wasip1")
 include("app-chasm-emscripten")
 include("app-chasm-wasip1")
+include("app-kwasm-wasip1")
+include("app-kwasm-emscripten")
 
-// Run the Chasm, Endive and GraalWasm examples against the bindings in this checkout.
+includeBuild("../../build-logic/kwasm") {
+    dependencySubstitution {
+        substitute(module("io.heapy.kwasm:kwasm-core")).using(project(":core"))
+    }
+}
+
+// Run the examples below against the bindings in this checkout.
 includeBuild("../..") {
     dependencySubstitution {
+        substitute(module("at.released.weh:bindings-kwasm-wasip1")).using(project(":bindings-kwasm-wasip1"))
+        substitute(module("at.released.weh:bindings-kwasm-emscripten")).using(project(":bindings-kwasm-emscripten"))
         substitute(module("at.released.weh:bindings-endive-wasip1")).using(project(":bindings-endive-wasip1"))
         substitute(module("at.released.weh:bindings-endive-emscripten")).using(project(":bindings-endive-emscripten"))
         substitute(module("at.released.weh:bindings-graalvm255-wasip1"))

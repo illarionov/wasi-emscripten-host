@@ -40,6 +40,7 @@ wasiTestsuiteTestGen {
     wasiTestsuiteTestsRoot = wasiTestSuiteRoot
     runtimes = setOf(
         WasmRuntimeBindings.CHASM,
+        WasmRuntimeBindings.KWASM,
         WasmRuntimeBindings.CHICORY,
         WasmRuntimeBindings.CHICORY_BYTEARRAY_MEMORY,
         WasmRuntimeBindings.ENDIVE,
@@ -88,6 +89,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(projects.bindingsChasmWasip1)
+            implementation(projects.bindingsKwasmWasip1)
             implementation(kotlin("test"))
         }
         jvmTest.dependencies {

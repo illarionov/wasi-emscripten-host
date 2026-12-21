@@ -4,13 +4,14 @@ Kotlin Multiplatform implementation of WebAssembly host functions from WASI Prev
 [Emscripten] environment.
 
 It is designed to execute WebAssembly binaries compiled using the Emscripten toolchain on JVM/Multiplatform WebAssembly
-runtimes such as [GraalVM][GraalWasm], [Endive], [Chicory], and [Chasm].
+runtimes such as [GraalVM][GraalWasm], [Endive], [Chicory], [Chasm], and [kwasm].
 
 ## Documentation
 
 To install the bindings and run a WASI program, follow the guide for
 [Chasm](https://weh.released.at/Integration/Chasm), [Endive][endive-guide],
-[Chicory](https://weh.released.at/Integration/Chicory) or [GraalWasm](https://weh.released.at/Integration/GraalVM).
+[Chicory](https://weh.released.at/Integration/Chicory), [GraalWasm](https://weh.released.at/Integration/GraalVM)
+or [kwasm][kwasm-guide].
 
 * [WASI Preview 1](https://weh.released.at/WASIP1) covers supported functions and how the host handles file access.
 * [WebAssembly memory](https://weh.released.at/Memory) explains how to inspect a module and supply memory to it.
@@ -22,6 +23,29 @@ See the full documentation at [weh.released.at](https://weh.released.at/).
 [Chasm]: https://github.com/CharlieTap/chasm
 [Chicory]: https://chicory.dev/
 [GraalWasm]: https://www.graalvm.org/webassembly/docs/
+
+## Releases
+
+The latest release is available on Maven Central.
+
+Development builds are also published to the project’s public Maven repository.
+Since kwasm has yet to be released, the WEH bindings for kwasm are published
+there as well. To use this repository, add it to `settings.gradle.kts` as shown below.
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        maven("https://maven.pixnews.ru") {
+            content { includeGroup("at.released.weh") }
+        }
+    }
+}
+```
+
+For kwasm, you also need to include the interpreter from source using `includeBuild`.
+See the [kwasm integration guide][kwasm-guide].
+
 
 ## License
 
@@ -46,3 +70,5 @@ limitations under the License.
 
 [Endive]: https://github.com/bytecodealliance/endive
 [endive-guide]: https://weh.released.at/Integration/Endive
+[kwasm]: https://github.com/Heapy/kwasm
+[kwasm-guide]: https://weh.released.at/Integration/Kwasm

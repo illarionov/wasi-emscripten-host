@@ -14,7 +14,9 @@ endive = { group = "run.endive", name = "runtime", version.ref = "endive" }
 graalvm-polyglot = { group = "org.graalvm.polyglot", name = "polyglot", version.ref = "graalvm" }
 graalvm-wasm = { group = "org.graalvm.polyglot", name = "wasm", version.ref = "graalvm" }
 weh-chasm-emscripten = { group = "at.released.weh", name = "bindings-chasm-emscripten", version = "0.7.0" }
+weh-kwasm-emscripten = { group = "at.released.weh", name = "bindings-kwasm-emscripten", version = "0.7.0" }
 weh-chasm-wasip1 = { group = "at.released.weh", name = "bindings-chasm-wasip1", version = "0.7.0" }
+weh-kwasm-wasip1 = { group = "at.released.weh", name = "bindings-kwasm-wasip1", version = "0.7.0" }
 weh-chicory-emscripten = { group = "at.released.weh", name = "bindings-chicory-emscripten", version.ref = "weh" }
 weh-endive-emscripten = { group = "at.released.weh", name = "bindings-endive-emscripten", version = "0.7.0" }
 weh-chicory-wasip1 = { group = "at.released.weh", name = "bindings-chicory-wasip1", version.ref = "weh" }
