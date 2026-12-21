@@ -12,8 +12,13 @@ import at.released.weh.filesystem.op.readwrite.ReadFd
 import at.released.weh.filesystem.op.readwrite.WriteFd
 import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryReader
 import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryReader
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import at.released.weh.wasi.preview1.memory.WasiMemoryReader
 import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.read
+import at.released.weh.wasi.preview1.memory.write
 import io.heapy.kwasm.MemoryInstance
 
 // Borrowing lets the file system transfer data directly to and from guest buffers.
@@ -35,12 +40,13 @@ internal fun createReader(
     fileSystem: FileSystem,
 ): WasiMemoryReader {
     val fallback = DefaultWasiMemoryReader(adapter, fileSystem)
-    return WasiMemoryReader { fd, strategy, vectors ->
-        // Validate every vector before the file descriptor position can change.
-        vectors.forEach { adapter.memory.checkRange(it.buf.toUInt().toLong(), it.bufLen) }
+    return DirectWasiMemoryReader { fd, strategy, vectors ->
         val array = adapter.memory.borrowForTransfer()
-            ?: return@WasiMemoryReader fallback.read(fd, strategy, vectors)
-        val buffers = vectors.map { array.buffer(it.buf, it.bufLen) }
+        if (array == null) {
+            adapter.memory.checkRanges(vectors)
+            return@DirectWasiMemoryReader fallback.read(fd, strategy, vectors)
+        }
+        val buffers = adapter.memory.bufferViews(array, vectors)
         fileSystem.execute(ReadFd, ReadFd(fd, buffers, strategy))
     }
 }
@@ -50,24 +56,27 @@ internal fun createWriter(
     fileSystem: FileSystem,
 ): WasiMemoryWriter {
     val fallback = DefaultWasiMemoryWriter(adapter, fileSystem)
-    return WasiMemoryWriter { fd, strategy, vectors ->
-        // Validate every vector before the file descriptor position can change.
-        vectors.forEach { adapter.memory.checkRange(it.buf.toUInt().toLong(), it.bufLen) }
+    return DirectWasiMemoryWriter { fd, strategy, vectors ->
         val array = adapter.memory.borrowForTransfer()
-            ?: return@WasiMemoryWriter fallback.write(fd, strategy, vectors)
-        val buffers = vectors.map { array.buffer(it.buf, it.bufLen) }
+        if (array == null) {
+            adapter.memory.checkRanges(vectors)
+            return@DirectWasiMemoryWriter fallback.write(fd, strategy, vectors)
+        }
+        val buffers = adapter.memory.bufferViews(array, vectors)
         fileSystem.execute(WriteFd, WriteFd(fd, buffers, strategy))
     }
 }
 
-// Empty vectors can start immediately after the last byte.
-private fun ByteArray.buffer(offset: Int, size: Int): FileSystemByteBuffer =
-    FileSystemByteBuffer(
-        array = this,
-        offset = if (size == 0) {
-            0
-        } else {
-            offset
-        },
-        length = size,
-    )
+private fun MemoryInstance.checkRanges(vectors: WasiIoVectors) {
+    for (index in 0 until vectors.size) {
+        checkRange(vectors.address(index).toUInt().toLong(), vectors.length(index))
+    }
+}
+
+private fun MemoryInstance.bufferViews(array: ByteArray, vectors: WasiIoVectors): List<FileSystemByteBuffer> =
+    List(vectors.size) { index ->
+        val address = vectors.address(index)
+        val length = vectors.length(index)
+        checkRange(address.toUInt().toLong(), length)
+        FileSystemByteBuffer(array, address, length)
+    }

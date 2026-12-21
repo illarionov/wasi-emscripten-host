@@ -23,6 +23,8 @@ import at.released.weh.filesystem.test.fixtures.TestFileSystem
 import at.released.weh.filesystem.test.fixtures.stdio.TestSinkProvider
 import at.released.weh.filesystem.test.fixtures.stdio.TestSourceProvider
 import at.released.weh.host.EmbedderHost
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
+import at.released.weh.wasi.preview1.memory.read
 import at.released.weh.wasi.preview1.type.Ciovec
 import at.released.weh.wasi.preview1.type.Iovec
 import io.heapy.kwasm.ExecutionTrap
@@ -75,15 +77,21 @@ class KwasmMemoryTest {
     fun invalidLastVectorDoesNotConsumeInput() {
         EmbedderHost { stdin = TestSourceProvider("a") }.use { host ->
             val memory = MemoryInstance(MemoryType(Limits(1u, null)))
-            val reader = KwasmMemoryAdapter(memory, host.fileSystem).reader
-            val valid = Iovec(0, 1)
-            val pastEnd = Iovec(memory.byteSize.toInt(), 1)
+            val adapter = KwasmMemoryAdapter(memory, host.fileSystem)
+            val reader = adapter.reader
+            val tableAddress = 8
+            val secondDescriptor = 16
+            memory.storeI32(tableAddress.toLong(), 0)
+            memory.storeI32(tableAddress.toLong() + Int.SIZE_BYTES, 1)
+            memory.storeI32(secondDescriptor.toLong(), memory.byteSize.toInt())
+            memory.storeI32(secondDescriptor.toLong() + Int.SIZE_BYTES, 1)
+            val vectors = WasiIoVectors(adapter, tableAddress, 2)
 
-            val failure = assertFailure { reader.read(0, CurrentPosition, listOf(valid, pastEnd)) }
+            val failure = assertFailure { reader.read(0, CurrentPosition, vectors) }
 
             failure.isInstanceOf<ExecutionTrap>()
 
-            reader.read(0, CurrentPosition, listOf(valid))
+            reader.read(0, CurrentPosition, WasiIoVectors(adapter, tableAddress, 1))
 
             assertThat(memory.loadByte(0)).isEqualTo('a'.code)
         }
