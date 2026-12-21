@@ -6,13 +6,11 @@
 
 package at.released.weh.bindings.chicory
 
-import at.released.weh.bindings.chicory.ChicoryEmscriptenHostInstaller.Builder
-import at.released.weh.bindings.chicory.ChicoryEmscriptenHostInstaller.Companion
 import at.released.weh.bindings.chicory.exports.ChicoryEmscriptenMainExports
 import at.released.weh.bindings.chicory.exports.ChicoryEmscriptenStackExports
 import at.released.weh.bindings.chicory.host.module.emscripten.EmscriptenEnvFunctionsBuilder
-import at.released.weh.bindings.chicory.memory.ChicoryMemoryAdapter
 import at.released.weh.bindings.chicory.memory.ChicoryMemoryProvider
+import at.released.weh.bindings.chicory.memory.DefaultChicoryMemoryProvider
 import at.released.weh.bindings.chicory.wasip1.ChicoryWasiPreview1Builder
 import at.released.weh.common.api.WasiEmscriptenHostDsl
 import at.released.weh.emcripten.runtime.export.DefaultEmscriptenRuntime
@@ -87,11 +85,7 @@ public class ChicoryEmscriptenHostInstaller private constructor(
     private val host: EmbedderHost,
     chicoryMemoryProvider: ChicoryMemoryProvider?,
 ) {
-    private val memoryProvider = chicoryMemoryProvider ?: DefaultChicoryMemoryProvider
-
-    private object DefaultChicoryMemoryProvider : ChicoryMemoryProvider {
-        override fun get(instance: Instance): ChicoryMemoryAdapter = ChicoryMemoryAdapter(instance.memory())
-    }
+    private val memoryProvider = chicoryMemoryProvider ?: DefaultChicoryMemoryProvider()
 
     @JvmOverloads
     public fun setupWasiPreview1HostFunctions(
@@ -175,7 +169,7 @@ public class ChicoryEmscriptenHostInstaller private constructor(
             val emscriptenRuntime = DefaultEmscriptenRuntime.emscriptenSingleThreadedRuntime(
                 mainExports = ChicoryEmscriptenMainExports(instance),
                 stackExports = ChicoryEmscriptenStackExports(instance),
-                memory = memoryProvider.get(instance),
+                memoryProvider = { memoryProvider.get(instance) },
                 logger = host.rootLogger,
             )
             _emscriptenStack = emscriptenRuntime.stack

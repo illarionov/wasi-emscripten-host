@@ -74,8 +74,12 @@ private fun executeCode(embedderHost: EmbedderHost) {
 
 The installer uses the same memory provider for WASI and Emscripten.
 If the program imports `env.memory`, supply that memory alongside the functions
-in `ImportValues`. The default provider finds it through `instance.memory()`.
+in `ImportValues`. The default provider selects the memory exported as `memory`
+or, if the export is absent, memory 0.
 For a custom provider, set `memoryProvider` on `EndiveEmscriptenHostInstaller.Builder`.
+Return an `EndiveMemoryAdapter` to support heap growth. With other `Memory`
+implementations, `emscripten_resize_heap` returns 0 because the generic interface
+only supports reading and writing.
 
 [Endive]: https://github.com/bytecodealliance/endive
 [maven-central]: https://central.sonatype.com/artifact/at.released.weh/bindings-endive-emscripten/overview

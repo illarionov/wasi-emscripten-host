@@ -49,7 +49,7 @@ public class KwasmEmscriptenHostInstaller(
 
     /** Bind the exports after instantiation. The caller runs initMainThread before main. */
     public fun finalize(instance: Instance): KwasmEmscriptenRuntime =
-        KwasmEmscriptenRuntime(instance, memory(instance))
+        KwasmEmscriptenRuntime(instance) { memory(instance) }
 }
 
 private fun HostFunctionType.toFuncType(): FuncType = FuncType(

@@ -14,9 +14,9 @@ import io.heapy.kwasm.asI32
 /** A single-threaded Emscripten runtime. Call exports only while the store is idle. */
 public class KwasmEmscriptenRuntime internal constructor(
     private val instance: Instance,
-    memory: Memory,
+    memoryProvider: () -> Memory,
 ) {
-    public val stack: KwasmEmscriptenStack = KwasmEmscriptenStack(instance, memory)
+    public val stack: KwasmEmscriptenStack = KwasmEmscriptenStack(instance, memoryProvider)
 
     /** Run once before main. Constructors may call host functions and suspend. */
     public suspend fun initMainThread() {
@@ -29,8 +29,9 @@ public class KwasmEmscriptenRuntime internal constructor(
 /** Stack exports are optional in optimized builds. */
 public class KwasmEmscriptenStack internal constructor(
     private val instance: Instance,
-    private val memory: Memory,
+    memoryProvider: () -> Memory,
 ) {
+    private val memory by lazy(memoryProvider)
     private val stackInit = instance.exportedFunction("emscripten_stack_init")
     private val stackEnd = instance.exportedFunction("emscripten_stack_get_end")
 

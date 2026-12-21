@@ -65,5 +65,8 @@ private suspend fun executeCode(
 }
 ```
 
+Both WASI and Emscripten use the wasm32 memory exported as `memory`.
+If the guest omits this export, WEH uses memory 0.
+
 [kwasm]: https://github.com/Heapy/kwasm
 [integration guide]: https://weh.released.at/Integration/Kwasm

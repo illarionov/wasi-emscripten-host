@@ -7,9 +7,11 @@
 package at.released.weh.bindings.graalvm255
 
 import assertk.all
+import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
+import assertk.assertions.isInstanceOf
 import assertk.assertions.prop
 import at.released.weh.bindings.graalvm255.memory.MemorySource
 import at.released.weh.bindings.graalvm255.wasip1.GraalvmWasiPreview1Builder
@@ -48,6 +50,33 @@ class GraalvmWasiPreview1Test {
     }
 
     @Test
+    fun startAndLaterCallsUseTheExportInsteadOfTheImportedScratchMemory() {
+        val module = compile(TWO_MEMORIES)
+
+        val exports = wasi.instantiate(context, module).getMember("exports")
+        val scratch = exports.getMember("scratch")
+        val memory = exports.getMember("memory")
+
+        assertThat(listOf(scratch, memory).map { it.readBufferInt(LITTLE_ENDIAN, 0) }).containsExactly(0, 2)
+
+        memory.writeBufferInt(LITTLE_ENDIAN, 0, 0)
+        exports.invokeMember("readArgs")
+
+        assertThat(listOf(scratch, memory).map { it.readBufferInt(LITTLE_ENDIAN, 0) }).containsExactly(0, 2)
+    }
+
+    @Test
+    fun rejectsFunctionExportedAsMemory() {
+        // (module (memory 1) (func (export "memory")))
+        val wasm = "0061736d01000000010401600000030201000503010001070a01066d656d6f727900000a040102000b".hexToByteArray()
+        val module = compile(wasm)
+
+        val failure = assertFailure { wasi.instantiate(context, module) }
+
+        failure.isInstanceOf<IllegalStateException>()
+    }
+
+    @Test
     fun repeatedInstantiationKeepsTheMemoriesSeparate() {
         val module = compile(IMPORT_MODULE)
         val first = wasi.instantiate(context, module).getMember("exports")
@@ -81,6 +110,21 @@ class GraalvmWasiPreview1Test {
     }
 
     private companion object {
+        // Compiled with wat2wasm --enable-multi-memory
+        // (module
+        //   (import "wasi_snapshot_preview1" "args_sizes_get" (func $sizes (param i32 i32) (result i32)))
+        //   (import "env" "memory" (memory 1))
+        //   (export "scratch" (memory 0))
+        //   (memory (export "memory") 1)
+        //   (func $init (export "readArgs") (drop (call $sizes (i32.const 0) (i32.const 4))))
+        //   (start $init))
+        val TWO_MEMORIES = (
+            "0061736d01000000010a0260027f7f017f60000002370216776173695f736e617073686f745f7072" +
+                    "6576696577310e617267735f73697a65735f676574000003656e76066d656d6f7279020001030201" +
+                    "010503010001071f0307736372617463680200066d656d6f72790201087265616441726773000108" +
+                    "01010a0b0109004100410410001a0b"
+            ).hexToByteArray()
+
         // Compiled with wat2wasm
         // (module
         //   (import "wasi_snapshot_preview1" "args_sizes_get" (func $sizes (param i32 i32) (result i32)))

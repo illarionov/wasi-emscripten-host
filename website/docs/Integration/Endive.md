@@ -183,7 +183,7 @@ public class App {
 
 ### Memory selection
 
-When a guest calls WASI, the binding reads its buffers using `instance.memory()`.
+WASI uses the memory exported as `memory`. Without that export it uses memory 0.
 The guest can keep its memory private. If it imports memory, add it to `ImportValues`
 as shown in [WebAssembly memory](../Memory.md#wasi-binding-setup).
 
@@ -372,8 +372,12 @@ public class App {
 
 The installer uses the same memory provider for WASI and Emscripten.
 If the program imports `env.memory`, supply that memory alongside the functions
-in `ImportValues`. The default provider finds it through `instance.memory()`.
+in `ImportValues`. The default provider selects the memory exported as `memory`
+or, if the export is absent, memory 0.
 For a custom provider, set `memoryProvider` on `EndiveEmscriptenHostInstaller.Builder`.
+Return an `EndiveMemoryAdapter` to support heap growth. With other `Memory`
+implementations, `emscripten_resize_heap` returns 0 because the generic interface
+only supports reading and writing.
 
 [Endive]: https://github.com/bytecodealliance/endive
 [wasi-binary]: https://github.com/illarionov/wasi-emscripten-host/blob/main/samples/wasm-gradle/app-endive-wasip1/src/main/resources/helloworld_wasi.wasm

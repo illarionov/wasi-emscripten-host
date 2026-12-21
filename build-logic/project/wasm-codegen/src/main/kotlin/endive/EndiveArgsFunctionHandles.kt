@@ -66,13 +66,14 @@ internal class EndiveArgsFunctionHandles(
             argSpecs.add(handlerProperty.propertyName)
 
             if (func.export !in NO_MEMORY_FUNCTIONS) {
-                argsFormatSpecs.add("\nmemoryProvider.get(instance),")
+                addStatement("val memory = memoryProvider.get(instance)")
+                argsFormatSpecs.add("\nmemory,")
             }
             if (func.export in WASI_MEMORY_READER_FUNCTIONS) {
-                argsFormatSpecs.add("\nwasiMemoryReaderProvider(instance),")
+                argsFormatSpecs.add("\nwasiMemoryReaderProvider(memory),")
             }
             if (func.export in WASI_MEMORY_WRITER_FUNCTIONS) {
-                argsFormatSpecs.add("\nwasiMemoryWriterProvider(instance),")
+                argsFormatSpecs.add("\nwasiMemoryWriterProvider(memory),")
             }
             baseTypeResolver.getFuncInputArgs(func).forEachIndexed { index, (baseType: WasiBaseWasmType, _, comment) ->
                 when (baseType) {

@@ -7,6 +7,7 @@
 package at.released.weh.wasm.core
 
 public object WasmModules {
+    public const val DEFAULT_MEMORY_EXPORT_NAME: String = "memory"
     public const val ENV_MODULE_NAME: String = "env"
     public const val WASI_SNAPSHOT_PREVIEW1_MODULE_NAME: String = "wasi_snapshot_preview1"
 }

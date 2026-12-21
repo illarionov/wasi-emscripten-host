@@ -74,9 +74,9 @@ public class ChicoryWasiPreview1Builder {
         moduleName: String = WASI_SNAPSHOT_PREVIEW1_MODULE_NAME,
     ): List<@JvmSuppressWildcards HostFunction> {
         val host = host ?: EmbedderHostBuilder().build()
-        val memoryProvider = memoryProvider ?: DefaultChicoryMemoryProvider
-        val wasiMemoryReaderProvider = chicoryWasiMemoryReaderProvider(memoryProvider, host.fileSystem)
-        val wasiMemoryWriterProvider = chicoryWasiMemoryWriterProvider(memoryProvider, host.fileSystem)
+        val memoryProvider = memoryProvider ?: DefaultChicoryMemoryProvider()
+        val wasiMemoryReaderProvider = chicoryWasiMemoryReaderProvider(host.fileSystem)
+        val wasiMemoryWriterProvider = chicoryWasiMemoryWriterProvider(host.fileSystem)
 
         return createWasiPreview1HostFunctions(
             host = host,

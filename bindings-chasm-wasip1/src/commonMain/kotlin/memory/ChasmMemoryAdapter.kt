@@ -81,11 +81,14 @@ public sealed class ChasmMemoryAdapter : Memory {
         ChasmMemoryRawSink(this, fromAddr, toAddrExclusive)
 }
 
-internal class CallerMemory(val memory: HostMemory) : ChasmMemoryAdapter() {
+internal class CallerMemory(
+    val memory: HostMemory,
+    private val memoryIndex: Int = 0,
+) : ChasmMemoryAdapter() {
     override val byteSize: Int get() = memory.byteSize
 
     context(_: HostModuleInstance, _: HostResources)
-    override fun grow(pagesToAdd: Int): Int = growMemory(0, pagesToAdd)
+    override fun grow(pagesToAdd: Int): Int = growMemory(memoryIndex, pagesToAdd)
 
     override fun readI8(addr: WasmPtr): Byte = memory.readI8(addr)
     override fun readI32(addr: WasmPtr): Int = memory.readI32(addr)

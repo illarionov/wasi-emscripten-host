@@ -87,7 +87,7 @@ private fun EmscriptenHostFunction.createEndiveEmscriptenFunction(
     EmscriptenHostFunction.EMSCRIPTEN_DATE_NOW -> EmscriptenDateNow(host)
     EmscriptenHostFunction.EMSCRIPTEN_GET_NOW -> EmscriptenGetNow(host)
     EmscriptenHostFunction.EMSCRIPTEN_GET_NOW_IS_MONOTONIC -> EmscriptenGetNowIsMonotonic(host)
-    EmscriptenHostFunction.EMSCRIPTEN_RESIZE_HEAP -> EmscriptenResizeHeap(host)
+    EmscriptenHostFunction.EMSCRIPTEN_RESIZE_HEAP -> EmscriptenResizeHeap(host, memoryProvider)
     EmscriptenHostFunction.EMSCRIPTEN_RUNTIME_KEEPALIVE_CLEAR -> EmscriptenRuntimeKeepaliveClear(host)
     EmscriptenHostFunction.GETENTROPY -> Getentropy(host, memoryProvider)
     EmscriptenHostFunction.HANDLE_STACK_OVERFLOW -> HandleStackOverflow(host, stackBindingsRef)

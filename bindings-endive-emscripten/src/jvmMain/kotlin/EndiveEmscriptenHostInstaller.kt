@@ -6,12 +6,10 @@
 
 package at.released.weh.bindings.endive
 
-import at.released.weh.bindings.endive.EndiveEmscriptenHostInstaller.Builder
-import at.released.weh.bindings.endive.EndiveEmscriptenHostInstaller.Companion
 import at.released.weh.bindings.endive.exports.EndiveEmscriptenMainExports
 import at.released.weh.bindings.endive.exports.EndiveEmscriptenStackExports
 import at.released.weh.bindings.endive.host.module.emscripten.EmscriptenEnvFunctionsBuilder
-import at.released.weh.bindings.endive.memory.EndiveMemoryAdapter
+import at.released.weh.bindings.endive.memory.DefaultEndiveMemoryProvider
 import at.released.weh.bindings.endive.memory.EndiveMemoryProvider
 import at.released.weh.bindings.endive.wasip1.EndiveWasiPreview1Builder
 import at.released.weh.common.api.WasiEmscriptenHostDsl
@@ -98,11 +96,7 @@ public class EndiveEmscriptenHostInstaller private constructor(
     private val host: EmbedderHost,
     endiveMemoryProvider: EndiveMemoryProvider?,
 ) {
-    private val memoryProvider = endiveMemoryProvider ?: DefaultEndiveMemoryProvider
-
-    private object DefaultEndiveMemoryProvider : EndiveMemoryProvider {
-        override fun get(instance: Instance): EndiveMemoryAdapter = EndiveMemoryAdapter(instance.memory())
-    }
+    private val memoryProvider = endiveMemoryProvider ?: DefaultEndiveMemoryProvider()
 
     @JvmOverloads
     public fun setupWasiPreview1HostFunctions(
@@ -186,7 +180,7 @@ public class EndiveEmscriptenHostInstaller private constructor(
             val emscriptenRuntime = DefaultEmscriptenRuntime.emscriptenSingleThreadedRuntime(
                 mainExports = EndiveEmscriptenMainExports(instance),
                 stackExports = EndiveEmscriptenStackExports(instance),
-                memory = memoryProvider.get(instance),
+                memoryProvider = { memoryProvider.get(instance) },
                 logger = host.rootLogger,
             )
             _emscriptenStack = emscriptenRuntime.stack

@@ -25,7 +25,7 @@ for details on blocking I/O, cancellation and snapshots.
 The bindings target Java 17+ and Kotlin/Native (Linux x64 and Arm64, macOS Arm64, and iOS Arm64 devices and simulators).
 
 kwasm supports WasmGC, SIMD, Memory64 and multiple memories. Both WEH bindings
-assume a single wasm32 [linear memory](#memory-selection). The tested kwasm
+use one wasm32 [linear memory](#memory-selection). The tested kwasm
 revision lacks threads, shared memory, atomics and the Component Model.
 
 ## Installation
@@ -260,8 +260,8 @@ cookies. Make these calls while the store is idle.
 ### Memory selection
 
 For a module that defines its own memory, kwasm creates that memory during
-instantiation. WEH obtains memory 0 from the calling instance, even when the
-module has no memory export.
+instantiation. WEH uses the memory exported as `memory`. If the module omits
+that export, WEH accesses memory 0 directly on the calling instance.
 
 If the guest imports `env.memory`, create it before instantiation and add it
 to the same linker. For example, a declaration with a minimum of two pages
@@ -277,7 +277,7 @@ linker.defineMemory("env", "memory", memory)
 ```
 
 Use the names and limits declared by your guest. [WebAssembly memory](../Memory.md)
-explains how to find them. Both bindings assume a single wasm32 memory.
+explains how to find them. The selected memory must use wasm32 addresses.
 
 #### Scatter-gather I/O
 

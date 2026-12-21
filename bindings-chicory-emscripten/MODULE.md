@@ -67,11 +67,13 @@ private fun executeCode(embedderHost: EmbedderHost) {
 
 ## Memory selection
 
-`ChicoryEmscriptenHostInstaller` uses `instance.memory()` by default, including when you
-call `emscriptenFinalizer.finalize(instance)`. If the guest [imports `env.memory`](https://weh.released.at/Memory#emscripten),
+`ChicoryEmscriptenHostInstaller` uses the memory exported as `memory` or, if
+that export is absent, memory 0. If the guest [imports `env.memory`](https://weh.released.at/Memory#emscripten),
 include that memory in the instance's imports alongside the host functions.
 
 If you need a custom `memoryProvider`, set it on the installer builder. The installer uses
-it for both the WASI functions it creates and Emscripten initialization.
+it for WASI, stack initialization and heap growth. Return a `ChicoryMemoryAdapter`
+to support heap growth. With other `Memory` implementations, `emscripten_resize_heap`
+returns 0 because the generic interface only supports reading and writing.
 
 [Chicory]: https://github.com/dylibso/chicory

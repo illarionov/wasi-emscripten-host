@@ -11,12 +11,14 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isZero
 import at.released.weh.bindings.chasm.exports.ChasmFunctionBinding
+import at.released.weh.host.CommandArgsProvider
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasm.core.memory.WASM_MEMORY_PAGE_SIZE
 import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.dsl.MemoryTypeBuilder
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.memory
+import io.github.charlietap.chasm.embedding.memory.readInt
 import io.github.charlietap.chasm.embedding.memory.sizeMemory
 import io.github.charlietap.chasm.embedding.module
 import io.github.charlietap.chasm.embedding.moduleInfo
@@ -28,7 +30,7 @@ import kotlin.test.Test
 
 class ChasmResizeHeapTest {
     private val store = store()
-    private val host = EmbedderHost { }
+    private val host = EmbedderHost { commandArgs = CommandArgsProvider { listOf("hello") } }
     private val otherMemory = memory(
         store,
         MemoryTypeBuilder().apply {
@@ -56,6 +58,26 @@ class ChasmResizeHeapTest {
         assertThat(result).isEqualTo(1)
         assertThat(guest.memory.size()).isEqualTo(MAX_SIZE)
         assertThat(otherMemory.size()).isEqualTo(PAGE_SIZE)
+    }
+
+    @Test
+    fun stackHeapAndWasiUseTheMemoryExportedAtIndexOne() {
+        val module = module(TWO_MEMORIES).expect("Cannot decode module")
+        val info = moduleInfo(module)
+        val builder = ChasmEmscriptenHostBuilder(store) { host = this@ChasmResizeHeapTest.host }
+        val env = builder.setupEmscriptenFunctions(info)
+        val imports = env.emscriptenFunctions + builder.setupWasiPreview1HostFunctions(info)
+        val instance = instance(store, module, imports).expect("Cannot instantiate module")
+        val scratch = instance.exports.single { it.name == "scratch" }.value as Memory
+        val memory = instance.exports.single { it.name == "memory" }.value as Memory
+
+        // The constructor grows the heap and asks WASI to write argc into the new page.
+        env.finalize(instance).initMainThread()
+
+        val cookies = listOf(scratch, memory).map { readInt(store, it, 16).expect("Cannot read stack cookie") }
+        assertThat(cookies).containsExactly(0, 0x0213_5467)
+        assertThat(listOf(scratch.size(), memory.size())).containsExactly(PAGE_SIZE, 2 * PAGE_SIZE)
+        assertThat(readInt(store, memory, PAGE_SIZE).expect("Cannot read argc")).isEqualTo(1)
     }
 
     @Test
@@ -105,6 +127,27 @@ class ChasmResizeHeapTest {
         const val PAGE_SIZE = WASM_MEMORY_PAGE_SIZE.toInt()
         const val INITIAL_SIZE = 10 * PAGE_SIZE
         const val MAX_SIZE = 11 * PAGE_SIZE
+
+        // Compiled with wat2wasm --enable-multi-memory
+        // (module
+        //   (import "env" "emscripten_resize_heap" (func $grow (param i32) (result i32)))
+        //   (import "wasi_snapshot_preview1" "args_sizes_get" (func $sizes (param i32 i32) (result i32)))
+        //   (memory (export "scratch") 1 2)
+        //   (memory (export "memory") 1 2)
+        //   (func (export "emscripten_stack_init"))
+        //   (func (export "emscripten_stack_get_end") (result i32) i32.const 16)
+        //   (func (export "__wasm_call_ctors")
+        //     (drop (call $grow (i32.const 65544)))
+        //     (drop (call $sizes (i32.const 65536) (i32.const 65540)))))
+        val TWO_MEMORIES = (
+            "0061736d0100000001130460017f017f60027f7f017f6000006000017f02460203656e7616656d73" +
+                    "6372697074656e5f726573697a655f68656170000016776173695f736e617073686f745f70726576" +
+                    "696577310e617267735f73697a65735f6765740001030403020302050702010102010102075b0507" +
+                    "736372617463680200066d656d6f7279020115656d736372697074656e5f737461636b5f696e6974" +
+                    "000218656d736372697074656e5f737461636b5f6765745f656e640003115f5f7761736d5f63616c" +
+                    "6c5f63746f727300040a1e0302000b040041100b14004188800410001a418080044184800410011a" +
+                    "0b"
+            ).hexToByteArray()
 
         // Compiled with wat2wasm from the following module:
         // (module

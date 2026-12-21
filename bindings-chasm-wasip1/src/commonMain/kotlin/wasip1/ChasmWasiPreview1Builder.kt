@@ -33,7 +33,7 @@ import io.github.charlietap.chasm.embedding.shapes.Store
  * // Prepare WASI host imports
  * val wasiImports: List<Import> = ChasmWasiPreview1Builder(store) {
  *     host = embedderHost
- * }.build()
+ * }.buildRequired(moduleInfo(module))
  * ```
  */
 public class ChasmWasiPreview1Builder private constructor(
@@ -73,7 +73,7 @@ public class ChasmWasiPreview1Builder private constructor(
 
         val allocatedImports = createRequiredWasiPreview1HostFunctions(
             store = store,
-            memoryProvider = ChasmMemoryProvider(store, memoryProvider),
+            memoryProvider = ChasmMemoryProvider(store, memoryProvider, moduleInfo),
             host = host,
             imports = generatedImports,
         ) + createRequiredCustomWasiPreview1HostFunctions(store, customImports, customFunctionType)
