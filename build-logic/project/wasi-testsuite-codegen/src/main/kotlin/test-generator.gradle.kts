@@ -19,6 +19,9 @@ plugins.withId("org.jetbrains.kotlin.multiplatform") {
             commonTest {
                 kotlin.srcDirs(testsTask.flatMap(GenerateWasiTestsuiteTestsTask::commonTestOutputDirectory))
             }
+            matching { it.name == "androidDeviceTest" }.configureEach {
+                kotlin.srcDirs(testsTask.flatMap(GenerateWasiTestsuiteTestsTask::androidDeviceTestOutputDirectory))
+            }
             matching { it.name == "jvmTest" }.configureEach {
                 kotlin.srcDirs(testsTask.flatMap(GenerateWasiTestsuiteTestsTask::jvmTestOutputDirectory))
             }
@@ -34,5 +37,6 @@ fun registerGenerateTestsTask(
     assemblyscriptIgnores = extension.assemblyscriptIgnores
     cIgnores = extension.cIgnores
     rustIgnores = extension.rustIgnores
+    androidRuntimes = extension.androidRuntimes
     runtimes = extension.runtimes
 }

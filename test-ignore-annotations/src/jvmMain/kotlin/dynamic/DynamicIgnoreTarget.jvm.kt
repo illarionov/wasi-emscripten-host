@@ -9,6 +9,7 @@ package at.released.weh.test.ignore.annotations.dynamic
 public actual fun DynamicIgnoreTarget.isCurrentSystem(): Boolean {
     val os = System.getProperty("os.name")
     return when (this) {
+        DynamicIgnoreTarget.JVM_ON_ANDROID -> System.getProperty("java.vm.name") == "Dalvik"
         DynamicIgnoreTarget.JVM_ON_LINUX -> os.findAnyOf(listOf("nix", "aix", "nux")) != null
         DynamicIgnoreTarget.JVM_ON_MACOS -> os.contains("mac", true)
         DynamicIgnoreTarget.JVM_ON_WINDOWS -> os.contains("win", true)
