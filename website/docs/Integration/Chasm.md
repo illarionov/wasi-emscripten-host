@@ -87,10 +87,12 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store, wasmBinary: By
 }
 ```
 
-If you supply custom imports, pass them as `providedImports` to
-`buildRequired` and include them alongside its result when instantiating
-the module. Use `build()` to create the full WASI import set without
-module metadata.
+`buildRequired(moduleInfo(module))` creates only the WASI functions the guest imports
+from `wasi_snapshot_preview1`, avoiding unused allocations in the Chasm `Store`.
+Use `build()` if you need the full set before decoding the module.
+
+If you supply your own imports, pass them as `providedImports` so WEH skips them.
+Include them alongside the returned imports when calling `instance`.
 
 ### Memory selection
 
@@ -106,7 +108,7 @@ as a guest import, return that same object from the same `Store`.
 val wasiImports = ChasmWasiPreview1Builder(store) {
     host = embedderHost
     memoryProvider = { guestMemory }
-}.build()
+}.buildRequired(moduleInfo(module))
 ```
 
 See [Chasm's host functions and linear memory](https://github.com/CharlieTap/chasm/releases/tag/2.0.0#host-functions)
@@ -199,8 +201,11 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store) {
 }
 ```
 
-Both setup methods accept `providedImports` for imports your application
-supplies. Include those imports in the final list passed to `instance`.
+With `ModuleInfo`, both setup methods create only the functions the guest imports
+from `wasi_snapshot_preview1` and `env`, respectively. Without it, each creates its full set.
+
+Pass your own imports, such as `env.memory`, as `providedImports` to both methods
+and include them once in the list passed to `instance`.
 
 ### Emscripten memory
 
