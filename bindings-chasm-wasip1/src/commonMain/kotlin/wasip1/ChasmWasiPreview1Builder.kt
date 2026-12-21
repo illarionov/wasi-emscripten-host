@@ -7,6 +7,7 @@
 package at.released.weh.bindings.chasm.wasip1
 
 import at.released.weh.bindings.chasm.dsl.ChasmHostFunctionDsl
+import at.released.weh.bindings.chasm.ext.selectRequiredImports
 import at.released.weh.bindings.chasm.memory.ChasmMemoryProvider
 import at.released.weh.bindings.chasm.module.wasi.createRequiredWasiPreview1HostFunctions
 import at.released.weh.bindings.chasm.module.wasi.createWasiPreview1HostFunctions
@@ -15,7 +16,6 @@ import at.released.weh.host.EmbedderHost
 import at.released.weh.host.EmbedderHostBuilder
 import at.released.weh.wasm.core.WasmModules
 import io.github.charlietap.chasm.embedding.shapes.Import
-import io.github.charlietap.chasm.embedding.shapes.ImportDefinition
 import io.github.charlietap.chasm.embedding.shapes.Memory
 import io.github.charlietap.chasm.embedding.shapes.ModuleInfo
 import io.github.charlietap.chasm.embedding.shapes.Store
@@ -63,7 +63,7 @@ public class ChasmWasiPreview1Builder private constructor(
         moduleName: String = WasmModules.WASI_SNAPSHOT_PREVIEW1_MODULE_NAME,
         providedImports: Collection<Import> = emptyList(),
     ): List<Import> {
-        val requiredImports = moduleInfo.requiredImports(moduleName, providedImports)
+        val requiredImports = moduleInfo.selectRequiredImports(moduleName, providedImports)
         val (customImports, generatedImports) = requiredImports.partition { definition ->
             definition.entityName == PROC_EXIT_FUNCTION_NAME
         }
@@ -100,31 +100,4 @@ public class ChasmWasiPreview1Builder private constructor(
             )
         }
     }
-}
-
-private fun ModuleInfo.requiredImports(
-    moduleName: String,
-    providedImports: Collection<Import>,
-): List<ImportDefinition> {
-    val providedNames = providedImports.asSequence()
-        .filter { import -> import.moduleName == moduleName }
-        .mapTo(mutableSetOf(), Import::entityName)
-    val requiredByName = linkedMapOf<String, ImportDefinition>()
-
-    imports.forEach { definition ->
-        if (definition.moduleName != moduleName) {
-            return@forEach
-        }
-
-        val existing = requiredByName[definition.entityName]
-        check(existing == null || existing.type == definition.type) {
-            "Conflicting WASI Preview 1 imports for `${definition.moduleName}.${definition.entityName}`: " +
-                "${existing?.type} and ${definition.type}"
-        }
-        if (existing == null) {
-            requiredByName[definition.entityName] = definition
-        }
-    }
-
-    return requiredByName.values.filterNot { definition -> definition.entityName in providedNames }
 }

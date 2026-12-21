@@ -12,6 +12,7 @@ import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
+import io.github.charlietap.chasm.embedding.moduleInfo
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.shapes.expect
 import io.github.charlietap.chasm.embedding.shapes.onError
@@ -44,13 +45,14 @@ private fun executeCode(
     store: Store,
     wasmBinary: ByteArray,
 ) {
-    // Prepare the WASI host imports.
+    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
+
+    // Prepare only the WASI imports requested by this module.
     val wasiImports = ChasmWasiPreview1Builder(store) {
         host = embedderHost
-    }.build()
+    }.buildRequired(moduleInfo(module))
 
     // Instantiate the WebAssembly module with the WASI imports.
-    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
     val instance = instance(store, module, wasiImports).expect("Cannot instantiate WebAssembly module")
 
     // Execute the WASI entry point.

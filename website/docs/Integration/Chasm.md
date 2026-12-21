@@ -9,6 +9,9 @@ description: 'Implementation of WASI Preview 1 and Emscripten host functions for
 [Chasm] is an experimental WebAssembly runtime built on Kotlin Multiplatform.
 It supports Android API 28+, JVM JDK 17+, and a variety of multiplatform targets.
 
+Both WEH bindings depend on Chasm's `embedding-runtime`. Add the engine
+you use to your application. The examples below use the `chasm` interpreter.
+
 ## WASI Preview 1 Bindings Integration
 
 Check [WASI Preview 1](../WASIP1) to see the current limitations of the WASI P1 implementation.
@@ -37,6 +40,7 @@ import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
+import io.github.charlietap.chasm.embedding.moduleInfo
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.shapes.expect
 import io.github.charlietap.chasm.embedding.shapes.onError
@@ -65,13 +69,14 @@ fun main() {
 }
 
 private fun executeCode(embedderHost: EmbedderHost, store: Store, wasmBinary: ByteArray) {
-    // Prepare the WASI host imports.
+    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
+
+    // Prepare only the WASI imports requested by this module.
     val wasiImports = ChasmWasiPreview1Builder(store) {
         host = embedderHost
-    }.build()
+    }.buildRequired(moduleInfo(module))
 
     // Instantiate the WebAssembly module with the WASI imports.
-    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
     val instance = instance(store, module, wasiImports).expect("Cannot instantiate WebAssembly module")
 
     // Execute the WASI entry point.
@@ -81,6 +86,11 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store, wasmBinary: By
     }
 }
 ```
+
+If you supply custom imports, pass them as `providedImports` to
+`buildRequired` and include them alongside its result when instantiating
+the module. Use `build()` to create the full WASI import set without
+module metadata.
 
 ### Memory selection
 
@@ -128,6 +138,7 @@ import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
+import io.github.charlietap.chasm.embedding.moduleInfo
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.shapes.expect
 import io.github.charlietap.chasm.embedding.store
@@ -152,20 +163,21 @@ fun main() {
 }
 
 private fun executeCode(embedderHost: EmbedderHost, store: Store) {
-    // Prepare the WASI and Emscripten host imports.
+    // Load and decode the WebAssembly binary from the application resources.
+    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
+        .readBytes()
+    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
+    val info = moduleInfo(module)
+
+    // Prepare only the WASI and Emscripten imports requested by this module.
     val builder = ChasmEmscriptenHostBuilder(store) {
         host = embedderHost
     }
-    val wasiImports = builder.setupWasiPreview1HostFunctions()
-    val installer = builder.setupEmscriptenFunctions()
+    val wasiImports = builder.setupWasiPreview1HostFunctions(info)
+    val installer = builder.setupEmscriptenFunctions(info)
     val hostImports = installer.emscriptenFunctions + wasiImports
 
-    // Load the WebAssembly binary from the application resources.
-    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
-        .readBytes()
-
     // Instantiate the WebAssembly module with both sets of imports.
-    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
     val instance = instance(store, module, hostImports).expect("Cannot instantiate WebAssembly module")
 
     // Finalize the Emscripten setup once the module's exports are available.
@@ -186,6 +198,9 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store) {
     ).expect("main failed")
 }
 ```
+
+Both setup methods accept `providedImports` for imports your application
+supplies. Include those imports in the final list passed to `instance`.
 
 ### Emscripten memory
 
