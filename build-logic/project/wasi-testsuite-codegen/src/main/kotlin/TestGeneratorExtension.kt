@@ -24,5 +24,6 @@ public interface TestGeneratorExtension {
     val assemblyscriptIgnores: ListProperty<TestIgnore>
     val cIgnores: ListProperty<TestIgnore>
     val rustIgnores: ListProperty<TestIgnore>
+    val androidRuntimes: SetProperty<WasmRuntimeBindings>
     val runtimes: SetProperty<WasmRuntimeBindings>
 }

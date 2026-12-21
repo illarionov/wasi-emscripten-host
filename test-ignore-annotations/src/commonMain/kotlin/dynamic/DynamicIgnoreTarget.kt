@@ -7,6 +7,7 @@
 package at.released.weh.test.ignore.annotations.dynamic
 
 public enum class DynamicIgnoreTarget {
+    JVM_ON_ANDROID,
     JVM_ON_LINUX,
     JVM_ON_MACOS,
     JVM_ON_WINDOWS,

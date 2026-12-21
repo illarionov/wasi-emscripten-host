@@ -63,6 +63,10 @@ open class GenerateWasiTestsuiteTestsTask @Inject constructor(
     val runtimes: SetProperty<WasmRuntimeBindings> = objects.setProperty<WasmRuntimeBindings>()
         .convention(WasmRuntimeBindings.values().toList())
 
+    @get:Input
+    val androidRuntimes: SetProperty<WasmRuntimeBindings> = objects.setProperty<WasmRuntimeBindings>()
+        .convention(emptyList())
+
     @get:Internal
     val codegenRoot: Provider<Directory> = projectLayout.buildDirectory.dir("generated/wasi-testsuite-tests")
 
@@ -74,10 +78,16 @@ open class GenerateWasiTestsuiteTestsTask @Inject constructor(
     val jvmTestOutputDirectory: DirectoryProperty = objects.directoryProperty()
         .convention(codegenRoot.map { it.dir("jvmTest") })
 
+    @get:OutputDirectory
+    val androidDeviceTestOutputDirectory: DirectoryProperty = objects.directoryProperty()
+        .convention(codegenRoot.map { it.dir("androidDeviceTest") })
+
     @TaskAction
     fun generate() {
+        val standardRuntimes = runtimes.get()
+        val deviceRuntimes = androidRuntimes.get()
         val testSpecs: Map<WasmRuntimeBindings, List<FileSpec>> =
-            runtimes.get().associateWith { bindings: WasmRuntimeBindings ->
+            (standardRuntimes + deviceRuntimes).associateWith { bindings: WasmRuntimeBindings ->
                 SubtestType.entries.map { subtestType ->
                     TestClassGenerator(
                         runtimeBindings = bindings,
@@ -92,17 +102,23 @@ open class GenerateWasiTestsuiteTestsTask @Inject constructor(
         val commonTestOutputDirectory = commonTestOutputDirectory.get().asFile
         commonTestOutputDirectory.deleteContentRecursively()
         testSpecs.forEach { (runtime, specs) ->
-            if (!runtime.isJvmOnly) {
+            if (runtime in standardRuntimes && !runtime.isJvmOnly) {
                 specs.forEach { it.writeTo(commonTestOutputDirectory) }
             }
         }
 
         val jvmTestOutputDirectory = jvmTestOutputDirectory.get().asFile
         jvmTestOutputDirectory.deleteContentRecursively()
-        testSpecs.filter { it.key.isJvmOnly }.forEach { (_, specs) ->
+        testSpecs.filter { it.key in standardRuntimes && it.key.isJvmOnly }.forEach { (_, specs) ->
             specs.forEach {
                 it.writeTo(jvmTestOutputDirectory)
             }
+        }
+
+        val androidOutput = androidDeviceTestOutputDirectory.get().asFile
+        androidOutput.deleteContentRecursively()
+        deviceRuntimes.forEach { runtime ->
+            testSpecs.getValue(runtime).forEach { it.writeTo(androidOutput) }
         }
     }
 
