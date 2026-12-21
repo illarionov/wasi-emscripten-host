@@ -59,4 +59,10 @@ public enum class WasmRuntimeBindings(
             "GraalvmNativeWasmTestRuntime",
         ).nestedClass("Factory"),
     ),
+    KWASM(
+        runtimeFactoryClassName = ClassName(
+            "at.released.weh.wasi.bindings.test.kwasm.base",
+            "KwasmWasmTestRuntime",
+        ).nestedClass("Factory"),
+    ),
 }

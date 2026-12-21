@@ -28,7 +28,10 @@ tasks.withType<AbstractArchiveTask>().configureEach {
 createWehVersionsExtension()
 
 mavenPublishing {
-    publishToMavenCentral()
+    // kwasm is still a source dependency and cannot be resolved from Central.
+    if (!project.name.startsWith("bindings-kwasm-")) {
+        publishToMavenCentral()
+    }
     publishing {
         repositories {
             maven {

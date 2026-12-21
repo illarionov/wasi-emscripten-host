@@ -1,0 +1,27 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <at.released.weh:bindings-kwasm-emscripten>
+final class at.released.weh.bindings.kwasm/KwasmEmscriptenHostInstaller { // at.released.weh.bindings.kwasm/KwasmEmscriptenHostInstaller|null[0]
+    constructor <init>(at.released.weh.host/EmbedderHost) // at.released.weh.bindings.kwasm/KwasmEmscriptenHostInstaller.<init>|<init>(at.released.weh.host.EmbedderHost){}[0]
+
+    final fun finalize(io.heapy.kwasm/Instance): at.released.weh.bindings.kwasm/KwasmEmscriptenRuntime // at.released.weh.bindings.kwasm/KwasmEmscriptenHostInstaller.finalize|finalize(io.heapy.kwasm.Instance){}[0]
+    final fun install(io.heapy.kwasm/Linker, io.heapy.kwasm.binary/Module) // at.released.weh.bindings.kwasm/KwasmEmscriptenHostInstaller.install|install(io.heapy.kwasm.Linker;io.heapy.kwasm.binary.Module){}[0]
+}
+
+final class at.released.weh.bindings.kwasm/KwasmEmscriptenRuntime { // at.released.weh.bindings.kwasm/KwasmEmscriptenRuntime|null[0]
+    final val stack // at.released.weh.bindings.kwasm/KwasmEmscriptenRuntime.stack|{}stack[0]
+        final fun <get-stack>(): at.released.weh.bindings.kwasm/KwasmEmscriptenStack // at.released.weh.bindings.kwasm/KwasmEmscriptenRuntime.stack.<get-stack>|<get-stack>(){}[0]
+
+    final suspend fun initMainThread() // at.released.weh.bindings.kwasm/KwasmEmscriptenRuntime.initMainThread|initMainThread(){}[0]
+}
+
+final class at.released.weh.bindings.kwasm/KwasmEmscriptenStack { // at.released.weh.bindings.kwasm/KwasmEmscriptenStack|null[0]
+    final suspend fun checkStackCookie() // at.released.weh.bindings.kwasm/KwasmEmscriptenStack.checkStackCookie|checkStackCookie(){}[0]
+    final suspend fun current(): kotlin/Int // at.released.weh.bindings.kwasm/KwasmEmscriptenStack.current|current(){}[0]
+    final suspend fun restore(kotlin/Int) // at.released.weh.bindings.kwasm/KwasmEmscriptenStack.restore|restore(kotlin.Int){}[0]
+}

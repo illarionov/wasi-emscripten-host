@@ -91,7 +91,11 @@ open class GenerateWasiTestsuiteTestsTask @Inject constructor(
 
         val commonTestOutputDirectory = commonTestOutputDirectory.get().asFile
         commonTestOutputDirectory.deleteContentRecursively()
-        testSpecs[CHASM]?.forEach { it.writeTo(commonTestOutputDirectory) }
+        testSpecs.forEach { (runtime, specs) ->
+            if (!runtime.isJvmOnly) {
+                specs.forEach { it.writeTo(commonTestOutputDirectory) }
+            }
+        }
 
         val jvmTestOutputDirectory = jvmTestOutputDirectory.get().asFile
         jvmTestOutputDirectory.deleteContentRecursively()
@@ -114,7 +118,7 @@ open class GenerateWasiTestsuiteTestsTask @Inject constructor(
 
     private companion object {
         private val WasmRuntimeBindings.isJvmOnly: Boolean
-            get() = this != CHASM
+            get() = this != CHASM && this != WasmRuntimeBindings.KWASM
 
         private fun File.deleteContentRecursively() = this.walkBottomUp()
             .filter { it != this }

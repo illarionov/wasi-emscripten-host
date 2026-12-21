@@ -2,3 +2,6 @@
 	path = test-wasi-testsuite/wasi-testsuite
 	url = https://github.com/WebAssembly/wasi-testsuite.git
 	branch = prod/testsuite-base
+[submodule "vendor/kwasm"]
+	path = vendor/kwasm
+	url = https://github.com/Heapy/kwasm.git

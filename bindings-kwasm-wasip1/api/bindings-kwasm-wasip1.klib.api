@@ -1,0 +1,20 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <at.released.weh:bindings-kwasm-wasip1>
+final class at.released.weh.bindings.kwasm.exception/ProcExitException : kotlin/RuntimeException { // at.released.weh.bindings.kwasm.exception/ProcExitException|null[0]
+    constructor <init>(kotlin/Int) // at.released.weh.bindings.kwasm.exception/ProcExitException.<init>|<init>(kotlin.Int){}[0]
+
+    final val exitCode // at.released.weh.bindings.kwasm.exception/ProcExitException.exitCode|{}exitCode[0]
+        final fun <get-exitCode>(): kotlin/Int // at.released.weh.bindings.kwasm.exception/ProcExitException.exitCode.<get-exitCode>|<get-exitCode>(){}[0]
+}
+
+final class at.released.weh.bindings.kwasm.wasip1/KwasmWasiPreview1Builder { // at.released.weh.bindings.kwasm.wasip1/KwasmWasiPreview1Builder|null[0]
+    constructor <init>(at.released.weh.host/EmbedderHost) // at.released.weh.bindings.kwasm.wasip1/KwasmWasiPreview1Builder.<init>|<init>(at.released.weh.host.EmbedderHost){}[0]
+
+    final fun install(io.heapy.kwasm/Linker, io.heapy.kwasm.binary/Module, kotlin/String = ...) // at.released.weh.bindings.kwasm.wasip1/KwasmWasiPreview1Builder.install|install(io.heapy.kwasm.Linker;io.heapy.kwasm.binary.Module;kotlin.String){}[0]
+}

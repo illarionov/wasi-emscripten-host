@@ -1,7 +1,7 @@
 ---
 sidebar_label: 'WebAssembly memory'
 sidebar_position: 4
-description: 'Find out who creates memory for a WASI program and how to supply it in Chasm, Endive, Chicory and GraalWasm.'
+description: 'Find out who creates memory for a WASI program and how to supply it in Chasm, Endive, Chicory, kwasm and GraalWasm.'
 ---
 
 import Tabs from '@theme/Tabs';
@@ -233,6 +233,22 @@ WASI now sees `guestMemory` as the caller's memory 0. You can leave
 changes how host calls find memory. You still need `memoryImport` to give it to the guest.
 
 </TabItem>
+<TabItem value="kwasm" label="kwasm">
+
+The [kwasm binding](Integration/Kwasm.md#memory-selection) reads memory 0 from
+the calling instance, including private memory. If the module imports
+`env.memory`, add the memory to the linker before instantiation.
+
+```kotlin
+import io.heapy.kwasm.MemoryInstance
+import io.heapy.kwasm.binary.Limits
+import io.heapy.kwasm.binary.MemoryType
+
+val memory = MemoryInstance(MemoryType(Limits(2u, 8u)))
+linker.defineMemory("env", "memory", memory)
+```
+
+</TabItem>
 <TabItem value="endive" label="Endive / Chicory">
 
 For a guest that defines its own memory, follow the [Endive example](Integration/Endive.md#usage).
@@ -314,6 +330,7 @@ There is one more moment when the host needs access to the guest's bytes. Before
 `main` runs, the Emscripten environment may need to set up the stack. At that
 point there is no calling guest from which to obtain the memory.
 
+- [kwasm](Integration/Kwasm.md#memory-selection) uses memory 0 for WASI and Emscripten.
 - [Chasm](Integration/Chasm.md#emscripten-memory) looks for an exported memory during
   initialization. If the guest imports memory and keeps it private, give the installer
   the same memory through `memoryProvider`.

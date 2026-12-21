@@ -17,6 +17,8 @@ dependencies {
     mavenSnapshotAggregation(projects.bindingsEndiveWasip1)
     mavenSnapshotAggregation(projects.bindingsGraalvm255Emscripten)
     mavenSnapshotAggregation(projects.bindingsGraalvm255Wasip1)
+    mavenSnapshotAggregation(projects.bindingsKwasmWasip1)
+    mavenSnapshotAggregation(projects.bindingsKwasmEmscripten)
     mavenSnapshotAggregation(projects.commonApi)
     mavenSnapshotAggregation(projects.commonUtil)
     mavenSnapshotAggregation(projects.emscriptenRuntime)

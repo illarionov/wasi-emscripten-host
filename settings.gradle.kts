@@ -32,6 +32,13 @@ buildscript {
 
 rootProject.name = "wasi-emscripten-host"
 
+includeBuild("build-logic/kwasm") {
+    dependencySubstitution {
+        substitute(module("io.heapy.kwasm:kwasm-core")).using(project(":core"))
+        substitute(module("io.heapy.kwasm:test-support-wat")).using(project(":test-support-wat"))
+    }
+}
+
 include("aggregate-documentation")
 include("aggregate-distribution")
 include("bindings-chasm-emscripten")
@@ -42,6 +49,8 @@ include("bindings-endive-emscripten")
 include("bindings-endive-wasip1")
 include("bindings-graalvm255-emscripten")
 include("bindings-graalvm255-wasip1")
+include("bindings-kwasm-emscripten")
+include("bindings-kwasm-wasip1")
 include("common-api")
 include("common-util")
 include("emscripten-runtime")
