@@ -21,7 +21,6 @@ import io.github.charlietap.chasm.aot.expect
 import io.github.charlietap.chasm.aot.instance
 import io.github.charlietap.chasm.aot.moduleInfo
 import io.github.charlietap.chasm.embedding.dropStore
-import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.shapes.Instance
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.shapes.fold
@@ -34,7 +33,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * loaded, and instantiated by runtime-aot with the same WASI Preview 1 imports the interpreter uses.
  */
 object ChasmAotWasmTestRuntime : WasmTestRuntime {
-    private val HOST_FUNCTION_ERROR_PATTERN = """HostFunctionError\(error=(\d+)\)""".toRegex()
     private val modules = AtomicInteger()
     override val hasOwnStdioTests: Boolean = false
 
@@ -48,14 +46,7 @@ object ChasmAotWasmTestRuntime : WasmTestRuntime {
         val store: Store = store(compiled.metadata.storeConfig)
         try {
             val instance = setupInstance(store, compiled, host)
-            return invoke(store, instance, "_start").fold(
-                onSuccess = { 0 },
-                onError = { executionError ->
-                    HOST_FUNCTION_ERROR_PATTERN.matchEntire(executionError.error)?.let { match ->
-                        match.groups[1]!!.value.toIntOrNull()
-                    } ?: -1
-                },
-            )
+            return invokeWasiStart(store, instance)
         } finally {
             dropStore(store)
         }
