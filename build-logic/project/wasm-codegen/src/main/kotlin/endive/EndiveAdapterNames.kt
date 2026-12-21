@@ -7,6 +7,7 @@
 package at.released.weh.gradle.wasm.codegen.endive
 
 import at.released.weh.gradle.wasm.codegen.util.classname.WehWasiPreview1ClassName
+import at.released.weh.gradle.wasm.codegen.util.classname.WehWasmCoreClassName.Memory.MEMORY_CLASS_NAME
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.MemberName.Companion.member
@@ -27,11 +28,11 @@ internal class EndiveAdapterNames(runtime: AdapterRuntime) {
     val memoryProvider = ClassName("$bindingsPackage.memory", "${runtime.prefix}MemoryProvider")
     val asWasmAddr = MemberName("$bindingsPackage.ext", "asWasmAddr")
     val readerProvider = Function1::class.asClassName().parameterizedBy(
-        instance,
+        MEMORY_CLASS_NAME,
         WehWasiPreview1ClassName.WASI_MEMORY_READER,
     )
     val writerProvider = Function1::class.asClassName().parameterizedBy(
-        instance,
+        MEMORY_CLASS_NAME,
         WehWasiPreview1ClassName.WASI_MEMORY_WRITER,
     )
 }

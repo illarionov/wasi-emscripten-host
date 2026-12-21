@@ -74,9 +74,9 @@ public class EndiveWasiPreview1Builder {
         moduleName: String = WASI_SNAPSHOT_PREVIEW1_MODULE_NAME,
     ): List<@JvmSuppressWildcards HostFunction> {
         val host = host ?: EmbedderHostBuilder().build()
-        val memoryProvider = memoryProvider ?: DefaultEndiveMemoryProvider
-        val wasiMemoryReaderProvider = endiveWasiMemoryReaderProvider(memoryProvider, host.fileSystem)
-        val wasiMemoryWriterProvider = endiveWasiMemoryWriterProvider(memoryProvider, host.fileSystem)
+        val memoryProvider = memoryProvider ?: DefaultEndiveMemoryProvider()
+        val wasiMemoryReaderProvider = endiveWasiMemoryReaderProvider(host.fileSystem)
+        val wasiMemoryWriterProvider = endiveWasiMemoryWriterProvider(host.fileSystem)
 
         return createWasiPreview1HostFunctions(
             host = host,

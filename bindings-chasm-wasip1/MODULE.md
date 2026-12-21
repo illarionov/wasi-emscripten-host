@@ -68,8 +68,9 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store, wasmBinary: By
 ## Memory selection
 
 During each WASI call, Chasm gives the host access to the calling module's memory.
-WEH uses **memory 0** by default, even if the guest doesn't export it. For a guest with
-one memory this works whether the guest defines or imports it.
+With `buildRequired(moduleInfo)`, WEH uses the memory exported as `memory`.
+If the guest omits this export, WEH uses memory 0, even when it is private.
+The full `build()` overload has no module information and uses index 0 for host calls.
 
 If the guest uses a different memory for [WASI buffers](https://weh.released.at/Memory#how-wasi-preview-1-accesses-memory),
 set `memoryProvider`. For example, if you supply a Chasm `Memory` called `guestMemory`

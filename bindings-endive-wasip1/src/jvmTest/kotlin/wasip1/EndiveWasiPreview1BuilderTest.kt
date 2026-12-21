@@ -7,14 +7,79 @@
 package at.released.weh.bindings.endive.wasip1
 
 import assertk.all
+import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.containsAtLeast
 import assertk.assertions.containsExactly
+import assertk.assertions.isEqualTo
+import assertk.assertions.isInstanceOf
+import assertk.assertions.isSameInstanceAs
 import assertk.assertions.prop
+import at.released.weh.bindings.endive.memory.DefaultEndiveMemoryProvider
+import at.released.weh.bindings.endive.memory.EndiveMemoryAdapter
+import at.released.weh.filesystem.test.fixtures.stdio.TestSinkProvider
 import at.released.weh.host.EmbedderHost
+import run.endive.runtime.Instance
+import run.endive.wasm.Parser
 import kotlin.test.Test
 
 class EndiveWasiPreview1BuilderTest {
+    @Test
+    fun ignoresUnrelatedMemoryExports() {
+        // (module (memory 1) (memory (export "buffer") 1))
+        val wasm = "0061736d0100000005050200010001070a01066275666665720201".hexToByteArray()
+        val instance = Instance.builder(Parser.parse(wasm)).build()
+
+        val adapter = DefaultEndiveMemoryProvider().get(instance)
+
+        assertThat(adapter.wasmMemory).isSameInstanceAs(instance.memory(0))
+    }
+
+    @Test
+    fun rejectsFunctionExportedAsMemory() {
+        // (module (memory 1) (func (export "memory")))
+        val wasm = "0061736d01000000010401600000030201000503010001070a01066d656d6f727900000a040102000b".hexToByteArray()
+        val instance = Instance.builder(Parser.parse(wasm)).build()
+
+        val failure = assertFailure { DefaultEndiveMemoryProvider().get(instance) }
+
+        failure.isInstanceOf<IllegalStateException>()
+    }
+
+    @Test
+    fun fdWriteUsesTheSameMemoryForVectorsDataAndResult() {
+        // (module (memory 1) (memory (export "memory") 1))
+        val wasm = "0061736d0100000005050200010001070a01066d656d6f72790201".hexToByteArray()
+        val instance = Instance.builder(Parser.parse(wasm)).build()
+        val output = TestSinkProvider()
+        val memories = listOf(EndiveMemoryAdapter(instance.memory(0)), EndiveMemoryAdapter(instance.memory(1)))
+        val vectorAddress = 8
+        val bytesWrittenAddress = 16
+        val dataAddress = 24
+        // Both memories use the same addresses, but each buffer contains a different byte.
+        memories.forEachIndexed { index, memory ->
+            memory.writeI32(vectorAddress, dataAddress)
+            memory.writeI32(vectorAddress + Int.SIZE_BYTES, 1)
+            memory.writeI8(dataAddress, ('a'.code + index).toByte())
+        }
+
+        EmbedderHost { stdout = output }.use { host ->
+            var calls = 0
+            val fdWrite = EndiveWasiPreview1Builder {
+                this.host = host
+                memoryProvider = { memories[calls++ % memories.size] }
+            }.build().single { it.name() == "fd_write" }.handle()
+
+            repeat(2) {
+                fdWrite.apply(instance, 1, vectorAddress.toLong(), 1, bytesWrittenAddress.toLong())
+            }
+
+            assertThat(calls).isEqualTo(2)
+            assertThat(output.readContent()).isEqualTo("ab")
+            assertThat(memories.map { it.readI32(bytesWrittenAddress) }).containsExactly(1, 1)
+        }
+    }
+
     @Test
     fun customModuleNameAppliesToGeneratedFunctionsAndProcExit() {
         val moduleName = "custom_wasi"

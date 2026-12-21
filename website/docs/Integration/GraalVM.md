@@ -203,7 +203,9 @@ See [WASI Preview 1](../WASIP1.md) for supported operations and limitations.
 
 **Most programs need no memory settings.** When a guest prints a message,
 it passes WASI the address of the text in its [linear memory](../Memory.md).
-The binding uses the guest's first memory, even if the guest keeps it private.
+The binding selects the memory exported as `memory`, falling back to memory 0.
+The `memorySource` setting supplies an import. A guest can export a different
+memory for WASI and Emscripten to use.
 
 - If the guest **defines** memory, GraalWasm allocates it when you create the instance.
 - If the guest **imports** memory, it asks the host to supply it. The binding reads

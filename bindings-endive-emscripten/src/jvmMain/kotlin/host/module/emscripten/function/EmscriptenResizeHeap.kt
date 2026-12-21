@@ -6,6 +6,8 @@
 
 package at.released.weh.bindings.endive.host.module.emscripten.function
 
+import at.released.weh.bindings.endive.memory.EndiveMemoryAdapter
+import at.released.weh.bindings.endive.memory.EndiveMemoryProvider
 import at.released.weh.common.api.Logger
 import at.released.weh.emcripten.runtime.function.EmscriptenResizeHeapFunctionHandle.Companion.calculateNewSizePages
 import at.released.weh.host.EmbedderHost
@@ -14,11 +16,15 @@ import at.released.weh.wasm.core.memory.Pages
 import run.endive.runtime.Instance
 import run.endive.runtime.WasmFunctionHandle
 
-internal class EmscriptenResizeHeap(host: EmbedderHost) : WasmFunctionHandle {
+internal class EmscriptenResizeHeap(
+    host: EmbedderHost,
+    private val memoryProvider: EndiveMemoryProvider,
+) : WasmFunctionHandle {
     private val logger: Logger = host.rootLogger.withTag("wasm-func:emscripten_resize_heap")
 
     override fun apply(instance: Instance, vararg args: Long): LongArray {
-        val memory = instance.memory()
+        // A custom WEH Memory may only implement reads and writes.
+        val memory = (memoryProvider.get(instance) as? EndiveMemoryAdapter)?.wasmMemory ?: return longArrayOf(0)
         val requestedSize = args[0]
 
         val newSizePages = calculateNewSizePages(

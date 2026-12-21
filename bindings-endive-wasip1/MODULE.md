@@ -66,7 +66,7 @@ private fun executeCode(embedderHost: EmbedderHost, wasmModule: WasmModule) {
 
 ## Memory selection
 
-When a guest calls WASI, the binding reads its buffers using `instance.memory()`.
+WASI uses the memory exported as `memory`. Without that export it uses memory 0.
 The guest can keep its memory private. If it imports memory, add it to `ImportValues`
 as shown in [WebAssembly memory][memory-guide].
 

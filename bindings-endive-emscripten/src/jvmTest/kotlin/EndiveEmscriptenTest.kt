@@ -7,8 +7,10 @@
 package at.released.weh.bindings.endive
 
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import at.released.weh.bindings.endive.exports.EndiveEmscriptenStackExports
+import at.released.weh.bindings.endive.memory.EndiveMemoryAdapter
 import at.released.weh.host.CommandArgsProvider
 import at.released.weh.host.EmbedderHost
 import run.endive.runtime.ByteBufferMemory
@@ -47,6 +49,44 @@ class EndiveEmscriptenTest {
     }
 
     @Test
+    fun growsAndWritesTheMemoryExportedAtIndexOne() {
+        checkSelectedMemory(customIndex = null)
+    }
+
+    @Test
+    fun customProviderOverridesTheMemoryExportForGrowthAndWasi() {
+        checkSelectedMemory(customIndex = 0)
+    }
+
+    private fun checkSelectedMemory(customIndex: Int?) {
+        val arguments = listOf("hello", "world")
+        EmbedderHost {
+            commandArgs = CommandArgsProvider { arguments }
+        }.use { host ->
+            val installer = EndiveEmscriptenHostInstaller {
+                this.host = host
+                if (customIndex != null) {
+                    memoryProvider = { instance -> EndiveMemoryAdapter(instance.memory(customIndex)) }
+                }
+            }
+            val env = installer.setupEmscriptenFunctions()
+            val imports = ImportValues.builder()
+                .withFunctions(env.emscriptenFunctions + installer.setupWasiPreview1HostFunctions())
+                .build()
+            val instance = Instance.builder(Parser.parse(TWO_MEMORIES)).withImportValues(imports).build()
+            val selectedIndex = customIndex ?: 1
+            val selected = instance.memory(selectedIndex)
+            val other = instance.memory(1 - selectedIndex)
+
+            // WASI can write argc only if the heap grew in the same memory.
+            env.finalize(instance).initMainThread()
+
+            assertThat(listOf(selected.pages(), other.pages())).containsExactly(2, 1)
+            assertThat(selected.readI32(65536).toInt()).isEqualTo(arguments.size)
+        }
+    }
+
+    @Test
     fun stackPointerUpdatesTheExportedGlobal() {
         // (module (global (export "__stack_pointer") (mut i32) (i32.const 1024)))
         val wasm = "0061736d010000000607017f014180080b0713010f5f5f737461636b5f706f696e7465720300".hexToByteArray()
@@ -61,6 +101,23 @@ class EndiveEmscriptenTest {
     }
 
     private companion object {
+        // Compiled with wat2wasm --enable-multi-memory
+        // (module
+        //   (import "env" "emscripten_resize_heap" (func $grow (param i32) (result i32)))
+        //   (import "wasi_snapshot_preview1" "args_sizes_get" (func $sizes (param i32 i32) (result i32)))
+        //   (memory (export "scratch") 1 2)
+        //   (memory (export "memory") 1 2)
+        //   (func (export "__wasm_call_ctors")
+        //     (drop (call $grow (i32.const 65544)))
+        //     (drop (call $sizes (i32.const 65536) (i32.const 65540)))))
+        val TWO_MEMORIES = (
+            "0061736d01000000010f0360017f017f60027f7f017f60000002460203656e7616656d7363726970" +
+                    "74656e5f726573697a655f68656170000016776173695f736e617073686f745f7072657669657731" +
+                    "0e617267735f73697a65735f67657400010302010205070201010201010207280307736372617463" +
+                    "680200066d656d6f72790201115f5f7761736d5f63616c6c5f63746f727300020a16011400418880" +
+                    "0410001a418080044184800410011a0b"
+            ).hexToByteArray()
+
         // Compiled with wat2wasm
         // (module
         //   (import "env" "memory" (memory 1 2))

@@ -10,6 +10,7 @@ import at.released.weh.bindings.graalvm255.GraalvmHostModule
 import at.released.weh.bindings.graalvm255.ext.withWasmContext
 import at.released.weh.common.api.InternalWasiEmscriptenHostApi
 import at.released.weh.host.EmbedderHost
+import at.released.weh.wasm.core.WasmModules.DEFAULT_MEMORY_EXPORT_NAME
 import org.graalvm.polyglot.Context
 import org.graalvm.polyglot.Value
 import org.graalvm.polyglot.proxy.ProxyExecutable
@@ -51,14 +52,18 @@ public fun instantiateWasmModule(
     )
     context.withWasmContext { wasm ->
         val guest = wasm.environment().asGuestValue(module) as WasmModule
-        if (guest.memoryCount() > 0 && guest.memoryIsShared(0)) {
+        // The start section can call WASI before newInstance returns.
+        memory.memoryIndex = guest.hostMemoryIndex()
+        if ((0 until guest.memoryCount()).any { guest.memoryIsShared(it) }) {
             wasm.memWaitCallback = Executable(WasmMemoryWaitCallback(host.rootLogger)::execute)
             wasm.memNotifyCallback = Executable(WasmMemoryNotifyCallback(host.rootLogger)::execute)
         }
         val descriptor = guest.importedMemory(0)
         if (descriptor != null) {
             val importedMemory = wasm.createImportedMemory(guest, memorySource)
-            memory.bind(importedMemory)
+            if (memory.memoryIndex == 0) {
+                memory.bind(importedMemory)
+            }
             imports.addMemory(descriptor, context.asValue(importedMemory))
         } else {
             require(memorySource == null) { "The guest does not import memory" }
@@ -71,10 +76,16 @@ public fun instantiateWasmModule(
     context.withWasmContext { wasm ->
         val guest = wasm.environment().asGuestValue(instance) as WasmInstance
         if (guest.module().memoryCount() > 0) {
-            memory.bind(guest.memory(0))
+            memory.bind(guest.memory(memory.memoryIndex))
         }
     }
     return instance
+}
+
+private fun WasmModule.hostMemoryIndex(): Int {
+    exportedMemories().get(DEFAULT_MEMORY_EXPORT_NAME)?.let { return it }
+    check(DEFAULT_MEMORY_EXPORT_NAME !in exportedSymbols()) { "The `memory` export must be a memory" }
+    return 0
 }
 
 private fun WasmContext.createImportedMemory(module: WasmModule, source: MemorySource?): WasmMemory {

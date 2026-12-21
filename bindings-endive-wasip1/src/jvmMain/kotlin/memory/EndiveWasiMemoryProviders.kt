@@ -12,12 +12,10 @@ import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryWriter
 import at.released.weh.wasi.preview1.memory.WasiMemoryReader
 import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
 import at.released.weh.wasm.core.memory.Memory
-import run.endive.runtime.Instance
 
 internal fun endiveWasiMemoryReaderProvider(
-    endiveMemoryProvider: EndiveMemoryProvider,
     fileSystem: FileSystem,
-): (Instance) -> WasiMemoryReader = EndiveLazyMemoryInstance(endiveMemoryProvider, fileSystem) { memory, fs ->
+): (Memory) -> WasiMemoryReader = EndiveLazyMemoryInstance(fileSystem) { memory, fs ->
     if (memory is EndiveMemoryAdapter) {
         EndiveWasiMemoryOperations(memory.wasmMemory, fs)
     } else {
@@ -26,9 +24,8 @@ internal fun endiveWasiMemoryReaderProvider(
 }
 
 internal fun endiveWasiMemoryWriterProvider(
-    endiveMemoryProvider: EndiveMemoryProvider,
     fileSystem: FileSystem,
-): (Instance) -> WasiMemoryWriter = EndiveLazyMemoryInstance(endiveMemoryProvider, fileSystem) { memory, fs ->
+): (Memory) -> WasiMemoryWriter = EndiveLazyMemoryInstance(fileSystem) { memory, fs ->
     if (memory is EndiveMemoryAdapter) {
         EndiveWasiMemoryOperations(memory.wasmMemory, fs)
     } else {
@@ -37,23 +34,19 @@ internal fun endiveWasiMemoryWriterProvider(
 }
 
 private class EndiveLazyMemoryInstance<R : Any>(
-    private val endiveMemoryProvider: EndiveMemoryProvider,
     private val fileSystem: FileSystem,
     private val instanceFactory: (memory: Memory, fileSystem: FileSystem) -> R,
-) : (Instance) -> R {
-    private var moduleInstance: Instance? = null
-    private var cachedInstance: R? = null
+) : (Memory) -> R {
+    @Volatile
+    private var cached: Pair<Memory, R>? = null
 
-    override fun invoke(instance: Instance): R {
-        val cached = this.cachedInstance
-        val moduleInstance = this.moduleInstance
-        if (cached != null && moduleInstance == instance) {
-            return cached
+    override fun invoke(memory: Memory): R {
+        val previous = cached
+        if (previous != null && previous.first === memory) {
+            return previous.second
         }
-        val memoryAdapter = endiveMemoryProvider.get(instance)
-        val reader = instanceFactory(memoryAdapter, fileSystem)
-        this.cachedInstance = reader
-        this.moduleInstance = instance
-        return reader
+        val operations = instanceFactory(memory, fileSystem)
+        cached = memory to operations
+        return operations
     }
 }

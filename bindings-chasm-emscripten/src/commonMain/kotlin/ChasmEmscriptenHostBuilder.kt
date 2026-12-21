@@ -57,20 +57,21 @@ import io.github.charlietap.chasm.embedding.shapes.Instance as ChasmInstance
  * }
  *
  * private fun executeCode(embedderHost: EmbedderHost, store: Store) {
- *     // Prepare the WASI and Emscripten host imports.
+ *     // Load and decode the WebAssembly binary from the application resources.
+ *     val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
+ *         .readBytes()
+ *     val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
+ *     val info = moduleInfo(module)
+ *
+ *     // Use the same module information for WASI and Emscripten to select the same memory.
  *     val builder = ChasmEmscriptenHostBuilder(store) {
  *         host = embedderHost
  *     }
- *     val wasiImports = builder.setupWasiPreview1HostFunctions()
- *     val installer = builder.setupEmscriptenFunctions()
+ *     val wasiImports = builder.setupWasiPreview1HostFunctions(info)
+ *     val installer = builder.setupEmscriptenFunctions(info)
  *     val hostImports = installer.emscriptenFunctions + wasiImports
  *
- *     // Load the WebAssembly binary from the application resources.
- *     val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
- *         .readBytes()
- *
  *     // Instantiate the WebAssembly module with both sets of imports.
- *     val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
  *     val instance = instance(store, module, hostImports).expect("Cannot instantiate WebAssembly module")
  *
  *     // Finalize the Emscripten setup once the module's exports are available.
@@ -113,7 +114,7 @@ public class ChasmEmscriptenHostBuilder private constructor(
 
     public fun setupEmscriptenFunctions(
         moduleName: String = ENV_MODULE_NAME,
-    ): ChasmEmscriptenSetupFinalizer = setupEmscriptenFunctions(moduleName, requiredImports = null)
+    ): ChasmEmscriptenSetupFinalizer = createFinalizer(moduleName, null, emptyList())
 
     /**
      * Builds the Emscripten imports requested by [moduleInfo] and missing from [providedImports].
@@ -123,9 +124,10 @@ public class ChasmEmscriptenHostBuilder private constructor(
         moduleInfo: ModuleInfo,
         moduleName: String = ENV_MODULE_NAME,
         providedImports: Collection<Import> = emptyList(),
-    ): ChasmEmscriptenSetupFinalizer = setupEmscriptenFunctions(
+    ): ChasmEmscriptenSetupFinalizer = createFinalizer(
         moduleName = moduleName,
-        requiredImports = moduleInfo.selectRequiredImports(moduleName, providedImports),
+        moduleInfo = moduleInfo,
+        providedImports = providedImports,
     )
 
     private fun wasiBuilder(): ChasmWasiPreview1Builder = ChasmWasiPreview1Builder(store) {
@@ -133,11 +135,14 @@ public class ChasmEmscriptenHostBuilder private constructor(
         this.memoryProvider = this@ChasmEmscriptenHostBuilder.memoryProvider
     }
 
-    private fun setupEmscriptenFunctions(
+    private fun createFinalizer(
         moduleName: String,
-        requiredImports: List<ImportDefinition>?,
+        moduleInfo: ModuleInfo?,
+        providedImports: Collection<Import>,
     ): ChasmEmscriptenSetupFinalizer {
-        return ChasmEmscriptenSetupFinalizer(store, ChasmMemoryProvider(store, memoryProvider), host.rootLogger).apply {
+        val requiredImports = moduleInfo?.selectRequiredImports(moduleName, providedImports)
+        val memory = ChasmMemoryProvider(store, memoryProvider, moduleInfo)
+        return ChasmEmscriptenSetupFinalizer(store, memory, host.rootLogger).apply {
             setupEmscriptenFunctions(host, moduleName, requiredImports)
         }
     }
@@ -173,7 +178,7 @@ public class ChasmEmscriptenHostBuilder private constructor(
             val emscriptenRuntime = DefaultEmscriptenRuntime.emscriptenSingleThreadedRuntime(
                 mainExports = ChasmEmscriptenMainExports(store, instance),
                 stackExports = ChasmEmscriptenStackExports(store, instance),
-                memory = memoryProvider.forInstance(instance),
+                memoryProvider = { memoryProvider.forInstance(instance) },
                 logger = rootLogger,
             )
             _emscriptenStack = emscriptenRuntime.stack

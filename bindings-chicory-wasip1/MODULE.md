@@ -55,8 +55,8 @@ private fun executeCode(embedderHost: EmbedderHost) {
 ## Memory selection
 
 By default, WEH accesses [WASI buffers](https://weh.released.at/Memory#how-wasi-preview-1-accesses-memory)
-through `instance.memory()` on the calling Chicory instance. The binding doesn't look up
-an export by name. If the guest imports memory, supply it when building the instance.
+in the memory exported as `memory`. If the caller omits this export, WEH uses
+memory 0. If the guest imports memory, supply it when building the instance.
 
 To customize how WEH accesses the bytes, set `memoryProvider` on `ChicoryWasiPreview1Builder`.
 A `ChicoryMemoryProvider` receives the calling `Instance` and returns a WEH `Memory`

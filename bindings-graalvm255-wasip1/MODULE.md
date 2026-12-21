@@ -63,7 +63,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
 
 ## Memory selection
 
-The binding uses the guest's first [linear memory](https://weh.released.at/Memory#how-wasi-preview-1-accesses-memory).
+The binding selects the export named `memory` or, if absent, the first [linear memory](https://weh.released.at/Memory#how-wasi-preview-1-accesses-memory).
 If the guest declares memory, GraalWasm allocates it. The guest can keep it private
 or export it under any name. If the guest imports memory, the binding reads the
 module name, field name and limits from the import and allocates a matching memory.

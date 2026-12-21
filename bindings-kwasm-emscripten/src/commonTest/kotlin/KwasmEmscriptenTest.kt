@@ -9,6 +9,7 @@ package at.released.weh.bindings.kwasm
 import assertk.all
 import assertk.assertFailure
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.prop
@@ -48,6 +49,61 @@ class KwasmEmscriptenTest {
             assertThat(result).isEqualTo(listOf(Value.I32(1)))
             assertThat(memory.sizeInPages).isEqualTo(2UL)
             assertThat(memory.loadI32(16)).isEqualTo(0x2a2a2a2a)
+        }
+    }
+
+    @Test
+    fun stackAndHeapUseTheMemoryExportedAtIndexOne() {
+        val wat = """
+            (module
+              (import "env" "emscripten_resize_heap" (func (param i32) (result i32)))
+              (memory 1 2)
+              (memory (export "memory") 1 2)
+              (func (export "emscripten_stack_init"))
+              (func (export "emscripten_stack_get_end") (result i32) i32.const 16)
+              (func (export "__wasm_call_ctors") i32.const 65537 call 0 drop))
+        """.trimIndent()
+
+        withGuest(wat, Linker()) { runtime, instance ->
+            runtime.initMainThread()
+
+            val (scratch, memory) = instance.memories
+            assertThat(scratch).all {
+                prop(MemoryInstance::sizeInPages).isEqualTo(1UL)
+                prop("stack cookie") { it.loadI32(16) }.isEqualTo(0)
+            }
+            assertThat(memory).all {
+                prop(MemoryInstance::sizeInPages).isEqualTo(2UL)
+                prop("stack cookie") { it.loadI32(16) }.isEqualTo(0x0213_5467)
+            }
+        }
+    }
+
+    @Test
+    fun constructorCanRunWithoutMemory() {
+        val wat = """(module (func (export "__wasm_call_ctors")))"""
+
+        withGuest(wat, Linker()) { runtime, instance ->
+            runtime.initMainThread()
+
+            assertThat(instance.memories).isEmpty()
+        }
+    }
+
+    @Test
+    fun rejectsFunctionExportedAsMemoryOnFirstAccess() {
+        val wat = """
+            (module
+              (import "env" "getentropy" (func (param i32 i32) (result i32)))
+              (memory 1)
+              (func (export "memory"))
+              (func (export "__wasm_call_ctors") i32.const 16 i32.const 4 call 0 drop))
+        """.trimIndent()
+
+        withGuest(wat, Linker()) { runtime, _ ->
+            val failure = assertFailure { runtime.initMainThread() }
+
+            failure.isInstanceOf<IllegalStateException>()
         }
     }
 

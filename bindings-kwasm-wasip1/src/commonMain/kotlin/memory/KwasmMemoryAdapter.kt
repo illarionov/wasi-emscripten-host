@@ -8,10 +8,12 @@ package at.released.weh.bindings.kwasm.memory
 
 import at.released.weh.common.api.InternalWasiEmscriptenHostApi
 import at.released.weh.filesystem.FileSystem
+import at.released.weh.wasm.core.WasmModules.DEFAULT_MEMORY_EXPORT_NAME
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
 import io.heapy.kwasm.Instance
 import io.heapy.kwasm.MemoryInstance
+import io.heapy.kwasm.binary.ExportDesc
 import io.heapy.kwasm.binary.IndexType
 import kotlinx.io.RawSink
 import kotlinx.io.RawSource
@@ -21,15 +23,22 @@ import kotlinx.io.RawSource
 public class KwasmMemoryProvider(
     private val fileSystem: FileSystem,
 ) {
-    private var cached: KwasmMemoryAdapter? = null
+    private var cached: Pair<Instance, KwasmMemoryAdapter>? = null
 
     public operator fun invoke(instance: Instance): KwasmMemoryAdapter {
-        val memory = instance.memories.singleOrNull() ?: error("Expected one linear memory")
-        val adapter = cached
-        if (adapter != null && adapter.memory === memory) {
-            return adapter
+        val previous = cached
+        if (previous != null && previous.first === instance) {
+            return previous.second
         }
-        return KwasmMemoryAdapter(memory, fileSystem).also { cached = it }
+        val index = when (val export = instance.export(DEFAULT_MEMORY_EXPORT_NAME)?.desc) {
+            null -> 0
+            is ExportDesc.Memory -> export.index
+            else -> error("The `memory` export must be a memory")
+        }
+        val memory = instance.memories.getOrNull(index) ?: error("No linear memory at index $index")
+        val adapter = KwasmMemoryAdapter(memory, fileSystem)
+        cached = instance to adapter
+        return adapter
     }
 }
 

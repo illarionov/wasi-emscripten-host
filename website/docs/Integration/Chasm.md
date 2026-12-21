@@ -97,8 +97,9 @@ Include them alongside the returned imports when calling `instance`.
 ### Memory selection
 
 During each WASI call, Chasm gives the host access to the calling module's memory.
-WEH uses **memory 0** by default, even if the guest doesn't export it. For a guest with
-one memory this works whether the guest defines or imports it.
+With `buildRequired(moduleInfo)`, WEH uses the memory exported as `memory`.
+If the guest omits this export, WEH uses memory 0, even when it is private.
+The full `build()` overload has no module information and uses index 0 for host calls.
 
 If the guest uses a different memory for [WASI buffers](../Memory.md#how-wasi-preview-1-accesses-memory),
 set `memoryProvider`. For example, if you supply a Chasm `Memory` called `guestMemory`
@@ -209,10 +210,12 @@ and include them once in the list passed to `instance`.
 
 ### Emscripten memory
 
-During host calls, WEH uses the caller's memory 0 by default.
-[Initializing Emscripten](../Memory.md#emscripten) also requires memory outside a host call.
-When you call `installer.finalize(instance)`, WEH looks for an export named `memory`,
-then falls back to the first exported memory.
+Pass the same `ModuleInfo` to both setup methods. WEH uses the memory exported
+as `memory`, or memory 0 if that export is absent. Without `ModuleInfo`, host
+calls use index 0, so use those overloads only for single-memory guests.
+[Initializing Emscripten](../Memory.md#emscripten) may require stack cookies.
+To access the selected memory outside a host call, Chasm needs an export of that
+memory or a `memoryProvider`. With `ModuleInfo`, an alias for memory 0 also works.
 
 If the guest imports `env.memory` without re-exporting it, set `memoryProvider` to return
 the same Chasm `Memory` you supplied to the guest. You can also use this provider to select

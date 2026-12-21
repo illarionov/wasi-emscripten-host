@@ -65,8 +65,8 @@ private fun run(instance: Value) {
 
 ## Memory selection
 
-The Emscripten runtime, `env` functions and WASI functions all use the guest's
-first [linear memory](https://weh.released.at/Memory#emscripten). This also works when the guest
+Emscripten and WASI use the memory exported as `memory`. Without that export
+they use the first [linear memory](https://weh.released.at/Memory#emscripten). This also works when the guest
 imports `env.memory` and never exports it. By default, the installer allocates
 the memory with the limits specified by that import. If the guest defines its
 own memory, GraalWasm allocates it during instantiation.

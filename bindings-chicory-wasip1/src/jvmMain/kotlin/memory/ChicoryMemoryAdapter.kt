@@ -6,6 +6,7 @@
 
 package at.released.weh.bindings.chicory.memory
 
+import at.released.weh.common.api.InternalWasiEmscriptenHostApi
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
@@ -15,7 +16,7 @@ import com.dylibso.chicory.runtime.Memory as ChicoryMemory
 
 @Suppress("BLANK_LINE_BETWEEN_PROPERTIES")
 public class ChicoryMemoryAdapter(
-    internal val wasmMemory: ChicoryMemory,
+    @InternalWasiEmscriptenHostApi public val wasmMemory: ChicoryMemory,
 ) : Memory {
     override fun readI8(@IntWasmPtr addr: WasmPtr): Byte {
         return wasmMemory.read(addr)

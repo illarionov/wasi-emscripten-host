@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -14,6 +14,7 @@ import at.released.weh.host.EmbedderHost
 import at.released.weh.wasm.core.WasmModules.WASI_SNAPSHOT_PREVIEW1_MODULE_NAME
 import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.dsl.functionImport
+import io.github.charlietap.chasm.embedding.shapes.ExportDefinition
 import io.github.charlietap.chasm.embedding.shapes.ImportDefinition
 import io.github.charlietap.chasm.embedding.shapes.ModuleInfo
 import io.github.charlietap.chasm.embedding.shapes.Store
@@ -67,6 +68,16 @@ internal class ChasmWasiPreview1BuilderTest {
         val imports = builder.buildRequired(info, providedImports = listOf(customArgsGet, unrelatedExit))
 
         assertThat(imports.map { it.entityName }).containsExactly("proc_exit")
+    }
+
+    @Test
+    fun rejectsFunctionExportedAsMemory() {
+        val export = ExportDefinition("memory", ModuleIndex.FunctionIndex(0), ExternalType.Function(argsGet))
+        val info = moduleInfo("args_get" to argsGet).copy(exports = listOf(export))
+
+        val failure = assertFailure { builder.buildRequired(info) }
+
+        failure.isInstanceOf<IllegalStateException>()
     }
 
     @Test

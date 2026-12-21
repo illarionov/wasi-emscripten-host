@@ -81,10 +81,12 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store) {
 
 ## Memory selection
 
-During host calls, WEH uses the caller's memory 0 by default.
-[Initializing Emscripten](https://weh.released.at/Memory#emscripten) also requires memory outside a host call.
-When you call `installer.finalize(instance)`, WEH looks for an export named `memory`,
-then falls back to the first exported memory.
+Pass the same `ModuleInfo` to both setup methods. WEH uses the memory exported
+as `memory`, or memory 0 if that export is absent. Without `ModuleInfo`, host
+calls use index 0, so use those overloads only for single-memory guests.
+[Initializing Emscripten](https://weh.released.at/Memory#emscripten) may require stack cookies.
+To access the selected memory outside a host call, Chasm needs an export of that
+memory or a `memoryProvider`. With `ModuleInfo`, an alias for memory 0 also works.
 
 If the guest imports `env.memory` without re-exporting it, set `memoryProvider` to return
 the same Chasm `Memory` you supplied to the guest. You can also use this provider to select

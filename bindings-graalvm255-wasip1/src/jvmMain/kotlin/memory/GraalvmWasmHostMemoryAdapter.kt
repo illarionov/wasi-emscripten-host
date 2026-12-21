@@ -26,6 +26,7 @@ internal val memoryLibrary: WasmMemoryLibrary = WasmMemoryLibrary.getUncached()
  */
 @InternalWasiEmscriptenHostApi
 public class GraalvmWasmHostMemoryAdapter : Memory {
+    internal var memoryIndex: Int = 0
     private var boundMemory: WasmMemory? = null
 
     internal fun bind(memory: WasmMemory) {
@@ -35,7 +36,7 @@ public class GraalvmWasmHostMemoryAdapter : Memory {
     // A Wasm start section can call the host before newInstance() returns. In that case the
     // caller is already on the Truffle stack. Look it up only once, on the first such call.
     internal val wasmMemory: WasmMemory
-        get() = boundMemory ?: callingInstance().memory(0).also(::bind)
+        get() = boundMemory ?: callingInstance().memory(memoryIndex).also(::bind)
 
     private fun callingInstance(): WasmInstance {
         val caller = Truffle.getRuntime().iterateFrames { frame ->

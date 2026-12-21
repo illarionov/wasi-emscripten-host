@@ -13,12 +13,20 @@ import at.released.weh.emcripten.runtime.export.stack.EmscriptenStackExports
 import at.released.weh.wasm.core.memory.Memory
 
 @InternalWasiEmscriptenHostApi
-public open class DefaultEmscriptenRuntime protected constructor(
+public open class DefaultEmscriptenRuntime private constructor(
     public val mainExports: EmscriptenMainExports,
-    stackExports: EmscriptenStackExports,
-    protected val memory: Memory,
+    private val stackExports: EmscriptenStackExports,
+    memoryProvider: () -> Memory,
     rootLogger: Logger,
 ) : EmscriptenRuntime {
+    protected constructor(
+        mainExports: EmscriptenMainExports,
+        stackExports: EmscriptenStackExports,
+        memory: Memory,
+        rootLogger: Logger,
+    ) : this(mainExports, stackExports, { memory }, rootLogger)
+
+    protected val memory: Memory by lazy(memoryProvider)
     private val logger: Logger = rootLogger.withTag("EmscriptenRuntime")
     public val stack: EmscriptenStack = EmscriptenStack(stackExports, logger)
 
@@ -27,12 +35,28 @@ public open class DefaultEmscriptenRuntime protected constructor(
     public override fun initMainThread(): Unit = initSingleThreadedMainThread()
 
     protected fun initSingleThreadedMainThread() {
-        stack.stackCheckInit(memory)
+        // Optimized modules may omit stack cookies and need no host access to memory.
+        val hasStackCookie = stackExports.emscripten_stack_get_end != null
+        if (hasStackCookie) {
+            stack.stackCheckInit(memory)
+        } else {
+            stackExports.emscripten_stack_init?.executeVoid()
+        }
         mainExports.__wasm_call_ctors.executeVoid()
-        stack.checkStackCookie(memory)
+        if (hasStackCookie) {
+            stack.checkStackCookie(memory)
+        }
     }
 
     public companion object {
+        @InternalWasiEmscriptenHostApi
+        public fun emscriptenSingleThreadedRuntime(
+            mainExports: EmscriptenMainExports,
+            stackExports: EmscriptenStackExports,
+            memoryProvider: () -> Memory,
+            logger: Logger,
+        ): DefaultEmscriptenRuntime = DefaultEmscriptenRuntime(mainExports, stackExports, memoryProvider, logger)
+
         @InternalWasiEmscriptenHostApi
         public fun emscriptenSingleThreadedRuntime(
             mainExports: EmscriptenMainExports,

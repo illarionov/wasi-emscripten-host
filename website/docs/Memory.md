@@ -40,10 +40,9 @@ The guest or its language runtime decides where a string begins, how long it liv
 and when its space can be reused. A binding can read a buffer during a call.
 Once the call returns, the guest may reuse those bytes for something else.
 
-This guide assumes **one linear memory per guest**. WEH doesn't yet fully support
-[multiple memories](https://github.com/WebAssembly/multi-memory/blob/main/proposals/multi-memory/Overview.md)
-across its bindings. Whenever you see `memory[0]`, it means the guest's first and,
-in our examples, only memory.
+The greeting program uses **one linear memory**. Its index is 0. A module can
+also declare [multiple memories](https://github.com/WebAssembly/multi-memory/blob/main/proposals/multi-memory/Overview.md).
+WEH uses [one of them](#which-memory-does-weh-use) for all WASI and Emscripten pointers.
 
 <details>
 <summary>What if my language uses garbage collection?</summary>
@@ -184,6 +183,34 @@ The entry under `Memory` tells you the engine will allocate the memory for the g
 **Check `Export` in either case** to see whether other modules can reach it by name.
 Here the name is `memory`, just as in the [WASI Hello World sample][sample] in this repository.
 
+## Which memory does WEH use?
+
+Suppose a program keeps its own scratch space in the first memory and puts the
+text for `fd_write` in the second. Offset 100 exists in both. The pointer passed
+to WASI contains only the offset, so the host needs to know which memory to read.
+
+```wat
+(module
+  (memory $scratch 1)
+  (memory $application 2)
+  (export "memory" (memory $application)))
+```
+
+Here WEH reads from the second memory (index 1). The same choice applies when
+Emscripten initializes the stack or grows the heap.
+
+1. If you set a `memoryProvider` in a binding that offers one, it takes precedence.
+2. Otherwise WEH looks for the guest's export named `memory`. If that name refers
+   to a function, global or another kind of export, WEH reports an error.
+3. Without that export, WEH uses **memory 0**, even if another memory is exported
+   under a different name. A module with no memory can still call functions
+   such as `proc_exit` that need no guest buffers.
+
+The guest can define or import the selected memory. Providing an import such as
+`env.memory` gives the guest storage. The guest's exports tell WEH where to look
+for buffers. In Chasm, pass [`ModuleInfo`](Integration/Chasm.md#memory-selection)
+when building imports so the binding can look up the export index.
+
 ## WASI binding setup
 
 There are two sides to a WASI call. The guest imports the **function** `fd_write`.
@@ -191,7 +218,7 @@ The [WASI Preview 1 interface definition][witx] describes the WASI module as
 importing **memory** so the function can read the guest's buffers. In the original greeting
 program, WASI supplies the function and the guest supplies the memory.
 
-All four bindings can reach memory 0 even if the guest keeps it private.
+All five bindings can reach memory 0 even if the guest keeps it private.
 The main difference is who supplies the memory when the guest imports it.
 
 Choose your runtime below. The snippets show what to change in the Kotlin integration
@@ -204,9 +231,9 @@ and the call to `_start` from the guide. Only the code that connects the modules
 For a guest that defines its own memory, use the [Chasm example](Integration/Chasm.md#usage)
 as written. Chasm gives WASI access to memory 0 during each call, even without an export.
 
-For our imported version, create the memory in the same `Store` as the guest. Add
-it to the `wasiImports` from the guide when creating the instance. Here `wasmBinary`
-holds the bytes of `hello.wasm`.
+For our imported version, create the memory in the same `Store` as the guest.
+After building `wasiImports` as shown in the guide, add the memory import when
+creating the instance.
 
 ```kotlin
 import io.github.charlietap.chasm.embedding.dsl.MemoryTypeBuilder
@@ -223,7 +250,6 @@ val memoryType = MemoryTypeBuilder().apply {
 val guestMemory = memory(store, memoryType)
 val memoryImport = Import("env", "memory", guestMemory)
 
-val module = module(wasmBinary).expect("Cannot decode hello.wasm")
 val instance = instance(store, module, wasiImports + memoryImport)
     .expect("Cannot instantiate hello.wasm")
 ```
@@ -235,7 +261,7 @@ changes how host calls find memory. You still need `memoryImport` to give it to 
 </TabItem>
 <TabItem value="kwasm" label="kwasm">
 
-The [kwasm binding](Integration/Kwasm.md#memory-selection) reads memory 0 from
+The [kwasm binding](Integration/Kwasm.md#memory-selection) reads the selected memory from
 the calling instance, including private memory. If the module imports
 `env.memory`, add the memory to the linker before instantiation.
 
@@ -252,7 +278,7 @@ linker.defineMemory("env", "memory", memory)
 <TabItem value="endive" label="Endive / Chicory">
 
 For a guest that defines its own memory, follow the [Endive example](Integration/Endive.md#usage).
-WASI reads the memory from `instance.memory()`, even if the guest doesn't export it.
+WASI can read the selected memory directly from the instance, even if the guest keeps it private.
 
 If the guest imports `env.memory`, create the memory and add it to `ImportValues`.
 Keep `wasiImports` from the guide and load `hello.wasm` into `wasmBinary`.
@@ -330,13 +356,13 @@ There is one more moment when the host needs access to the guest's bytes. Before
 `main` runs, the Emscripten environment may need to set up the stack. At that
 point there is no calling guest from which to obtain the memory.
 
-- [kwasm](Integration/Kwasm.md#memory-selection) uses memory 0 for WASI and Emscripten.
-- [Chasm](Integration/Chasm.md#emscripten-memory) looks for an exported memory during
-  initialization. If the guest imports memory and keeps it private, give the installer
+- [kwasm](Integration/Kwasm.md#memory-selection) uses the selected wasm32 memory for WASI and Emscripten.
+- [Chasm](Integration/Chasm.md#emscripten-memory) needs an export of the selected memory
+  to initialize stack cookies. If the guest imports memory and keeps it private, give the installer
   the same memory through `memoryProvider`.
 - [Endive](Integration/Endive.md#emscripten-memory) and [Chicory](Integration/Chicory.md#emscripten-memory)
   get the instance when you call `finalize(instance)` and can read its memory directly.
-- [GraalWasm](Integration/GraalVM.md#emscripten-memory) uses memory 0 for both
+- [GraalWasm](Integration/GraalVM.md#emscripten-memory) uses the selected memory for both
   Emscripten and WASI. If the guest imports memory, the installer provides it
   just as in the WASI example above.
 

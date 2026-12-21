@@ -172,8 +172,8 @@ public class App {
 ### Memory selection
 
 By default, WEH accesses [WASI buffers](../Memory.md#how-wasi-preview-1-accesses-memory)
-through `instance.memory()` on the calling Chicory instance. The binding doesn't look up
-an export by name. If the guest imports memory, supply it when building the instance.
+in the memory exported as `memory`. If the caller omits this export, WEH uses
+memory 0. If the guest imports memory, supply it when building the instance.
 
 To customize how WEH accesses the bytes, set `memoryProvider` on `ChicoryWasiPreview1Builder`.
 A `ChicoryMemoryProvider` receives the calling `Instance` and returns a WEH `Memory`
@@ -346,12 +346,14 @@ public class App {
 
 ### Emscripten memory
 
-`ChicoryEmscriptenHostInstaller` uses `instance.memory()` by default, including when you
-call `emscriptenFinalizer.finalize(instance)`. If the guest [imports `env.memory`](../Memory.md#emscripten),
+`ChicoryEmscriptenHostInstaller` uses the memory exported as `memory` or, if
+that export is absent, memory 0. If the guest [imports `env.memory`](../Memory.md#emscripten),
 include that memory in the instance's imports alongside the host functions.
 
 If you need a custom `memoryProvider`, set it on the installer builder. The installer uses
-it for both the WASI functions it creates and Emscripten initialization.
+it for WASI, stack initialization and heap growth. Return a `ChicoryMemoryAdapter`
+to support heap growth. With other `Memory` implementations, `emscripten_resize_heap`
+returns 0 because the generic interface only supports reading and writing.
 
 ## Other samples
 

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,12 +12,10 @@ import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryWriter
 import at.released.weh.wasi.preview1.memory.WasiMemoryReader
 import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
 import at.released.weh.wasm.core.memory.Memory
-import com.dylibso.chicory.runtime.Instance
 
 internal fun chicoryWasiMemoryReaderProvider(
-    chicoryMemoryProvider: ChicoryMemoryProvider,
     fileSystem: FileSystem,
-): (Instance) -> WasiMemoryReader = ChicoryLazyMemoryInstance(chicoryMemoryProvider, fileSystem) { memory, fs ->
+): (Memory) -> WasiMemoryReader = ChicoryLazyMemoryInstance(fileSystem) { memory, fs ->
     if (memory is ChicoryMemoryAdapter) {
         ChicoryWasiMemoryOperations(memory.wasmMemory, fs)
     } else {
@@ -26,9 +24,8 @@ internal fun chicoryWasiMemoryReaderProvider(
 }
 
 internal fun chicoryWasiMemoryWriterProvider(
-    chicoryMemoryProvider: ChicoryMemoryProvider,
     fileSystem: FileSystem,
-): (Instance) -> WasiMemoryWriter = ChicoryLazyMemoryInstance(chicoryMemoryProvider, fileSystem) { memory, fs ->
+): (Memory) -> WasiMemoryWriter = ChicoryLazyMemoryInstance(fileSystem) { memory, fs ->
     if (memory is ChicoryMemoryAdapter) {
         ChicoryWasiMemoryOperations(memory.wasmMemory, fs)
     } else {
@@ -37,23 +34,19 @@ internal fun chicoryWasiMemoryWriterProvider(
 }
 
 private class ChicoryLazyMemoryInstance<R : Any>(
-    private val chicoryMemoryProvider: ChicoryMemoryProvider,
     private val fileSystem: FileSystem,
     private val instanceFactory: (memory: Memory, fileSystem: FileSystem) -> R,
-) : (Instance) -> R {
-    private var moduleInstance: Instance? = null
-    private var cachedInstance: R? = null
+) : (Memory) -> R {
+    @Volatile
+    private var cached: Pair<Memory, R>? = null
 
-    override fun invoke(instance: Instance): R {
-        val cached = this.cachedInstance
-        val moduleInstance = this.moduleInstance
-        if (cached != null && moduleInstance == instance) {
-            return cached
+    override fun invoke(memory: Memory): R {
+        val previous = cached
+        if (previous != null && previous.first === memory) {
+            return previous.second
         }
-        val memoryAdapter = chicoryMemoryProvider.get(instance)
-        val reader = instanceFactory(memoryAdapter, fileSystem)
-        this.cachedInstance = reader
-        this.moduleInstance = instance
-        return reader
+        val operations = instanceFactory(memory, fileSystem)
+        cached = memory to operations
+        return operations
     }
 }
