@@ -23,7 +23,6 @@ import io.github.charlietap.chasm.embedding.store
 import kotlinx.io.files.Path
 
 object ChasmWasmTestRuntime : WasmTestRuntime {
-    private val HOST_FUNCTION_ERROR_PATTERN = """HostFunctionError\(error=(\d+)\)""".toRegex()
     override val hasOwnStdioTests: Boolean = false
 
     override fun runTest(
@@ -35,14 +34,7 @@ object ChasmWasmTestRuntime : WasmTestRuntime {
         val store: Store = store()
         try {
             val instance = setupInstance(store, wasmFile, host)
-            return invoke(store, instance, "_start").fold(
-                onSuccess = { 0 },
-                onError = { executionError ->
-                    HOST_FUNCTION_ERROR_PATTERN.matchEntire(executionError.error)?.let { match ->
-                        match.groups[1]!!.value.toIntOrNull()
-                    } ?: -1
-                },
-            )
+            return invokeWasiStart(store, instance)
         } finally {
             dropStore(store)
         }
@@ -65,3 +57,14 @@ object ChasmWasmTestRuntime : WasmTestRuntime {
         override fun close() = Unit
     }
 }
+
+private val HOST_FUNCTION_ERROR_PATTERN = """HostFunctionError\(error=(\d+)\)""".toRegex()
+
+internal fun invokeWasiStart(store: Store, instance: Instance): Int =
+    invoke(store, instance, "_start").fold(
+        onSuccess = { 0 },
+        onError = { executionError ->
+            HOST_FUNCTION_ERROR_PATTERN.matchEntire(executionError.error)
+                ?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        },
+    )
