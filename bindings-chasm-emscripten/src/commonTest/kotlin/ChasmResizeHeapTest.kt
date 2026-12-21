@@ -7,6 +7,7 @@
 package at.released.weh.bindings.chasm
 
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isZero
 import at.released.weh.bindings.chasm.exports.ChasmFunctionBinding
@@ -18,6 +19,7 @@ import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.memory
 import io.github.charlietap.chasm.embedding.memory.sizeMemory
 import io.github.charlietap.chasm.embedding.module
+import io.github.charlietap.chasm.embedding.moduleInfo
 import io.github.charlietap.chasm.embedding.shapes.Memory
 import io.github.charlietap.chasm.embedding.shapes.expect
 import io.github.charlietap.chasm.embedding.store
@@ -82,13 +84,14 @@ class ChasmResizeHeapTest {
     private fun Memory.size(): Int = sizeMemory(store, this).expect("Cannot get memory size")
 
     private fun createGuest(customMemory: Memory? = null): Guest {
+        val module = module(RESIZE_MODULE).expect("Cannot decode resize module")
         val imports = ChasmEmscriptenHostBuilder(store) {
             host = this@ChasmResizeHeapTest.host
             if (customMemory != null) {
                 memoryProvider = { customMemory }
             }
-        }.setupEmscriptenFunctions().emscriptenFunctions
-        val module = module(RESIZE_MODULE).expect("Cannot decode resize module")
+        }.setupEmscriptenFunctions(moduleInfo(module)).emscriptenFunctions
+        assertThat(imports.map { it.entityName }).containsExactly("emscripten_resize_heap")
         val instance = instance(store, module, imports).expect("Cannot instantiate resize module")
         return Guest(
             memory = instance.exports.single { it.name == "memory" }.value as Memory,

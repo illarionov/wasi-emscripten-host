@@ -9,6 +9,7 @@ package at.released.weh.bindings.chasm
 import at.released.weh.bindings.chasm.dsl.ChasmHostFunctionDsl
 import at.released.weh.bindings.chasm.exports.ChasmEmscriptenMainExports
 import at.released.weh.bindings.chasm.exports.ChasmEmscriptenStackExports
+import at.released.weh.bindings.chasm.ext.selectRequiredImports
 import at.released.weh.bindings.chasm.memory.ChasmMemoryProvider
 import at.released.weh.bindings.chasm.module.emscripten.createEmscriptenHostFunctions
 import at.released.weh.bindings.chasm.wasip1.ChasmWasiPreview1Builder
@@ -21,7 +22,9 @@ import at.released.weh.host.EmbedderHostBuilder
 import at.released.weh.wasm.core.WasmModules.ENV_MODULE_NAME
 import at.released.weh.wasm.core.WasmModules.WASI_SNAPSHOT_PREVIEW1_MODULE_NAME
 import io.github.charlietap.chasm.embedding.shapes.Import
+import io.github.charlietap.chasm.embedding.shapes.ImportDefinition
 import io.github.charlietap.chasm.embedding.shapes.Memory
+import io.github.charlietap.chasm.embedding.shapes.ModuleInfo
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.shapes.Instance as ChasmInstance
 
@@ -96,16 +99,46 @@ public class ChasmEmscriptenHostBuilder private constructor(
 ) {
     public fun setupWasiPreview1HostFunctions(
         moduleName: String = WASI_SNAPSHOT_PREVIEW1_MODULE_NAME,
-    ): List<Import> = ChasmWasiPreview1Builder(store) {
-        this.host = this@ChasmEmscriptenHostBuilder.host
-        this.memoryProvider = this@ChasmEmscriptenHostBuilder.memoryProvider
-    }.build(moduleName)
+    ): List<Import> = wasiBuilder().build(moduleName)
+
+    /**
+     * Builds the WASI imports requested by [moduleInfo] and missing from [providedImports].
+     * Pass both sets of imports when instantiating the module.
+     */
+    public fun setupWasiPreview1HostFunctions(
+        moduleInfo: ModuleInfo,
+        moduleName: String = WASI_SNAPSHOT_PREVIEW1_MODULE_NAME,
+        providedImports: Collection<Import> = emptyList(),
+    ): List<Import> = wasiBuilder().buildRequired(moduleInfo, moduleName, providedImports)
 
     public fun setupEmscriptenFunctions(
         moduleName: String = ENV_MODULE_NAME,
+    ): ChasmEmscriptenSetupFinalizer = setupEmscriptenFunctions(moduleName, requiredImports = null)
+
+    /**
+     * Builds the Emscripten imports requested by [moduleInfo] and missing from [providedImports].
+     * Pass both sets of imports when instantiating the module.
+     */
+    public fun setupEmscriptenFunctions(
+        moduleInfo: ModuleInfo,
+        moduleName: String = ENV_MODULE_NAME,
+        providedImports: Collection<Import> = emptyList(),
+    ): ChasmEmscriptenSetupFinalizer = setupEmscriptenFunctions(
+        moduleName = moduleName,
+        requiredImports = moduleInfo.selectRequiredImports(moduleName, providedImports),
+    )
+
+    private fun wasiBuilder(): ChasmWasiPreview1Builder = ChasmWasiPreview1Builder(store) {
+        this.host = this@ChasmEmscriptenHostBuilder.host
+        this.memoryProvider = this@ChasmEmscriptenHostBuilder.memoryProvider
+    }
+
+    private fun setupEmscriptenFunctions(
+        moduleName: String,
+        requiredImports: List<ImportDefinition>?,
     ): ChasmEmscriptenSetupFinalizer {
         return ChasmEmscriptenSetupFinalizer(store, ChasmMemoryProvider(store, memoryProvider), host.rootLogger).apply {
-            setupEmscriptenFunctions(host, moduleName)
+            setupEmscriptenFunctions(host, moduleName, requiredImports)
         }
     }
 
@@ -124,6 +157,7 @@ public class ChasmEmscriptenHostBuilder private constructor(
         internal fun setupEmscriptenFunctions(
             host: EmbedderHost,
             moduleName: String,
+            requiredImports: List<ImportDefinition>?,
         ) {
             emscriptenFunctions = createEmscriptenHostFunctions(
                 store = store,
@@ -131,6 +165,7 @@ public class ChasmEmscriptenHostBuilder private constructor(
                 host = host,
                 emscriptenStackRef = ::emscriptenStack,
                 moduleName = moduleName,
+                requiredImports = requiredImports,
             )
         }
 

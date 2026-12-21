@@ -14,6 +14,7 @@ import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
+import io.github.charlietap.chasm.embedding.moduleInfo
 import io.github.charlietap.chasm.embedding.shapes.Instance
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.shapes.expect
@@ -52,10 +53,10 @@ object ChasmWasmTestRuntime : WasmTestRuntime {
         wasmFile: ByteArray,
         host: EmbedderHost,
     ): Instance {
+        val module = module(wasmFile).expect("Cannot decode WebAssembly binary")
         val hostImports = ChasmWasiPreview1Builder(store) {
             this.host = host
-        }.build()
-        val module = module(wasmFile).expect("Cannot decode WebAssembly binary")
+        }.buildRequired(moduleInfo(module))
         return instance(store, module, hostImports).expect("Cannot instantiate WebAssembly module")
     }
 

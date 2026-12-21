@@ -28,7 +28,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(projects.host)
-            api(libs.chasm)
+            api(libs.chasm.embedding.runtime)
             api(projects.bindingsChasmWasip1)
             api(projects.emscriptenRuntime)
             api(projects.commonApi)
@@ -36,6 +36,7 @@ kotlin {
             implementation(libs.kotlinx.io)
         }
         commonTest.dependencies {
+            implementation(libs.chasm)
             implementation(kotlin("test"))
             implementation(libs.assertk)
         }

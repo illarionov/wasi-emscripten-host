@@ -18,6 +18,7 @@ import io.github.charlietap.chasm.embedding.dropStore
 import io.github.charlietap.chasm.embedding.instance
 import io.github.charlietap.chasm.embedding.invoke
 import io.github.charlietap.chasm.embedding.module
+import io.github.charlietap.chasm.embedding.moduleInfo
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.shapes.expect
 import io.github.charlietap.chasm.embedding.store
@@ -42,20 +43,21 @@ fun main() {
 }
 
 private fun executeCode(embedderHost: EmbedderHost, store: Store) {
-    // Prepare the WASI and Emscripten host imports.
+    // Load and decode the WebAssembly binary from the application resources.
+    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
+        .readBytes()
+    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
+    val info = moduleInfo(module)
+
+    // Prepare only the WASI and Emscripten imports requested by this module.
     val builder = ChasmEmscriptenHostBuilder(store) {
         host = embedderHost
     }
-    val wasiImports = builder.setupWasiPreview1HostFunctions()
-    val installer = builder.setupEmscriptenFunctions()
+    val wasiImports = builder.setupWasiPreview1HostFunctions(info)
+    val installer = builder.setupEmscriptenFunctions(info)
     val hostImports = installer.emscriptenFunctions + wasiImports
 
-    // Load the WebAssembly binary from the application resources.
-    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
-        .readBytes()
-
     // Instantiate the WebAssembly module with both sets of imports.
-    val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
     val instance = instance(store, module, hostImports).expect("Cannot instantiate WebAssembly module")
 
     // Finalize the Emscripten setup once the module's exports are available.

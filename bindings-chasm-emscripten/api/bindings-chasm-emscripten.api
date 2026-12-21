@@ -1,8 +1,12 @@
 public final class at/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder {
 	public static final field Companion Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder$Companion;
+	public final fun setupEmscriptenFunctions (Lio/github/charlietap/chasm/embedding/shapes/ModuleInfo;Ljava/lang/String;Ljava/util/Collection;)Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder$ChasmEmscriptenSetupFinalizer;
 	public final fun setupEmscriptenFunctions (Ljava/lang/String;)Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder$ChasmEmscriptenSetupFinalizer;
+	public static synthetic fun setupEmscriptenFunctions$default (Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder;Lio/github/charlietap/chasm/embedding/shapes/ModuleInfo;Ljava/lang/String;Ljava/util/Collection;ILjava/lang/Object;)Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder$ChasmEmscriptenSetupFinalizer;
 	public static synthetic fun setupEmscriptenFunctions$default (Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder;Ljava/lang/String;ILjava/lang/Object;)Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder$ChasmEmscriptenSetupFinalizer;
+	public final fun setupWasiPreview1HostFunctions (Lio/github/charlietap/chasm/embedding/shapes/ModuleInfo;Ljava/lang/String;Ljava/util/Collection;)Ljava/util/List;
 	public final fun setupWasiPreview1HostFunctions (Ljava/lang/String;)Ljava/util/List;
+	public static synthetic fun setupWasiPreview1HostFunctions$default (Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder;Lio/github/charlietap/chasm/embedding/shapes/ModuleInfo;Ljava/lang/String;Ljava/util/Collection;ILjava/lang/Object;)Ljava/util/List;
 	public static synthetic fun setupWasiPreview1HostFunctions$default (Lat/released/weh/bindings/chasm/ChasmEmscriptenHostBuilder;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/List;
 }
 

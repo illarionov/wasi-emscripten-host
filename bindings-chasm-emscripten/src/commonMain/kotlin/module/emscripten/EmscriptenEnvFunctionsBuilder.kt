@@ -82,8 +82,11 @@ import at.released.weh.emcripten.runtime.export.stack.EmscriptenStack
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasm.core.WasmModules.ENV_MODULE_NAME
 import io.github.charlietap.chasm.embedding.function
+import io.github.charlietap.chasm.embedding.shapes.ImportDefinition
 import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.host.HostFunction
+import io.github.charlietap.chasm.runtime.type.ExternalType
+import io.github.charlietap.chasm.type.FunctionType
 import io.github.charlietap.chasm.embedding.shapes.Import as ChasmImport
 
 @Suppress("LAMBDA_IS_NOT_LAST_PARAMETER")
@@ -93,9 +96,22 @@ internal fun createEmscriptenHostFunctions(
     host: EmbedderHost,
     emscriptenStackRef: () -> EmscriptenStack,
     moduleName: String = ENV_MODULE_NAME,
+    requiredImports: List<ImportDefinition>? = null,
 ): List<ChasmImport> {
-    val functionTypes = EmscriptenHostFunction.entries.map(EmscriptenHostFunction::type).toChasmFunctionTypes()
-    return EmscriptenHostFunction.entries.map { emscriptenFunc ->
+    val functions = requiredImports?.map { definition ->
+        requireNotNull(EmscriptenHostFunction.byWasmName[definition.entityName]) {
+            "Unsupported Emscripten import `${definition.moduleName}.${definition.entityName}`"
+        }
+    } ?: EmscriptenHostFunction.entries
+    val functionTypes = functions.map(EmscriptenHostFunction::type).distinct().toChasmFunctionTypes()
+    if (requiredImports != null) {
+        for (index in requiredImports.indices) {
+            val definition = requiredImports[index]
+            val expected = functionTypes.getValue(functions[index].type)
+            definition.requireFunctionType(expected)
+        }
+    }
+    return functions.map { emscriptenFunc ->
         ChasmImport(
             moduleName = moduleName,
             entityName = emscriptenFunc.wasmName,
@@ -105,6 +121,13 @@ internal fun createEmscriptenHostFunctions(
                 function = emscriptenFunc.createChasmHostFunction(host, memoryProvider, emscriptenStackRef),
             ),
         )
+    }
+}
+
+private fun ImportDefinition.requireFunctionType(expected: FunctionType) {
+    val actual = type as? ExternalType.Function
+    require(actual?.functionType == expected) {
+        "Emscripten import `$moduleName.$entityName` has type $type. Expected ${ExternalType.Function(expected)}"
     }
 }
 
