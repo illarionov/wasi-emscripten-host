@@ -16,10 +16,9 @@ import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.op.readwrite.ReadFd
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.readwrite.WriteFd
-import at.released.weh.wasi.preview1.memory.WasiMemoryReader
-import at.released.weh.wasi.preview1.memory.WasiMemoryWriter
-import at.released.weh.wasi.preview1.type.Ciovec
-import at.released.weh.wasi.preview1.type.Iovec
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryReader
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryWriter
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import com.dylibso.chicory.runtime.Memory
 
 /**
@@ -33,16 +32,16 @@ import com.dylibso.chicory.runtime.Memory
 internal class ChicoryWasiMemoryOperations(
     private val memory: Memory,
     private val fileSystem: FileSystem,
-) : WasiMemoryWriter, WasiMemoryReader {
+) : DirectWasiMemoryWriter, DirectWasiMemoryReader {
     private val pages = ChicoryMemoryPages.tryCreate(memory)
 
     override fun read(
         @IntFileDescriptor fd: FileDescriptor,
         strategy: ReadWriteStrategy,
-        iovecs: List<Iovec>,
+        vectors: WasiIoVectors,
     ): Either<ReadError, ULong> {
         // Try page slices first so the file system can write directly into Wasm memory without temporary arrays.
-        pages?.readBuffers(iovecs)?.let { direct: List<FileSystemByteBuffer> ->
+        pages?.mapVectors(vectors)?.let { direct: List<FileSystemByteBuffer> ->
             return fileSystem.execute(
                 operation = ReadFd,
                 input = ReadFd(fd, direct, strategy),
@@ -51,11 +50,16 @@ internal class ChicoryWasiMemoryOperations(
 
         // If any slice is unavailable, read into temporary arrays and copy the data through Chicory's public API.
         val memorySize = memory.pages().toLong() * Memory.PAGE_SIZE
-        val buffers = iovecs.map { iovec ->
-            require(iovec.buf >= 0 && iovec.bufLen >= 0 && iovec.buf.toLong() + iovec.bufLen <= memorySize) {
+        // Keep the destination addresses before copying. A destination can overlap the iovec table.
+        val destinations = IntArray(vectors.size)
+        val buffers = List(vectors.size) { index ->
+            val address = vectors.address(index)
+            val length = vectors.length(index)
+            require(address >= 0 && length >= 0 && address.toLong() + length <= memorySize) {
                 "Out of bounds memory access"
             }
-            FileSystemByteBuffer(ByteArray(iovec.bufLen))
+            destinations[index] = address
+            FileSystemByteBuffer(ByteArray(length))
         }
         return fileSystem.execute(
             operation = ReadFd,
@@ -63,7 +67,7 @@ internal class ChicoryWasiMemoryOperations(
         ).onRight { bytesRead ->
             copyBytesReadToWasmMemory(
                 sourceBuffers = buffers,
-                destinations = iovecs,
+                destinations = destinations,
                 bytesRead = bytesRead,
             )
         }
@@ -72,10 +76,10 @@ internal class ChicoryWasiMemoryOperations(
     override fun write(
         @IntFileDescriptor fd: FileDescriptor,
         strategy: ReadWriteStrategy,
-        cioVecs: List<Ciovec>,
+        vectors: WasiIoVectors,
     ): Either<WriteError, ULong> {
         // Try page slices first so the file system can read Wasm memory without copying it into temporary arrays.
-        pages?.writeBuffers(cioVecs)?.let { direct: List<FileSystemByteBuffer> ->
+        pages?.mapVectors(vectors)?.let { direct: List<FileSystemByteBuffer> ->
             return fileSystem.execute(
                 operation = WriteFd,
                 input = WriteFd(fd, direct, strategy),
@@ -83,8 +87,8 @@ internal class ChicoryWasiMemoryOperations(
         }
 
         // If any slice is unavailable, copy all vectors through Chicory's public API.
-        val buffers = cioVecs.map { ciovec ->
-            FileSystemByteBuffer(memory.readBytes(ciovec.buf, ciovec.bufLen))
+        val buffers = List(vectors.size) { index ->
+            FileSystemByteBuffer(memory.readBytes(vectors.address(index), vectors.length(index)))
         }
         return fileSystem.execute(
             operation = WriteFd,
@@ -98,7 +102,7 @@ internal class ChicoryWasiMemoryOperations(
      */
     private fun copyBytesReadToWasmMemory(
         sourceBuffers: List<FileSystemByteBuffer>,
-        destinations: List<Iovec>,
+        destinations: IntArray,
         bytesRead: ULong,
     ) {
         var remaining = bytesRead
@@ -110,7 +114,7 @@ internal class ChicoryWasiMemoryOperations(
             val bytesToCopy = remaining.coerceAtMost(buffer.length.toULong())
             @Suppress("CommentWrapping")
             memory.write(
-                /* addr = */ destinations[index].buf,
+                /* addr = */ destinations[index],
                 /* data = */ buffer.array,
                 /* offset = */ buffer.offset,
                 /* size = */ bytesToCopy.toInt(),

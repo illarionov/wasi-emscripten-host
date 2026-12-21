@@ -8,8 +8,7 @@ package at.released.weh.bindings.chicory.memory
 
 import at.released.weh.bindings.chicory.ext.trySetAccessibleCompat
 import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
-import at.released.weh.wasi.preview1.type.Ciovec
-import at.released.weh.wasi.preview1.type.Iovec
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import com.dylibso.chicory.runtime.ByteArrayMemory
 import com.dylibso.chicory.runtime.ByteBufferMemory
 import com.dylibso.chicory.runtime.Memory
@@ -30,23 +29,13 @@ import java.nio.ByteBuffer
 internal abstract class ChicoryMemoryPages private constructor(
     private val memory: Memory,
 ) {
-    fun readBuffers(vectors: List<Iovec>): List<FileSystemByteBuffer>? =
-        mapVectors(vectors, Iovec::buf, Iovec::bufLen)
-
-    fun writeBuffers(vectors: List<Ciovec>): List<FileSystemByteBuffer>? =
-        mapVectors(vectors, Ciovec::buf, Ciovec::bufLen)
-
     // Discard the whole mapping if even one vector needs the copying fallback.
-    private inline fun <T> mapVectors(
-        vectors: List<T>,
-        addressOf: (T) -> Int,
-        lengthOf: (T) -> Int,
-    ): List<FileSystemByteBuffer>? {
+    fun mapVectors(vectors: WasiIoVectors): List<FileSystemByteBuffer>? {
         val memorySize = memory.pages().toLong() * PAGE_SIZE
         val buffers = ArrayList<FileSystemByteBuffer>(vectors.size)
-        for (vector in vectors) {
-            val address = addressOf(vector)
-            val length = lengthOf(vector)
+        for (index in 0 until vectors.size) {
+            val address = vectors.address(index)
+            val length = vectors.length(index)
             if (address < 0 || length < 0 || address.toLong() + length > memorySize) {
                 return null
             }

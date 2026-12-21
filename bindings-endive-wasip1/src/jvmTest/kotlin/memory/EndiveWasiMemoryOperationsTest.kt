@@ -19,8 +19,8 @@ import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy.CurrentPosition
 import at.released.weh.filesystem.test.fixtures.stdio.TestSinkProvider
 import at.released.weh.filesystem.test.fixtures.stdio.TestSourceProvider
 import at.released.weh.host.EmbedderHost
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
 import at.released.weh.wasi.preview1.type.Ciovec
-import at.released.weh.wasi.preview1.type.Iovec
 import run.endive.runtime.ByteArrayMemory
 import run.endive.runtime.ByteBufferMemory
 import run.endive.runtime.Memory
@@ -63,13 +63,15 @@ class EndiveWasiMemoryOperationsTest {
     fun invalidSecondVectorDiscardsTheWholeMapping() {
         val memory = ByteArrayMemory(LIMITS)
         val pages = EndiveMemoryPages.tryCreate(memory)
-        val vectors = listOf(
-            Ciovec(buf = 0, bufLen = 1),
-            // The second page has not been allocated yet.
-            Ciovec(buf = LAST_BYTE_OF_FIRST_PAGE, bufLen = 2),
-        )
+        val tableAddress = 32
+        memory.writeI32(tableAddress, 0)
+        memory.writeI32(tableAddress + 4, 1)
+        // The second page has not been allocated yet.
+        memory.writeI32(tableAddress + 8, LAST_BYTE_OF_FIRST_PAGE)
+        memory.writeI32(tableAddress + 12, 2)
+        val vectors = WasiIoVectors(EndiveMemoryAdapter(memory), tableAddress, 2)
 
-        val buffers = pages?.writeBuffers(vectors)
+        val buffers = pages?.mapVectors(vectors)
 
         assertThat(pages).isNotNull()
         assertThat(buffers).isNull()
@@ -100,19 +102,23 @@ class EndiveWasiMemoryOperationsTest {
             memory.grow(1)
             val initialContents = "...."
             memory.writeString(LAST_BYTE_OF_FIRST_PAGE, initialContents)
-            val destinations = listOf(
-                Iovec(buf = 0, bufLen = 2),
-                Iovec(buf = LAST_BYTE_OF_FIRST_PAGE, bufLen = 4),
-            )
+            val tableAddress = 0
+            val secondDescriptor = 8
+            // The first read overwrites the start of the second descriptor.
+            memory.writeI32(tableAddress, secondDescriptor)
+            memory.writeI32(tableAddress + Int.SIZE_BYTES, 2)
+            memory.writeI32(secondDescriptor, LAST_BYTE_OF_FIRST_PAGE)
+            memory.writeI32(secondDescriptor + Int.SIZE_BYTES, 4)
+            val destinations = WasiIoVectors(EndiveMemoryAdapter(memory), tableAddress, 2)
 
             val bytesRead = operations.read(
                 fd = 0,
                 strategy = CurrentPosition,
-                iovecs = destinations,
+                vectors = destinations,
             )
 
             assertThat(bytesRead).isEqualTo(4uL.right())
-            assertThat(memory.readString(0, 2)).isEqualTo("ab")
+            assertThat(memory.readString(secondDescriptor, 2)).isEqualTo("ab")
 
             // Only two bytes remain in stdin. The last two dots must survive the short read.
             assertThat(memory.readString(LAST_BYTE_OF_FIRST_PAGE, 4)).isEqualTo("cd..")
@@ -172,13 +178,15 @@ class EndiveWasiMemoryOperationsTest {
         val pages = EndiveMemoryPages.tryCreate(memory)
         val previousPageCount = memory.grow(1)
         val endOfMemory = 2 * PAGE_SIZE
-        val vectors = listOf(
-            Iovec(buf = LAST_BYTE_OF_FIRST_PAGE, bufLen = 3),
-            // An empty vector at the end of memory must not require a third page.
-            Iovec(buf = endOfMemory, bufLen = 0),
-        )
+        val tableAddress = 32
+        memory.writeI32(tableAddress, LAST_BYTE_OF_FIRST_PAGE)
+        memory.writeI32(tableAddress + 4, 3)
+        // An empty vector at the end of memory must not require a third page.
+        memory.writeI32(tableAddress + 8, endOfMemory)
+        memory.writeI32(tableAddress + 12, 0)
+        val vectors = WasiIoVectors(EndiveMemoryAdapter(memory), tableAddress, 2)
 
-        val slices = pages?.readBuffers(vectors)
+        val slices = pages?.mapVectors(vectors)
 
         assertThat(pages).isNotNull()
         assertThat(previousPageCount).isEqualTo(1)

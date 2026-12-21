@@ -16,44 +16,65 @@ import at.released.weh.filesystem.model.IntFileDescriptor
 import at.released.weh.filesystem.nio.op.RunWithChannelFd
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.wasi.preview1.memory.DefaultWasiMemoryReader
-import at.released.weh.wasi.preview1.memory.WasiMemoryReader
-import at.released.weh.wasi.preview1.type.Iovec
+import at.released.weh.wasi.preview1.memory.DirectWasiMemoryReader
+import at.released.weh.wasi.preview1.memory.WasiIoVectors
+import at.released.weh.wasi.preview1.memory.read
+import org.graalvm.wasm.memory.WasmMemory
+import java.nio.ByteBuffer
 
 internal class GraalvmWasiMemoryReader(
     private val memory: GraalvmWasmHostMemoryAdapter,
     private val fileSystem: FileSystem,
-) : WasiMemoryReader {
+) : DirectWasiMemoryReader {
     private val fallback = DefaultWasiMemoryReader(memory, fileSystem)
     private val supportsChannels = fileSystem.isOperationSupported(RunWithChannelFd)
 
     override fun read(
         @IntFileDescriptor fd: FileDescriptor,
         strategy: ReadWriteStrategy,
-        iovecs: List<Iovec>,
+        vectors: WasiIoVectors,
     ): Either<ReadError, ULong> {
         val wasmMemory = memory.wasmMemory
-        iovecs.forEach { wasmMemory.checkRange(it.buf, it.bufLen.toLong()) }
 
         // A fresh view lets NIO read into guest memory without copying through a temporary stream.
         // Native memory may have no ByteBuffer view. Non-file descriptors also use the fallback.
         val buffer = if (supportsChannels) memoryLibrary.asByteBuffer(wasmMemory) else null
         if (buffer == null || buffer.isReadOnly) {
-            return fallback.read(fd, strategy, iovecs)
+            return copy(fd, strategy, vectors)
         }
 
         val operation = RunWithChannelFd(
             fd = fd,
             block = { result ->
                 result.flatMap { channel ->
-                    val buffers = Array(iovecs.size) { index ->
-                        val vector = iovecs[index]
-                        buffer.slice(vector.buf, vector.bufLen)
+                    if (vectors.size == 1) {
+                        channel.nioRead(wasmMemory.view(buffer, vectors, 0), strategy)
+                    } else {
+                        val buffers = Array(vectors.size) { index -> wasmMemory.view(buffer, vectors, index) }
+                        channel.nioRead(buffers, strategy)
                     }
-                    channel.nioRead(buffers, strategy)
                 }
             },
-            nonNioResourceFallback = { fallback.read(fd, strategy, iovecs) },
+            nonNioResourceFallback = { copy(fd, strategy, vectors) },
         )
         return fileSystem.execute(RunWithChannelFd.key(), operation).mapLeft { it as ReadError }
     }
+
+    private fun copy(
+        fd: FileDescriptor,
+        strategy: ReadWriteStrategy,
+        vectors: WasiIoVectors,
+    ): Either<ReadError, ULong> {
+        for (index in 0 until vectors.size) {
+            memory.wasmMemory.checkRange(vectors.address(index), vectors.length(index).toLong())
+        }
+        return fallback.read(fd, strategy, vectors)
+    }
+}
+
+private fun WasmMemory.view(buffer: ByteBuffer, vectors: WasiIoVectors, index: Int): ByteBuffer {
+    val address = vectors.address(index)
+    val length = vectors.length(index)
+    checkRange(address, length.toLong())
+    return buffer.slice(address, length)
 }
