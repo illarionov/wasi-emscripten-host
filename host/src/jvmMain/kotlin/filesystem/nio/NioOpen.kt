@@ -174,7 +174,8 @@ private fun getOpenOptions(
     }
 
     if (fdFlags and FdFlag.FD_NONBLOCK != 0) {
-        notImplementedFlags = notImplementedFlags or FdFlag.FD_NONBLOCK.toUInt()
+        // Opening regular files and directories accepts NONBLOCK without changing how NIO performs I/O.
+        ignoredFlags = ignoredFlags or FdFlag.FD_NONBLOCK.toUInt()
     }
 
     if (flags and OpenFileFlag.O_ASYNC != 0) {
