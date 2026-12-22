@@ -15,10 +15,10 @@ open annotation class at.released.weh.test.ignore.annotations/IgnoreJvm : kotlin
 }
 
 final enum class at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget : kotlin/Enum<at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget> { // at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget|null[0]
-    enum entry JVM_ON_ANDROID // at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget.JVM_ON_ANDROID|null[0]
     enum entry JVM_ON_LINUX // at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget.JVM_ON_LINUX|null[0]
     enum entry JVM_ON_MACOS // at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget.JVM_ON_MACOS|null[0]
     enum entry JVM_ON_WINDOWS // at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget.JVM_ON_WINDOWS|null[0]
+    enum entry NIO_ON_ANDROID // at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget.NIO_ON_ANDROID|null[0]
 
     final val entries // at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget> // at.released.weh.test.ignore.annotations.dynamic/DynamicIgnoreTarget.entries.<get-entries>|<get-entries>#static(){}[0]

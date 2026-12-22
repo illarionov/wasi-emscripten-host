@@ -55,7 +55,7 @@ internal object ClassNames {
     object WehDynamicIgnoreTestMember {
         private const val ROOT_PACKAGE: String = "at.released.weh.test.ignore.annotations.dynamic"
         private val dynamicIgnoreTargetClass: ClassName = ClassName(ROOT_PACKAGE, "DynamicIgnoreTarget")
-        val JVM_ON_ANDROID: MemberName = dynamicIgnoreTargetClass.member("JVM_ON_ANDROID")
+        val NIO_ON_ANDROID: MemberName = dynamicIgnoreTargetClass.member("NIO_ON_ANDROID")
         val JVM_ON_LINUX: MemberName = dynamicIgnoreTargetClass.member("JVM_ON_LINUX")
         val JVM_ON_MACOS: MemberName = dynamicIgnoreTargetClass.member("JVM_ON_MACOS")
         val JVM_ON_WINDOWS: MemberName = dynamicIgnoreTargetClass.member("JVM_ON_WINDOWS")

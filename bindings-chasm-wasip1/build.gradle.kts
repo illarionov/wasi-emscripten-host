@@ -32,9 +32,15 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
-        val byteArrayMain by creating { dependsOn(commonMain.get()) }
-        nativeMain.get().dependsOn(byteArrayMain)
-        androidMain.get().dependsOn(byteArrayMain)
+        val byteArrayMain = create("byteArrayMain") {
+            dependsOn(commonMain.get())
+        }
+        nativeMain {
+            dependsOn(byteArrayMain)
+        }
+        androidMain {
+            dependsOn(byteArrayMain)
+        }
 
         commonMain.dependencies {
             api(projects.host)

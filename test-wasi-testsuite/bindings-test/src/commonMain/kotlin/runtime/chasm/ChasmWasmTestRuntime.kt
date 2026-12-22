@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package at.released.weh.wasi.bindings.test.chasm.base
+package at.released.weh.wasi.bindings.test.runtime.chasm
 
 import at.released.weh.bindings.chasm.wasip1.ChasmWasiPreview1Builder
 import at.released.weh.host.EmbedderHost
@@ -22,7 +22,7 @@ import io.github.charlietap.chasm.embedding.shapes.fold
 import io.github.charlietap.chasm.embedding.store
 import kotlinx.io.files.Path
 
-object ChasmWasmTestRuntime : WasmTestRuntime {
+internal object ChasmWasmTestRuntime : WasmTestRuntime {
     override val hasOwnStdioTests: Boolean = false
 
     override fun runTest(

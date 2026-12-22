@@ -17,7 +17,13 @@ val libs = the<VersionCatalogsExtension>().named("libs")
 
 kotlin {
     android {
-        compileSdk { version = release(libs.findVersion("androidCompileSdk").get().requiredVersion.toInt()) }
+        compileSdk {
+            val androidCompileSdk = libs.findVersion("androidCompileSdk").get().requiredVersion
+            version = release(androidCompileSdk.substringBefore(".").toInt()) {
+                minorApiLevel = androidCompileSdk.substringAfter(".", "0").toInt()
+            }
+        }
         minSdk = libs.findVersion("androidMinSdk").get().requiredVersion.toInt()
+        aarMetadata.minCompileSdk = 1
     }
 }

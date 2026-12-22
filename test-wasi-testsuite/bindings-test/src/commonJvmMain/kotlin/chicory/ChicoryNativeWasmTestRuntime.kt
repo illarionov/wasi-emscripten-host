@@ -1,18 +1,18 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package at.released.weh.wasi.bindings.test.chicory.base
+package at.released.weh.wasi.bindings.test.runtime.chicory
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import at.released.weh.bindings.chicory.exception.ProcExitException
 import at.released.weh.host.EmbedderHost
-import at.released.weh.wasi.bindings.test.chicory.base.ChicoryWasmTestRuntime.Companion.findProcExitExceptionCause
 import at.released.weh.wasi.bindings.test.runner.WasiTestsuiteArguments
 import at.released.weh.wasi.bindings.test.runner.WasmTestRuntime
+import at.released.weh.wasi.bindings.test.runtime.chicory.ChicoryWasmTestRuntime.Companion.findProcExitExceptionCause
 import com.dylibso.chicory.log.SystemLogger
 import com.dylibso.chicory.runtime.Instance
 import com.dylibso.chicory.runtime.Store
@@ -22,13 +22,13 @@ import com.dylibso.chicory.wasi.WasiOptions
 import com.dylibso.chicory.wasi.WasiPreview1
 import com.dylibso.chicory.wasm.Parser
 import java.io.ByteArrayOutputStream
-import java.nio.file.Path
+import java.nio.file.Paths
 import kotlin.text.Charsets.UTF_8
 
 /**
  * Chicory implementation of WASI Preview 1 for reference
  */
-object ChicoryNativeWasmTestRuntime : WasmTestRuntime {
+internal object ChicoryNativeWasmTestRuntime : WasmTestRuntime {
     override val hasOwnStdioTests: Boolean = true
 
     override fun runTest(
@@ -48,7 +48,7 @@ object ChicoryNativeWasmTestRuntime : WasmTestRuntime {
             .apply {
                 arguments.env.forEach { (key, value) -> withEnvironment(key, value) }
                 if (arguments.root != null) {
-                    withDirectory("/", Path.of(rootDir.toString()))
+                    withDirectory("/", Paths.get(rootDir.toString()))
                 }
             }
             .build()

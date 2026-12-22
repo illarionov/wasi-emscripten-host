@@ -150,6 +150,80 @@ jobs:
         if: github.ref_name == 'main'
         uses: $/.github/actions/save-kotlin-native-cache
 
+  test-android:
+    name: Run tests on Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: ${{ !contains(github.event.head_commit.message, '[ci skip]') }}
+
+    steps:
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Checkout sources
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Set up the build environment
+        uses: $/.github/actions/setup-build-environment
+        with:
+          cache-encryption-key: ${{ secrets.GRADLEENCRYPTIONKEY }}
+
+      - name: AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-37.2
+
+      - name: Create AVD and generate snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          arch: x86_64
+          api-level: 37.2
+          target: default
+          force-avd-creation: false
+          disk-size: 2G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -wipe-data
+          script: echo "Generated AVD snapshot for caching."
+
+      - name: Run instrumented tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          arch: x86_64
+          api-level: 37.2
+          target: default
+          force-avd-creation: false
+          disk-size: 2G
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: >
+            ./gradlew -Pkotlin.daemon.jvmargs="${{ env.KOTLIN_DAEMON_JVMARGS }}" androidConnectedCheck --continue
+
+      - name: Publish test results
+        if: ${{ !cancelled() && github.actor != 'dependabot[bot]' }}
+        uses: $/.github/actions/publish-test-results
+        with:
+          check-name: "Android test results"
+
+      - name: Upload test reports
+        if: failure()
+        uses: $/.github/actions/upload-test-reports
+        with:
+          artifact-name: test-reports
+          archive-path: test-reports-android.tar.zst
+
+      - name: Save Kotlin/Native cache
+        if: github.ref_name == 'main'
+        uses: $/.github/actions/save-kotlin-native-cache
+
   static-analysis:
     name: Style check
     runs-on: ubuntu-latest

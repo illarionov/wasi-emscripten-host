@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package at.released.weh.wasi.bindings.test.graalvm.base
+package at.released.weh.wasi.bindings.test.runtime.graalvm
 
 import at.released.weh.bindings.graalvm255.wasip1.GraalvmWasiPreview1Builder
 import at.released.weh.host.EmbedderHost
@@ -17,7 +17,7 @@ import org.graalvm.polyglot.PolyglotException
 import org.graalvm.polyglot.Source
 import org.graalvm.polyglot.io.ByteSequence
 
-class GraalvmWasmTestRuntime(
+internal class GraalvmWasmTestRuntime(
     private val engine: Engine,
 ) : WasmTestRuntime {
     override val hasOwnStdioTests: Boolean = false

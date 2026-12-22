@@ -4,9 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-@file:OptIn(io.heapy.kwasm.ExperimentalKwasmApi::class)
-
-package at.released.weh.wasi.bindings.test.kwasm.base
+package at.released.weh.wasi.bindings.test.runtime.kwasm
 
 import at.released.weh.bindings.kwasm.exception.ProcExitException
 import at.released.weh.bindings.kwasm.wasip1.KwasmWasiPreview1Builder
@@ -19,7 +17,7 @@ import io.heapy.kwasm.binary.Module
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.files.Path
 
-object KwasmWasmTestRuntime : WasmTestRuntime {
+internal object KwasmWasmTestRuntime : WasmTestRuntime {
     override val hasOwnStdioTests: Boolean = false
 
     override fun runTest(

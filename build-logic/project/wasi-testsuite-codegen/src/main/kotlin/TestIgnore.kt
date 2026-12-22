@@ -20,7 +20,7 @@ public data class TestIgnore(
         MACOS(true),
         MINGW(true),
         NATIVE(true),
-        JVM_ON_ANDROID(false),
+        NIO_ON_ANDROID(false),
         JVM_ON_LINUX(false),
         JVM_ON_MACOS(false),
         JVM_ON_WINDOWS(false),
