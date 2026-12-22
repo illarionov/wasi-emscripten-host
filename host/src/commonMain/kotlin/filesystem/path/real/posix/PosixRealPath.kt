@@ -7,14 +7,11 @@
 package at.released.weh.filesystem.path.real.posix
 
 import arrow.core.Either
-import arrow.core.flatMap
 import arrow.core.right
 import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.real.RealPath
+import at.released.weh.filesystem.path.virtual.VirtualPath
 import kotlinx.io.bytestring.ByteString
-import kotlinx.io.bytestring.decodeToString
-import kotlinx.io.bytestring.encodeToByteString
-import kotlin.LazyThreadSafetyMode.PUBLICATION
 
 /**
  * Represents a Path in Unix-like File Systems
@@ -31,46 +28,27 @@ import kotlin.LazyThreadSafetyMode.PUBLICATION
  *   * The `.` entry refers to the current directory, while `..` refers to the parent directory
  *   * The maximum path length depends on the operating system and the file system.
  *
- * @param utf8Bytes UTF-8 representation of path. Not null terminated.
+ * Virtual and POSIX paths share the same validation rules and UTF-8 representation.
  */
-internal class PosixRealPath private constructor(
-    override val utf8Bytes: ByteString,
+internal class PosixRealPath(
+    val virtualPath: VirtualPath,
 ) : RealPath {
-    public val kString: String by lazy(PUBLICATION) {
-        utf8Bytes.decodeToString()
-    }
+    override val utf8Bytes: ByteString get() = virtualPath.utf8Bytes
+    val kString: String get() = virtualPath.toString()
 
-    override fun decodeToString(): Either<PathError.InvalidPathFormat, String> {
-        return kString.right()
-    }
+    override fun decodeToString(): Either<PathError.InvalidPathFormat, String> = kString.right()
 
-    override fun equals(other: Any?): Boolean {
-        if (this === other) {
-            return true
-        }
-        if (other == null || this::class != other::class) {
-            return false
-        }
+    override fun equals(other: Any?): Boolean = other is PosixRealPath && virtualPath == other.virtualPath
 
-        other as PosixRealPath
-
-        return utf8Bytes == other.utf8Bytes
-    }
-
-    override fun hashCode(): Int {
-        return utf8Bytes.hashCode()
-    }
+    override fun hashCode(): Int = virtualPath.hashCode()
 
     override fun toString(): String = kString
 
     internal companion object : RealPath.Factory<PosixRealPath> {
-        override fun create(bytes: ByteString): Either<PathError, PosixRealPath> {
-            return Either.catch { bytes.toByteArray().decodeToString(throwOnInvalidSequence = true) }
-                .mapLeft { _ -> PathError.InvalidPathFormat("Path is not a valid Unicode string") }
-                .flatMap<PathError, String, PosixRealPath>(::create)
-        }
+        override fun create(bytes: ByteString): Either<PathError, PosixRealPath> =
+            VirtualPath.create(bytes).map(::PosixRealPath)
 
-        override fun create(path: String): Either<PathError, PosixRealPath> = PosixPathValidator.validate(path)
-            .map { PosixRealPath(path.encodeToByteString()) }
+        override fun create(path: String): Either<PathError, PosixRealPath> =
+            VirtualPath.create(path).map(::PosixRealPath)
     }
 }

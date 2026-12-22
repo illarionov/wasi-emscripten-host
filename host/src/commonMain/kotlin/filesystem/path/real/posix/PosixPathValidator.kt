@@ -7,19 +7,26 @@
 package at.released.weh.filesystem.path.real.posix
 
 import arrow.core.Either
-import arrow.core.flatMap
+import arrow.core.left
 import arrow.core.raise.either
 import at.released.weh.filesystem.path.PathError
 import kotlinx.io.bytestring.ByteString
+import kotlinx.io.bytestring.unsafe.UnsafeByteStringApi
+import kotlinx.io.bytestring.unsafe.UnsafeByteStringOperations
 
 internal object PosixPathValidator {
-    internal fun validate(
-        utf8ByteString: ByteString,
-    ): Either<PathError, Unit> = Either.catch {
-        utf8ByteString.toByteArray().decodeToString(throwOnInvalidSequence = true)
+    @OptIn(UnsafeByteStringApi::class)
+    fun decodeAndValidate(bytes: ByteString): Either<PathError, String> {
+        val decoded: String
+        try {
+            UnsafeByteStringOperations.withByteArrayUnsafe(bytes) { array ->
+                decoded = array.decodeToString(throwOnInvalidSequence = true)
+            }
+        } catch (_: CharacterCodingException) {
+            return PathError.InvalidPathFormat("Path is not a valid Unicode string").left()
+        }
+        return validate(decoded).map { decoded }
     }
-        .mapLeft { PathError.InvalidPathFormat("Path is not a valid Unicode string") }
-        .flatMap { pathString -> validate(pathString) }
 
     fun validate(path: String): Either<PathError, Unit> = either {
         if (path.isEmpty()) {

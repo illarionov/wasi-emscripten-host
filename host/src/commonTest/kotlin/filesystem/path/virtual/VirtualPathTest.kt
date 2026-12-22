@@ -16,6 +16,7 @@ import assertk.tableOf
 import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isAbsolute
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
+import kotlinx.io.bytestring.decodeToString
 import kotlinx.io.bytestring.encodeToByteString
 import kotlin.test.Test
 
@@ -53,6 +54,15 @@ class VirtualPathTest {
                 val pathError = VirtualPath.create(it).leftOrNull()
                 assertThat(pathError).isNotNull().isInstanceOf<PathError.InvalidPathFormat>()
             }
+    }
+
+    @Test
+    fun unpairedSurrogateKeepsTheEncodedAndDecodedPathConsistent() {
+        val input = "dir/\uD800"
+
+        val path = VirtualPath.create(input).getOrElse { error(it) }
+
+        assertThat(path.toString()).isEqualTo(path.utf8Bytes.decodeToString())
     }
 
     @Test

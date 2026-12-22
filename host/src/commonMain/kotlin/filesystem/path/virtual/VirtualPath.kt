@@ -16,7 +16,8 @@ import kotlinx.io.bytestring.ByteString
 import kotlinx.io.bytestring.decodeToString
 import kotlinx.io.bytestring.encodeToByteString
 import kotlinx.io.bytestring.isNotEmpty
-import kotlin.LazyThreadSafetyMode.PUBLICATION
+import kotlinx.io.bytestring.unsafe.UnsafeByteStringApi
+import kotlinx.io.bytestring.unsafe.UnsafeByteStringOperations
 import kotlin.jvm.JvmStatic
 
 /**
@@ -36,11 +37,8 @@ public class VirtualPath private constructor(
      * UTF-8 representation of path. Not null terminated.
      */
     public val utf8Bytes: ByteString,
+    private val utf8String: String,
 ) {
-    private val utf8String: String by lazy(PUBLICATION) {
-        utf8Bytes.decodeToString()
-    }
-
     /**
      * Number of bytes to represent the path in UTF8. Not null terminated
      */
@@ -73,13 +71,32 @@ public class VirtualPath private constructor(
         @JvmStatic
         public fun create(string: String): Either<PathError, VirtualPath> {
             return PosixPathValidator.validate(string).map {
-                VirtualPath(string.encodeToByteString())
+                val bytes = string.encodeToByteString()
+                // UTF-8 encoding replaces unpaired UTF-16 surrogates. Keep toString() consistent with the bytes.
+                val decoded = if (string.any(Char::isSurrogate)) bytes.decodeToString() else string
+                VirtualPath(bytes, decoded)
             }
         }
 
         internal fun create(bytes: ByteString): Either<PathError, VirtualPath> {
-            return PosixPathValidator.validate(bytes).map {
-                VirtualPath(bytes)
+            return PosixPathValidator.decodeAndValidate(bytes).map { decoded ->
+                VirtualPath(bytes, decoded)
+            }
+        }
+
+        /**
+         * Takes ownership of [bytes]. The caller must never modify the array again.
+         * Malformed UTF-8 is replaced with U+FFFD, as in [ByteArray.decodeToString].
+         */
+        @InternalWasiEmscriptenHostApi
+        @OptIn(UnsafeByteStringApi::class)
+        public fun decodeOwnedUtf8(bytes: ByteArray): Either<PathError, VirtualPath> {
+            val decoded = bytes.decodeToString()
+            // A replacement character may represent invalid bytes. Keep the two representations consistent.
+            if ('\uFFFD' in decoded) return create(decoded)
+
+            return PosixPathValidator.validate(decoded).map {
+                VirtualPath(UnsafeByteStringOperations.wrapUnsafe(bytes), decoded)
             }
         }
 
