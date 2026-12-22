@@ -14,6 +14,7 @@ import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.posix.readdir.ReadDirResult.Companion.readDirResult
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.get
+import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.toKStringFromUtf8
 import platform.posix.DIR
 import platform.posix.DT_BLK
@@ -30,6 +31,7 @@ import platform.posix.errno
 import platform.posix.readdir
 import platform.posix.set_posix_errno
 import platform.posix.strerror
+import platform.posix.strlen
 
 internal expect val dirent.inode: Long
 internal expect val dirent.cookie: Long
@@ -37,19 +39,32 @@ internal expect val dirent.cookie: Long
 internal fun posixReadDir(
     dir: CPointer<DIR>,
 ): ReadDirResult {
-    set_posix_errno(0)
-    val dirent: CPointer<dirent>? = readdir(dir)
-    if (dirent == null) {
-        val error = errno
-        return if (error != 0) {
-            error.errnoToReadDirError().readDirResult()
-        } else {
-            ReadDirResult.EndOfStream
+    while (true) {
+        set_posix_errno(0)
+        val dirent: CPointer<dirent>? = readdir(dir)
+        if (dirent == null) {
+            val error = errno
+            return if (error != 0) {
+                error.errnoToReadDirError().readDirResult()
+            } else {
+                ReadDirResult.EndOfStream
+            }
         }
-    }
 
-    val srcType = dirent[0].d_type.toInt()
-    val srcIno = dirent[0].inode
+        val name = dirent[0].d_name
+        val decoded = try {
+            name.readBytes(strlen(name).toInt()).decodeToString(throwOnInvalidSequence = true)
+        } catch (_: CharacterCodingException) {
+            // A lossy conversion could expose another file under the same name.
+            continue
+        }
+        return dirent[0].toDirEntry(decoded).readDirResult()
+    }
+}
+
+private fun dirent.toDirEntry(name: String): DirEntry {
+    val srcType = d_type.toInt()
+    val srcIno = inode
 
     val (fileType, inode) = if (srcType == DT_UNKNOWN || srcIno == 0L) {
         // XXX read using lstat?
@@ -59,11 +74,11 @@ internal fun posixReadDir(
     }
 
     return DirEntry(
-        name = dirent[0].d_name.toKStringFromUtf8(),
+        name = name,
         type = fileType,
         inode = inode,
-        cookie = dirent[0].cookie,
-    ).readDirResult()
+        cookie = cookie,
+    )
 }
 
 private fun Int.errnoToReadDirError(): ReadDirError {

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,7 +7,6 @@
 package at.released.weh.filesystem.windows.nativefunc.readdir
 
 import arrow.core.getOrElse
-import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.path.real.windows.normalizeWindowsPath
 import at.released.weh.filesystem.posix.readdir.ReadDirResult
@@ -69,13 +68,9 @@ internal interface WindowsNextEntryProvider : AutoCloseable {
                     return FirstFileResult.error(error)
                 }
 
-                val firstEntry: DirEntry = readDirEntry(dirHandle, rootPath, firstItemData).getOrElse { readDirError ->
-                    dirHandle.close().onLeft { /* ignore error */ }
-                    return FirstFileResult.error(readDirError)
-                }
-
                 val provider = RealWindowsNextFileProvider(dirHandle, rootPath, childItemsHandle)
-                FirstFileResult(firstEntry.readDirResult(), provider)
+                val first = provider.readEntry(firstItemData) ?: provider.readNextDir()
+                FirstFileResult(first, provider)
             }
         }
 
@@ -97,33 +92,25 @@ private class RealWindowsNextFileProvider(
     override fun readNextDir(): ReadDirResult {
         check(!isClosed)
 
-        val lastError = if (FindNextFileW(childItemsHandle, findData.ptr) == 0) {
-            Win32ErrorCode.getLast()
+        while (FindNextFileW(childItemsHandle, findData.ptr) != 0) {
+            readEntry(findData)?.let { return it }
+        }
+
+        val lastError = Win32ErrorCode.getLast()
+        close()
+        return if (lastError.code == ERROR_NO_MORE_FILES.toUInt()) {
+            ReadDirResult.EndOfStream
         } else {
-            Win32ErrorCode(0U)
+            ReadDirResult.Error(lastError.toReadDirError())
         }
+    }
 
-        return when (lastError.code) {
-            0U -> readDirEntry(rootPath, rootAbsolutePath, findData).fold(
-                ifLeft = {
-                    close()
-                    it.readDirResult()
-                },
-                ifRight = {
-                    it.readDirResult()
-                },
-            )
-
-            ERROR_NO_MORE_FILES.toUInt() -> {
-                close()
-                ReadDirResult.EndOfStream
-            }
-
-            else -> {
-                close()
-                ReadDirResult.Error(lastError.toReadDirError())
-            }
+    fun readEntry(data: WIN32_FIND_DATAW): ReadDirResult? {
+        val entry = readDirEntry(rootPath, rootAbsolutePath, data).getOrElse {
+            close()
+            return it.readDirResult()
         }
+        return entry?.readDirResult()
     }
 
     override fun close() {

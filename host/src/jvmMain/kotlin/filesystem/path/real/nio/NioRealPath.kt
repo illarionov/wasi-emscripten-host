@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,6 +10,7 @@ package at.released.weh.filesystem.path.real.nio
 
 import arrow.core.Either
 import arrow.core.flatMap
+import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.ResolvePathError
@@ -37,7 +38,7 @@ internal class NioRealPath private constructor(
     }
 
     override fun decodeToString(): Either<PathError.InvalidPathFormat, String> {
-        return nio.toString().right()
+        return nio.decodePathOrNull()?.right() ?: PathError.InvalidPathFormat("Invalid file name").left()
     }
 
     override fun equals(other: Any?): Boolean {
@@ -92,5 +93,17 @@ internal class NioRealPath private constructor(
                 }
             }
         }
+    }
+}
+
+internal fun Path.decodePathOrNull(): String? {
+    val name = toString()
+    if (name.any(Char::isSurrogate) && !Charsets.UTF_8.newEncoder().canEncode(name)) return null
+    // Unix providers may replace malformed bytes with U+FFFD. A literal U+FFFD survives a round trip.
+    if ('\uFFFD' !in name) return name
+    return try {
+        name.takeIf { fileSystem.getPath(it) == this }
+    } catch (_: InvalidPathException) {
+        null
     }
 }

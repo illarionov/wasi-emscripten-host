@@ -36,12 +36,22 @@ class WasiPathExtTest {
     }
 
     @Test
-    fun malformedGuestBytesKeepTheExistingReplacementCharacter() {
+    fun malformedGuestBytesAreRejected() {
         val memory = TestMemory(3).apply { write(0, byteArrayOf(97, -1, 98)) }
+
+        val result = memory.readPathString(0, memory.size)
+
+        assertThat(result.leftOrNull()).isEqualTo(Errno.INVAL)
+    }
+
+    @Test
+    fun literalReplacementCharacterIsValid() {
+        val expected = "a\uFFFDb"
+        val bytes = expected.encodeToByteArray()
+        val memory = TestMemory(bytes.size).apply { write(0, bytes) }
 
         val path = memory.readPathString(0, memory.size).getOrElse { error(it) }
 
-        val expected = "a\uFFFDb"
         assertThat(path).all {
             prop("decoded path") { it.toString() }.isEqualTo(expected)
             prop(VirtualPath::utf8Bytes).isEqualTo(expected.encodeToByteString())

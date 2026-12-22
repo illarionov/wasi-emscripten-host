@@ -10,18 +10,17 @@ import arrow.core.getOrElse
 import at.released.weh.emcripten.runtime.EmscriptenHostFunction.SYSCALL_LSTAT64
 import at.released.weh.emcripten.runtime.EmscriptenHostFunction.SYSCALL_STAT64
 import at.released.weh.emcripten.runtime.ext.negativeErrnoCode
+import at.released.weh.emcripten.runtime.ext.readNullTerminatedPath
 import at.released.weh.emcripten.runtime.include.sys.writeTo
 import at.released.weh.filesystem.model.BaseDirectory.CurrentWorkingDirectory
 import at.released.weh.filesystem.op.stat.Stat
 import at.released.weh.filesystem.op.stat.StructStat
-import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasi.preview1.type.Errno
 import at.released.weh.wasm.core.HostFunction
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
-import at.released.weh.wasm.core.memory.readNullTerminatedString
 
 public class SyscallStatLstat64FunctionHandle private constructor(
     host: EmbedderHost,
@@ -33,8 +32,7 @@ public class SyscallStatLstat64FunctionHandle private constructor(
         @IntWasmPtr(Byte::class) pathnamePtr: WasmPtr,
         @IntWasmPtr(StructStat::class) dstAddr: WasmPtr,
     ): Int {
-        val path = memory.readNullTerminatedString(pathnamePtr)
-        val virtualPath = VirtualPath.create(path).getOrElse { _ -> return -Errno.INVAL.code }
+        val virtualPath = memory.readNullTerminatedPath(pathnamePtr).getOrElse { _ -> return -Errno.INVAL.code }
 
         return host.fileSystem.execute(
             Stat,

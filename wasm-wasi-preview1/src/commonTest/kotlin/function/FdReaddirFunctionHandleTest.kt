@@ -51,6 +51,19 @@ public class FdReaddirFunctionHandleTest {
     }
 
     @Test
+    fun invalidNameIsSkippedWithoutConsumingGuestBufferSpace() {
+        val invalid = DirEntry("a\uD800", REGULAR_FILE, inode = 1, cookie = 2)
+        val valid = DirEntry("a\uFFFD", REGULAR_FILE, inode = 2, cookie = 3)
+        val entries = sequenceOf(invalid, valid)
+        val memory = TestMemory(DIRENT_PACKED_SIZE + valid.name.encodeToByteArray().size)
+
+        val written = packDirEntriesToMemory(entries, memory, 0, memory.size).getOrElse { error(it) }
+
+        assertThat(written).isEqualTo(memory.size)
+        Buffer().apply { write(memory.bytes) }.validateDirEntry(valid, Filetype.REGULAR_FILE)
+    }
+
+    @Test
     fun packDirEntriesToMemory_test_exact_max_size() {
         val dirEntries = sequenceOf(TEST_CURRENT_DIR_ENTRY, TEST_PARENT_DIR_ENTRY)
         val maxSize = dirEntries.sumOf { DIRENT_PACKED_SIZE + it.name.length }
@@ -89,8 +102,9 @@ public class FdReaddirFunctionHandleTest {
     private fun Buffer.validateDirEntry(dirEntry: DirEntry, expectedType: Filetype) = run {
         assertThat(readLongLe()).isEqualTo(dirEntry.cookie)
         assertThat(readLongLe()).isEqualTo(dirEntry.inode)
-        assertThat(readIntLe()).isEqualTo(dirEntry.name.length)
+        val nameSize = dirEntry.name.encodeToByteArray().size
+        assertThat(readIntLe()).isEqualTo(nameSize)
         assertThat(readIntLe()).isEqualTo(expectedType.code)
-        assertThat(readByteString(dirEntry.name.length).decodeToString()).isEqualTo(dirEntry.name)
+        assertThat(readByteString(nameSize).decodeToString()).isEqualTo(dirEntry.name)
     }
 }

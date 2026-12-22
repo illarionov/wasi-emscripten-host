@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -36,6 +36,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
+import kotlinx.io.bytestring.ByteString
 import platform.posix.EACCES
 import platform.posix.EBADF
 import platform.posix.EINVAL
@@ -85,7 +86,7 @@ internal fun linuxReadLink(
         }
         when {
             bytesWritten < 0 -> return errno.errnoToReadLinkError().left()
-            bytesWritten < bufSize -> return PosixRealPath.create(buf.decodeToString(0, bytesWritten.toInt()))
+            bytesWritten < bufSize -> return PosixRealPath.create(ByteString(buf, 0, bytesWritten.toInt()))
                 .mapLeft<ResolveRelativePathErrors>(PathError::toResolveRelativePathErrors)
             bufSize == MAX_PATH_SIZE -> return ENAMETOOLONG.errnoToReadLinkError().left()
             else -> bufSize = (bufSize + PATH_STEP).coerceAtMost(MAX_PATH_SIZE)
