@@ -22,10 +22,6 @@ buildscript {
         classpath("org.jetbrains.dokka:org.jetbrains.dokka.gradle.plugin:2.3.1")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
         classpath("org.jetbrains.kotlin:kotlin-serialization:2.5.0")
-        classpath(
-            "org.jetbrains.kotlinx.binary-compatibility-validator:" +
-                    "org.jetbrains.kotlinx.binary-compatibility-validator.gradle.plugin:0.18.1",
-        )
         classpath("org.jetbrains.kotlinx:atomicfu-gradle-plugin:0.33.0")
     }
 }
