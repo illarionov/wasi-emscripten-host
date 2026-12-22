@@ -1,8 +1,8 @@
 [versions]
 androidMinSdk = "27"
-androidCompileSdk = "37"
+androidCompileSdk = "37.2"
 
-agp = "9.5.3"
+agp = "9.6.0-alpha08"
 antlr4 = "4.13.2"
 atomicfu = "0.33.0"
 arrow = "2.4.0"

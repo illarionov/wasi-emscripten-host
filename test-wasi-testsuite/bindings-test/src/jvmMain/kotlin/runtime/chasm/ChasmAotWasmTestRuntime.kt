@@ -6,7 +6,7 @@
 
 @file:OptIn(ExperimentalChasmApi::class)
 
-package at.released.weh.wasi.bindings.test.chasm.base
+package at.released.weh.wasi.bindings.test.runtime.chasm
 
 import at.released.weh.bindings.chasm.wasip1.ChasmWasiPreview1Builder
 import at.released.weh.host.EmbedderHost
@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Runs the WASI testsuite through Chasm's ahead-of-time compiler: each module is compiled to JVM classes in memory,
  * loaded, and instantiated by runtime-aot with the same WASI Preview 1 imports the interpreter uses.
  */
-object ChasmAotWasmTestRuntime : WasmTestRuntime {
+internal object ChasmAotWasmTestRuntime : WasmTestRuntime {
     private val modules = AtomicInteger()
     override val hasOwnStdioTests: Boolean = false
 

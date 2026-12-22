@@ -1,12 +1,12 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
 @file:Suppress("WRONG_ORDER_IN_CLASS_LIKE_STRUCTURES")
 
-package at.released.weh.wasi.bindings.test.chicory.base
+package at.released.weh.wasi.bindings.test.runtime.chicory
 
 import at.released.weh.bindings.chicory.exception.ProcExitException
 import at.released.weh.bindings.chicory.wasip1.ChicoryWasiPreview1Builder
@@ -22,7 +22,7 @@ import com.dylibso.chicory.wasi.WasiExitException
 import com.dylibso.chicory.wasm.Parser
 import kotlinx.io.files.Path
 
-class ChicoryWasmTestRuntime(
+internal class ChicoryWasmTestRuntime(
     private val useByteArrayMemory: Boolean,
 ) : WasmTestRuntime {
     override val hasOwnStdioTests: Boolean = false
@@ -74,7 +74,7 @@ class ChicoryWasmTestRuntime(
     }
 
     /**
-     * ChicoryWasmTestRuntime configured to use [ByteArrayMemory]
+     * ChicoryWasmTestRuntime configured to use [com.dylibso.chicory.runtime.ByteArrayMemory]
      */
     class ByteArrayMemoryFactory : WasmTestRuntime.Factory {
         override fun invoke(): WasmTestRuntime = ChicoryWasmTestRuntime(useByteArrayMemory = true)

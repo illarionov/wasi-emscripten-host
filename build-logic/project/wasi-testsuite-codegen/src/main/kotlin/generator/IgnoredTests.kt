@@ -11,7 +11,6 @@ import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.APPLE
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.IOS
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.JVM
-import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.JVM_ON_ANDROID
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.JVM_ON_LINUX
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.JVM_ON_MACOS
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.JVM_ON_WINDOWS
@@ -19,6 +18,7 @@ import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.LIN
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.MACOS
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.MINGW
 import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.NATIVE
+import at.released.weh.gradle.wasi.testsuite.codegen.TestIgnore.IgnoreTarget.NIO_ON_ANDROID
 import at.released.weh.gradle.wasi.testsuite.codegen.generator.ClassNames.KotlinTest.KOTLIN_IGNORE
 import at.released.weh.gradle.wasi.testsuite.codegen.generator.ClassNames.WehDynamicIgnoreTestMember
 import at.released.weh.gradle.wasi.testsuite.codegen.generator.ClassNames.WehTestIgnoreAnnotation
@@ -61,7 +61,7 @@ internal class IgnoredTests(
         val ignoreTargets: Set<IgnoreTarget> = ignores[functionName]?.targets ?: return emptySet()
         return ignoreTargets.mapNotNullTo(mutableSetOf()) { target: IgnoreTarget ->
             when (target) {
-                JVM_ON_ANDROID -> WehDynamicIgnoreTestMember.JVM_ON_ANDROID
+                NIO_ON_ANDROID -> WehDynamicIgnoreTestMember.NIO_ON_ANDROID
                 JVM_ON_LINUX -> WehDynamicIgnoreTestMember.JVM_ON_LINUX
                 JVM_ON_MACOS -> WehDynamicIgnoreTestMember.JVM_ON_MACOS
                 JVM_ON_WINDOWS -> WehDynamicIgnoreTestMember.JVM_ON_WINDOWS

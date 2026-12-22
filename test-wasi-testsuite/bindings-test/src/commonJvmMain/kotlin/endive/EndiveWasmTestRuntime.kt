@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package at.released.weh.wasi.bindings.test.endive.base
+package at.released.weh.wasi.bindings.test.runtime.endive
 
 import at.released.weh.bindings.endive.exception.ProcExitException
 import at.released.weh.bindings.endive.wasip1.EndiveWasiPreview1Builder
@@ -18,7 +18,7 @@ import run.endive.runtime.Instance
 import run.endive.runtime.WasmRuntimeException
 import run.endive.wasm.Parser
 
-class EndiveWasmTestRuntime(
+internal class EndiveWasmTestRuntime(
     private val useByteArrayMemory: Boolean,
 ) : WasmTestRuntime {
     override val hasOwnStdioTests: Boolean = false

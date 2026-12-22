@@ -139,10 +139,10 @@ internal class TestClassGenerator(
     companion object {
         fun formatClassName(
             runtimeBindings: WasmRuntimeBindings,
-            subtrestType: SubtestType,
+            subtestType: SubtestType,
         ) = listOf(
             runtimeBindings.name.replace("_", ""),
-            subtrestType.name,
+            subtestType.name,
             "TestSuite",
         ).joinToString("", transform = ::capitalizeAscii)
 
