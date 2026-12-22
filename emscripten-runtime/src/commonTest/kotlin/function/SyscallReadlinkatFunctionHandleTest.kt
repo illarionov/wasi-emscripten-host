@@ -47,6 +47,22 @@ class SyscallReadlinkatFunctionHandleTest {
     }
 
     @Test
+    fun malformedPathIsRejectedBeforeAccessingTheFileSystem() {
+        val pathnamePtr = 64
+        memory.write(pathnamePtr, byteArrayOf(97, -1, 98, 0))
+
+        val result = readlinkatFunctionHandle.execute(
+            memory = memory,
+            rawDirFd = Fcntl.AT_FDCWD,
+            pathnamePtr = pathnamePtr,
+            buf = 128,
+            bufSize = 100,
+        )
+
+        assertThat(result).isEqualTo(-Errno.INVAL.code)
+    }
+
+    @Test
     fun readlinkAt_test_success_case() {
         val expectedLinkTarget = "usr/sbin".toVirtualPath()
         val expectedLinkTargetBytes = expectedLinkTarget.utf8Bytes.toByteArray()

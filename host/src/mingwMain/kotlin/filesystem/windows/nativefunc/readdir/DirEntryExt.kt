@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,13 +7,13 @@
 package at.released.weh.filesystem.windows.nativefunc.readdir
 
 import arrow.core.Either
+import arrow.core.getOrElse
 import arrow.core.raise.either
 import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.ReadDirError
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.model.Filetype
 import at.released.weh.filesystem.op.readdir.DirEntry
-import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.path.virtual.VirtualPath
@@ -33,15 +33,13 @@ internal fun readDirEntry(
     rootdir: HANDLE,
     rootdirPath: WindowsRealPath,
     data: WIN32_FIND_DATAW,
-): Either<ReadDirError, DirEntry> = either {
+): Either<ReadDirError, DirEntry?> = either {
     val fileName = data.cFileName.toKStringFromUtf16()
     val resolverPath: ResolverPath
     val needRootAccess: Boolean
     if (fileName != "..") {
-        resolverPath = VirtualPath.create(fileName)
-            .mapLeft { error: PathError -> AccessDenied("Can not create path: $error") }
-            .map { ResolverPath.RelativePath(rootdir, it) }
-            .bind()
+        val path = VirtualPath.create(fileName).getOrElse { return@either null }
+        resolverPath = ResolverPath.RelativePath(rootdir, path)
         needRootAccess = false
     } else {
         val newPath: WindowsRealPath = rootdirPath.parent ?: rootdirPath

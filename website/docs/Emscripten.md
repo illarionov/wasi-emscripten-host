@@ -12,6 +12,8 @@ compiled using a specific version of Emscripten and with a specific set of compi
 
 The currently supported version of Emscripten is [4.0.1](https://github.com/emscripten-core/emscripten/releases/tag/4.0.1).
 
+Emscripten uses the same [file name and path rules](WASIP1.md#file-names-and-paths) as WASI Preview 1.
+
 ## Emscripten Standalone Mode
 
 Emscripten offers a "[Standalone Mode]" of compilation intended for building applications to run in WASM runtimes

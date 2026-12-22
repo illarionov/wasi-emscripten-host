@@ -7,16 +7,18 @@
 package at.released.weh.filesystem.path.virtual
 
 import arrow.core.getOrElse
+import assertk.all
 import assertk.assertThat
+import assertk.assertions.hasSize
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotNull
+import assertk.assertions.prop
 import assertk.fail
 import assertk.tableOf
 import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isAbsolute
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
-import kotlinx.io.bytestring.decodeToString
 import kotlinx.io.bytestring.encodeToByteString
 import kotlin.test.Test
 
@@ -57,12 +59,27 @@ class VirtualPathTest {
     }
 
     @Test
-    fun unpairedSurrogateKeepsTheEncodedAndDecodedPathConsistent() {
-        val input = "dir/\uD800"
+    fun unpairedSurrogatesAreRejected() {
+        tableOf("path")
+            .row("dir/\uD800")
+            .row("dir/\uDC00")
+            .forAll { path ->
+                val result = VirtualPath.create(path)
+                assertThat(result.leftOrNull()).isNotNull().isInstanceOf<PathError.InvalidPathFormat>()
+            }
+    }
 
-        val path = VirtualPath.create(input).getOrElse { error(it) }
+    @Test
+    fun caseAndUnicodeNormalizationArePreserved() {
+        val names = listOf("Café", "café", "cafe\u0301", "🌱", "\uFFFD")
 
-        assertThat(path.toString()).isEqualTo(path.utf8Bytes.decodeToString())
+        val paths = names.map { VirtualPath.create(it).getOrElse { error(it) } }
+
+        assertThat(paths).all {
+            prop("distinct paths") { it.toSet() }.hasSize(names.size)
+            prop("names") { it.map(VirtualPath::toString) }.isEqualTo(names)
+            prop("UTF-8 bytes") { it.map(VirtualPath::utf8Bytes) }.isEqualTo(names.map { it.encodeToByteString() })
+        }
     }
 
     @Test

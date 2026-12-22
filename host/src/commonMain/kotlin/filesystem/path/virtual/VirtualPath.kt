@@ -9,12 +9,11 @@
 package at.released.weh.filesystem.path.virtual
 
 import arrow.core.Either
+import arrow.core.left
 import at.released.weh.common.api.InternalWasiEmscriptenHostApi
 import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.real.posix.PosixPathValidator
 import kotlinx.io.bytestring.ByteString
-import kotlinx.io.bytestring.decodeToString
-import kotlinx.io.bytestring.encodeToByteString
 import kotlinx.io.bytestring.isNotEmpty
 import kotlinx.io.bytestring.unsafe.UnsafeByteStringApi
 import kotlinx.io.bytestring.unsafe.UnsafeByteStringOperations
@@ -23,14 +22,17 @@ import kotlin.jvm.JvmStatic
 /**
  * Path within the virtual file system.
  *
- * Path can be expressed as a sequence of Unicode Scalar Values (USVs). It can be either absolute or relative.
- * The underlying file system may impose restrictions on the path length and the set of allowed characters.
+ * Paths follow the [WASI model](https://github.com/WebAssembly/wasi-filesystem/blob/main/wit/types.wit#L9-L20).
+ * A path is a sequence of Unicode Scalar Values (USVs) with `/` as the directory separator.
+ * WASI requires paths relative to a base directory. [VirtualPath] also accepts absolute paths.
  *
- * The directory separator is always the forward-slash (`/`).
+ * Equality compares UTF-8 bytes.
+ * Case and Unicode normalization are preserved, even if the host file system treats two names as equivalent.
+ * The underlying file system may impose restrictions on the path length and the set of allowed characters.
  *
  * This class provides only basic validity and structural correctness of the path's byte representation (similar to
  * validating a query string). It does not guarantee that the path exists on a specific file system, nor that querying
- * the file system using this path will success.
+ * the file system using this path will succeed.
  */
 public class VirtualPath private constructor(
     /**
@@ -69,12 +71,15 @@ public class VirtualPath private constructor(
 
     public companion object {
         @JvmStatic
+        @OptIn(UnsafeByteStringApi::class)
         public fun create(string: String): Either<PathError, VirtualPath> {
             return PosixPathValidator.validate(string).map {
-                val bytes = string.encodeToByteString()
-                // UTF-8 encoding replaces unpaired UTF-16 surrogates. Keep toString() consistent with the bytes.
-                val decoded = if (string.any(Char::isSurrogate)) bytes.decodeToString() else string
-                VirtualPath(bytes, decoded)
+                val bytes = try {
+                    string.encodeToByteArray(throwOnInvalidSequence = true)
+                } catch (_: CharacterCodingException) {
+                    return PathError.InvalidPathFormat("Path is not a valid Unicode string").left()
+                }
+                VirtualPath(UnsafeByteStringOperations.wrapUnsafe(bytes), string)
             }
         }
 
@@ -86,18 +91,12 @@ public class VirtualPath private constructor(
 
         /**
          * Takes ownership of [bytes]. The caller must never modify the array again.
-         * Malformed UTF-8 is replaced with U+FFFD, as in [ByteArray.decodeToString].
+         * Malformed UTF-8 is rejected to avoid resolving a different file.
          */
         @InternalWasiEmscriptenHostApi
         @OptIn(UnsafeByteStringApi::class)
         public fun decodeOwnedUtf8(bytes: ByteArray): Either<PathError, VirtualPath> {
-            val decoded = bytes.decodeToString()
-            // A replacement character may represent invalid bytes. Keep the two representations consistent.
-            if ('\uFFFD' in decoded) return create(decoded)
-
-            return PosixPathValidator.validate(decoded).map {
-                VirtualPath(UnsafeByteStringOperations.wrapUnsafe(bytes), decoded)
-            }
+            return create(UnsafeByteStringOperations.wrapUnsafe(bytes))
         }
 
         @InternalWasiEmscriptenHostApi

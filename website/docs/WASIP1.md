@@ -21,6 +21,18 @@ The WASI module imports memory, while the guest can define its own memory or imp
 See [WebAssembly memory](Memory.md#how-wasi-preview-1-accesses-memory) for a complete `fd_write`
 example and [the defaults for each binding](Memory.md#wasi-binding-setup).
 
+## File names and paths
+
+WASI and Emscripten guests pass paths as UTF-8. If a path contains malformed UTF-8, the operation
+fails with `INVAL`. When reading a directory, the virtual file system skips names that cannot be
+decoded as valid Unicode. Guests can still see the other entries. A literal `�` (U+FFFD) is valid
+and remains visible.
+
+The virtual file system preserves case and Unicode normalization. For example, `Café` and `café`
+are distinct virtual paths. The same applies to `é` written as a single character (NFC) or as
+`e` followed by a combining accent (NFD). The host file system decides whether these paths
+resolve to the same file and which spelling it returns in a directory listing.
+
 ## Implementation Specifics
 
 In fact, there are 4 different implementations of file system access functions.

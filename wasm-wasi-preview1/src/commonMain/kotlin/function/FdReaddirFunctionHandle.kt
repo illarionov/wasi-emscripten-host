@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -76,12 +76,16 @@ public class FdReaddirFunctionHandle(
             val entries = sequence.iterator()
             while (written < maxSize && entries.hasNext()) {
                 val entry = entries.next()
-                val name = entry.name.encodeToByteArray()
+                val name = try {
+                    entry.name.encodeToByteArray(throwOnInvalidSequence = true)
+                } catch (_: CharacterCodingException) {
+                    // Custom file systems can supply strings with unpaired surrogates.
+                    continue
+                }
                 val remaining = maxSize - written
                 memory.writeDirent(address + written, entry, name.size, remaining)
                 if (remaining <= DIRENT_PACKED_SIZE) {
-                    written = maxSize
-                    break
+                    return@catch maxSize
                 }
 
                 written += DIRENT_PACKED_SIZE

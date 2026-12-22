@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -9,6 +9,7 @@ package at.released.weh.emcripten.runtime.function
 import arrow.core.getOrElse
 import at.released.weh.emcripten.runtime.EmscriptenHostFunction.SYSCALL_READLINKAT
 import at.released.weh.emcripten.runtime.ext.fromRawDirFd
+import at.released.weh.emcripten.runtime.ext.readNullTerminatedPath
 import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.model.FileSystemErrno.Companion.wasiPreview1Code
 import at.released.weh.filesystem.op.readlink.ReadLink
@@ -18,7 +19,6 @@ import at.released.weh.wasi.preview1.type.Errno
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
-import at.released.weh.wasm.core.memory.readNullTerminatedString
 import at.released.weh.wasm.core.memory.sinkWithMaxSize
 import kotlinx.io.buffered
 import kotlinx.io.bytestring.ByteString
@@ -34,12 +34,10 @@ public class SyscallReadlinkatFunctionHandle(
         @IntWasmPtr(Byte::class) buf: WasmPtr,
         bufSize: Int,
     ): Int {
-        val path = memory.readNullTerminatedString(pathnamePtr)
-
         if (bufSize < 0) {
             return -Errno.INVAL.code
         }
-        val virtualPath = VirtualPath.create(path).getOrElse { _ -> return -Errno.INVAL.code }
+        val virtualPath = memory.readNullTerminatedPath(pathnamePtr).getOrElse { _ -> return -Errno.INVAL.code }
 
         return host.fileSystem.execute(
             ReadLink,

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,12 +12,16 @@ import assertk.assertions.containsExactlyInAnyOrder
 import assertk.assertions.extracting
 import assertk.assertions.isEmpty
 import assertk.assertions.isInstanceOf
+import at.released.weh.filesystem.ext.Os
 import at.released.weh.filesystem.model.Filetype
 import at.released.weh.filesystem.op.readdir.DirEntry
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 import kotlin.io.path.createDirectory
 import kotlin.io.path.createFile
 import kotlin.test.Test
@@ -49,6 +53,24 @@ class NioDirectoryIteratorTest {
                     "dir2" to Filetype.DIRECTORY,
                     "file1" to Filetype.REGULAR_FILE,
                 )
+        }
+    }
+
+    @Test
+    fun invalidBytesAndLiteralReplacementCharacterDoNotAlias() {
+        assumeTrue(Os.isLinux && !Os.isAndroid)
+        val root = folder.root.toPath()
+        val valid = root.resolve("a\uFFFD").createFile()
+        // The URI lets the Unix provider create a name containing the raw byte 0xFF.
+        val invalid = Paths.get(URI("${root.toUri()}a%FF")).createFile()
+
+        try {
+            val paths = listOf(invalid, valid, invalid)
+            val entries = NioDirectoryIterator(root, paths.iterator()).asSequence().toList()
+
+            assertThat(entries).extracting { it.name }.containsExactlyInAnyOrder("a\uFFFD")
+        } finally {
+            Files.delete(invalid)
         }
     }
 

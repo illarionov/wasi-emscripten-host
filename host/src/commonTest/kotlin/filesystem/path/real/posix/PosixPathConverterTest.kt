@@ -27,6 +27,8 @@ class PosixPathConverterTest {
         tableOf("virtualPath", "realPath")
             .row("/", "/")
             .row("tmp", "tmp")
+            .row("Café", "Café")
+            .row("cafe\u0301", "cafe\u0301")
             .row("tmp/", "tmp/")
             .row("tmp/a/../.", "tmp/a/../.")
             .forAll { path, expectedRealPath ->
@@ -42,6 +44,8 @@ class PosixPathConverterTest {
         tableOf("realPath", "virtualPath")
             .row("/", "/")
             .row("tmp", "tmp")
+            .row("Café", "Café")
+            .row("cafe\u0301", "cafe\u0301")
             .row("tmp/", "tmp/")
             .row("tmp/a/../.", "tmp/a/../.")
             .forAll { realPathString, expectedVirtualPath ->

@@ -31,6 +31,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
+import kotlinx.io.bytestring.ByteString
 import platform.posix.AT_SYMLINK_NOFOLLOW
 import platform.posix.EACCES
 import platform.posix.EBADF
@@ -83,7 +84,7 @@ internal fun appleReadLink(
         }
         when {
             bytesWritten < 0 -> return errno.errnoToReadLinkError().left()
-            bytesWritten < bufSize -> return PosixRealPath.create(buf.decodeToString(0, bytesWritten.toInt()))
+            bytesWritten < bufSize -> return PosixRealPath.create(ByteString(buf, 0, bytesWritten.toInt()))
                 .mapLeft(PathError::toResolveRelativePathErrors)
 
             bufSize == MAX_PATH_SIZE -> return ENAMETOOLONG.errnoToReadLinkError().left()
