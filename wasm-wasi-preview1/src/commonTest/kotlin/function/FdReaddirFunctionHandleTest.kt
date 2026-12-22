@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -14,7 +14,9 @@ import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.test.fixtures.readdir.TestDirEntry.TEST_CURRENT_DIR_ENTRY
 import at.released.weh.filesystem.test.fixtures.readdir.TestDirEntry.TEST_PARENT_DIR_ENTRY
 import at.released.weh.wasi.preview1.ext.DIRENT_PACKED_SIZE
-import at.released.weh.wasi.preview1.function.FdReaddirFunctionHandle.Companion.packDirEntriesToBuf
+import at.released.weh.wasi.preview1.function.FdReaddirFunctionHandle.Companion.packDirEntriesToMemory
+import at.released.weh.wasi.preview1.type.Filetype
+import at.released.weh.wasm.core.test.fixtures.TestMemory
 import kotlinx.io.Buffer
 import kotlinx.io.bytestring.decodeToString
 import kotlinx.io.readByteString
@@ -24,7 +26,7 @@ import kotlin.test.Test
 
 public class FdReaddirFunctionHandleTest {
     @Test
-    fun packDirEntriesToBuf_should_pack_entries() {
+    fun packDirEntriesToMemory_should_pack_entries() {
         val testDirEntry = DirEntry(
             name = "testEntry",
             type = REGULAR_FILE,
@@ -32,55 +34,63 @@ public class FdReaddirFunctionHandleTest {
             cookie = 11,
         )
         val dirEntries = sequenceOf(TEST_CURRENT_DIR_ENTRY, TEST_PARENT_DIR_ENTRY, testDirEntry)
-        val buffer = Buffer()
         val maxSize = 1024
 
-        val bytesWritten = packDirEntriesToBuf(dirEntries, buffer, maxSize).getOrElse { "Pack() failed" }
+        val memory = TestMemory(maxSize)
+
+        val bytesWritten = packDirEntriesToMemory(dirEntries, memory, 0, maxSize).getOrElse { error(it) }
 
         val expectedSize = dirEntries.sumOf { DIRENT_PACKED_SIZE + it.name.length }
         assertThat(bytesWritten).isEqualTo(expectedSize)
 
-        buffer.run {
-            dirEntries.forEach { expectedDirEntry -> validateDirEntry(expectedDirEntry) }
+        Buffer().apply { write(memory.bytes) }.run {
+            validateDirEntry(TEST_CURRENT_DIR_ENTRY, Filetype.DIRECTORY)
+            validateDirEntry(TEST_PARENT_DIR_ENTRY, Filetype.DIRECTORY)
+            validateDirEntry(testDirEntry, Filetype.REGULAR_FILE)
         }
     }
 
     @Test
-    fun packDirEntriesToBuf_test_exact_max_size() {
+    fun packDirEntriesToMemory_test_exact_max_size() {
         val dirEntries = sequenceOf(TEST_CURRENT_DIR_ENTRY, TEST_PARENT_DIR_ENTRY)
-        val buffer = Buffer()
         val maxSize = dirEntries.sumOf { DIRENT_PACKED_SIZE + it.name.length }
 
-        val bytesWritten = packDirEntriesToBuf(dirEntries, buffer, maxSize).getOrElse { "Pack() failed" }
+        val memory = TestMemory(maxSize)
+
+        val bytesWritten = packDirEntriesToMemory(dirEntries, memory, 0, maxSize).getOrElse { error(it) }
 
         assertThat(bytesWritten).isEqualTo(maxSize)
-        buffer.run {
-            dirEntries.forEach { expectedDirEntry -> validateDirEntry(expectedDirEntry) }
+        Buffer().apply { write(memory.bytes) }.run {
+            validateDirEntry(TEST_CURRENT_DIR_ENTRY, Filetype.DIRECTORY)
+            validateDirEntry(TEST_PARENT_DIR_ENTRY, Filetype.DIRECTORY)
         }
     }
 
     @Test
-    fun packDirEntriesToBuf_test_truncation() {
-        val dirEntries = sequenceOf(TEST_CURRENT_DIR_ENTRY, TEST_PARENT_DIR_ENTRY)
-        val testPack = Buffer().let { buffer ->
-            val maxSize = 1024
-            packDirEntriesToBuf(dirEntries, buffer, maxSize).getOrElse { "Pack() failed" }
-            buffer.readByteString()
-        }
+    fun packDirEntriesToMemory_test_truncation() {
+        val entry = DirEntry(name = "café", type = REGULAR_FILE, inode = 0x12345678, cookie = 0xabcdef)
+        val entries = sequenceOf(TEST_CURRENT_DIR_ENTRY, entry)
+        val full = TestMemory(128)
+        val size = packDirEntriesToMemory(entries, full, 0, full.size).getOrElse { error(it) }
 
-        for (testMaxSize in 0..<testPack.size) {
-            val buffer = Buffer()
-            val bytesWritten = packDirEntriesToBuf(dirEntries, buffer, testMaxSize).getOrElse { "Pack() failed" }
-            assertThat(bytesWritten == testMaxSize)
-            assertThat(buffer.readByteString()).isEqualTo(testPack.substring(0, testMaxSize))
+        // Try every cut, including inside the final multi-byte character.
+        for (limit in 0..size) {
+            val memory = TestMemory(size + 2)
+            val expected = memory.bytes.copyOf()
+            full.bytes.copyInto(expected, destinationOffset = 1, endIndex = limit)
+
+            val written = packDirEntriesToMemory(entries, memory, 1, limit).getOrElse { error(it) }
+
+            assertThat(written).isEqualTo(limit)
+            assertThat(memory.bytes).isEqualTo(expected)
         }
     }
 
-    private fun Buffer.validateDirEntry(dirEntry: DirEntry) = run {
+    private fun Buffer.validateDirEntry(dirEntry: DirEntry, expectedType: Filetype) = run {
         assertThat(readLongLe()).isEqualTo(dirEntry.cookie)
         assertThat(readLongLe()).isEqualTo(dirEntry.inode)
         assertThat(readIntLe()).isEqualTo(dirEntry.name.length)
-        assertThat(readIntLe()).isEqualTo(dirEntry.type.id)
+        assertThat(readIntLe()).isEqualTo(expectedType.code)
         assertThat(readByteString(dirEntry.name.length).decodeToString()).isEqualTo(dirEntry.name)
     }
 }

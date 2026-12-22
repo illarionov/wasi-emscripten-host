@@ -22,12 +22,22 @@ public class ChicoryMemoryAdapter(
         return wasmMemory.read(addr)
     }
 
+    override fun readI16(@IntWasmPtr addr: WasmPtr): Short =
+        wasmMemory.readShort(addr)
+
     override fun readI32(@IntWasmPtr addr: WasmPtr): Int {
         return wasmMemory.readI32(addr).toInt()
     }
 
     override fun readI64(@IntWasmPtr addr: WasmPtr): Long {
         return wasmMemory.readI64(addr)
+    }
+
+    override fun read(@IntWasmPtr addr: WasmPtr, destination: ByteArray, offset: Int, size: Int) {
+        // Early destination validation avoids allocating and reading guest data for an invalid slice.
+        require(offset in 0..destination.size && size in 0..destination.size - offset)
+        if (size == 0) return
+        wasmMemory.readBytes(addr, size).copyInto(destination, offset)
     }
 
     override fun source(@IntWasmPtr fromAddr: WasmPtr, @IntWasmPtr toAddrExclusive: WasmPtr): RawSource {
@@ -38,12 +48,22 @@ public class ChicoryMemoryAdapter(
         wasmMemory.writeByte(addr, data)
     }
 
+    override fun writeI16(@IntWasmPtr addr: WasmPtr, data: Short): Unit =
+        wasmMemory.writeShort(addr, data)
+
     override fun writeI32(@IntWasmPtr addr: WasmPtr, data: Int) {
         wasmMemory.writeI32(addr, data)
     }
 
     override fun writeI64(@IntWasmPtr addr: WasmPtr, data: Long) {
         wasmMemory.writeLong(addr, data)
+    }
+
+    override fun write(@IntWasmPtr addr: WasmPtr, source: ByteArray, offset: Int, size: Int) {
+        // Source slice validation is required here because empty writes bypass the runtime.
+        require(offset in 0..source.size && size in 0..source.size - offset)
+        if (size == 0) return
+        wasmMemory.write(addr, source, offset, size)
     }
 
     override fun sink(@IntWasmPtr fromAddr: WasmPtr, @IntWasmPtr toAddrExclusive: WasmPtr): RawSink {

@@ -58,9 +58,11 @@ class ChicoryWasiPreview1BuilderTest {
         val dataAddress = 24
         // Both memories use the same addresses, but each buffer contains a different byte.
         memories.forEachIndexed { index, memory ->
-            memory.writeI32(vectorAddress, dataAddress)
-            memory.writeI32(vectorAddress + Int.SIZE_BYTES, 1)
-            memory.writeI8(dataAddress, ('a'.code + index).toByte())
+            with(memory) {
+                writeI32(vectorAddress, dataAddress)
+                writeI32(vectorAddress + Int.SIZE_BYTES, 1)
+                writeI8(dataAddress, ('a'.code + index).toByte())
+            }
         }
 
         EmbedderHost { stdout = output }.use { host ->

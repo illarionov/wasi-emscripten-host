@@ -22,6 +22,8 @@ abstract interface at.released.weh.wasm.core.memory/Memory : at.released.weh.was
     abstract fun writeI32(kotlin/Int, kotlin/Int) // at.released.weh.wasm.core.memory/Memory.writeI32|writeI32(kotlin.Int;kotlin.Int){}[0]
     abstract fun writeI64(kotlin/Int, kotlin/Long) // at.released.weh.wasm.core.memory/Memory.writeI64|writeI64(kotlin.Int;kotlin.Long){}[0]
     abstract fun writeI8(kotlin/Int, kotlin/Byte) // at.released.weh.wasm.core.memory/Memory.writeI8|writeI8(kotlin.Int;kotlin.Byte){}[0]
+    open fun write(kotlin/Int, kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ...) // at.released.weh.wasm.core.memory/Memory.write|write(kotlin.Int;kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    open fun writeI16(kotlin/Int, kotlin/Short) // at.released.weh.wasm.core.memory/Memory.writeI16|writeI16(kotlin.Int;kotlin.Short){}[0]
 }
 
 abstract interface at.released.weh.wasm.core.memory/ReadOnlyMemory { // at.released.weh.wasm.core.memory/ReadOnlyMemory|null[0]
@@ -29,6 +31,8 @@ abstract interface at.released.weh.wasm.core.memory/ReadOnlyMemory { // at.relea
     abstract fun readI64(kotlin/Int): kotlin/Long // at.released.weh.wasm.core.memory/ReadOnlyMemory.readI64|readI64(kotlin.Int){}[0]
     abstract fun readI8(kotlin/Int): kotlin/Byte // at.released.weh.wasm.core.memory/ReadOnlyMemory.readI8|readI8(kotlin.Int){}[0]
     abstract fun source(kotlin/Int, kotlin/Int): kotlinx.io/RawSource // at.released.weh.wasm.core.memory/ReadOnlyMemory.source|source(kotlin.Int;kotlin.Int){}[0]
+    open fun read(kotlin/Int, kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ...) // at.released.weh.wasm.core.memory/ReadOnlyMemory.read|read(kotlin.Int;kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    open fun readI16(kotlin/Int): kotlin/Short // at.released.weh.wasm.core.memory/ReadOnlyMemory.readI16|readI16(kotlin.Int){}[0]
 }
 
 abstract interface at.released.weh.wasm.core/HostFunction { // at.released.weh.wasm.core/HostFunction|null[0]

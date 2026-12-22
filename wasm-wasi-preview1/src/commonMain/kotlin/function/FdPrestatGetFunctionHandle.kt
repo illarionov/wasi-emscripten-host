@@ -12,19 +12,13 @@ import at.released.weh.filesystem.op.prestat.PrestatFd
 import at.released.weh.filesystem.op.prestat.PrestatResult
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasi.preview1.WasiPreview1HostFunction
-import at.released.weh.wasi.preview1.ext.PRESTAT_PACKED_SIZE
-import at.released.weh.wasi.preview1.ext.encodedLength
 import at.released.weh.wasi.preview1.ext.foldToErrno
-import at.released.weh.wasi.preview1.ext.packTo
 import at.released.weh.wasi.preview1.type.Errno
 import at.released.weh.wasi.preview1.type.Preopentype
 import at.released.weh.wasi.preview1.type.Prestat
-import at.released.weh.wasi.preview1.type.PrestatDir
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
-import at.released.weh.wasm.core.memory.sinkWithMaxSize
-import kotlinx.io.buffered
 
 public class FdPrestatGetFunctionHandle(
     host: EmbedderHost,
@@ -36,11 +30,9 @@ public class FdPrestatGetFunctionHandle(
     ): Errno {
         return host.fileSystem.execute(PrestatFd, PrestatFd(fd))
             .onRight { prestatResult: PrestatResult ->
-                memory.sinkWithMaxSize(dstAddr, PRESTAT_PACKED_SIZE).buffered().use {
-                    PrestatDir(
-                        tag = Preopentype.DIR,
-                        prNameLen = prestatResult.path.encodedLength(),
-                    ).packTo(it)
+                with(memory) {
+                    writeI32(dstAddr, Preopentype.DIR.code)
+                    writeI32(dstAddr + 4, prestatResult.path.utf8SizeBytes)
                 }
             }.foldToErrno()
     }

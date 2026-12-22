@@ -88,10 +88,12 @@ class ChasmJvmIoTest {
         val secondDescriptor = 16
         val secondDestination = 32
         // The first destination overlaps the descriptor for the second destination.
-        memory.writeI32(tableAddress, secondDescriptor)
-        memory.writeI32(tableAddress + Int.SIZE_BYTES, 2)
-        memory.writeI32(secondDescriptor, secondDestination)
-        memory.writeI32(secondDescriptor + Int.SIZE_BYTES, 2)
+        with(memory) {
+            writeI32(tableAddress, secondDescriptor)
+            writeI32(tableAddress + Int.SIZE_BYTES, 2)
+            writeI32(secondDescriptor, secondDestination)
+            writeI32(secondDescriptor + Int.SIZE_BYTES, 2)
+        }
         val vectors = WasiIoVectors(memory, tableAddress, 2)
 
         withOpenFile(file) { fd, fs ->

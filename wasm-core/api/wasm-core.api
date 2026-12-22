@@ -68,6 +68,9 @@ public final class at/released/weh/wasm/core/WasmValueTypes {
 
 public abstract interface class at/released/weh/wasm/core/memory/Memory : at/released/weh/wasm/core/memory/ReadOnlyMemory {
 	public abstract fun sink (II)Lkotlinx/io/RawSink;
+	public fun write (I[BII)V
+	public static synthetic fun write$default (Lat/released/weh/wasm/core/memory/Memory;I[BIIILjava/lang/Object;)V
+	public fun writeI16 (IS)V
 	public abstract fun writeI32 (II)V
 	public abstract fun writeI64 (IJ)V
 	public abstract fun writeI8 (IB)V
@@ -121,6 +124,9 @@ public final class at/released/weh/wasm/core/memory/PagesKt {
 }
 
 public abstract interface class at/released/weh/wasm/core/memory/ReadOnlyMemory {
+	public fun read (I[BII)V
+	public static synthetic fun read$default (Lat/released/weh/wasm/core/memory/ReadOnlyMemory;I[BIIILjava/lang/Object;)V
+	public fun readI16 (I)S
 	public abstract fun readI32 (I)I
 	public abstract fun readI64 (I)J
 	public abstract fun readI8 (I)B

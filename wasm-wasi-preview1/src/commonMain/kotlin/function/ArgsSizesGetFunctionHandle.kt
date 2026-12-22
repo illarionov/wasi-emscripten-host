@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -27,8 +27,10 @@ public class ArgsSizesGetFunctionHandle(
         val count = args.size
         val dataLength = args.sumOf { cleanupProgramArgument(it).encodedNullTerminatedStringLength() }
 
-        memory.writeI32(addr = argvAddr, data = count)
-        memory.writeI32(addr = argvBufSizeAddr, data = dataLength)
+        with(memory) {
+            writeI32(addr = argvAddr, data = count)
+            writeI32(addr = argvBufSizeAddr, data = dataLength)
+        }
         return Errno.SUCCESS
     }
 }

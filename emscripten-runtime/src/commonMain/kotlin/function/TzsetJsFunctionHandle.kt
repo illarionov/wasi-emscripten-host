@@ -1,19 +1,16 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package at.released.weh.emcripten.runtime.function
 
-import at.released.weh.common.ext.writeNullTerminatedString
 import at.released.weh.emcripten.runtime.EmscriptenHostFunction.TZSET_JS
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
-import at.released.weh.wasm.core.memory.sinkWithMaxSize
-import kotlinx.io.buffered
 
 public class TzsetJsFunctionHandle(
     host: EmbedderHost,
@@ -26,16 +23,20 @@ public class TzsetJsFunctionHandle(
         @IntWasmPtr(Byte::class) dstName: WasmPtr,
     ) {
         val tzInfo = host.timeZoneInfoProvider.getTimeZoneInfo()
-        memory.writeI32(timezone, tzInfo.timeZone.toInt())
-        memory.writeI32(daylight, tzInfo.daylight)
+        with(memory) {
+            writeI32(timezone, tzInfo.timeZone.toInt())
+            writeI32(daylight, tzInfo.daylight)
 
-        memory.sinkWithMaxSize(stdName, TZ_NAME_MAX_SIZE).buffered().use {
-            it.writeNullTerminatedString(tzInfo.stdName, TZ_NAME_MAX_SIZE)
+            writeTruncatedString(stdName, tzInfo.stdName)
+            writeTruncatedString(dstName, tzInfo.dstName)
         }
+    }
 
-        memory.sinkWithMaxSize(dstName, TZ_NAME_MAX_SIZE).buffered().use {
-            it.writeNullTerminatedString(tzInfo.dstName, TZ_NAME_MAX_SIZE)
-        }
+    private fun Memory.writeTruncatedString(address: WasmPtr, value: String) {
+        val encoded = value.encodeToByteArray()
+        val length = minOf(encoded.size, TZ_NAME_MAX_SIZE - 1)
+        write(address, encoded, size = length)
+        writeI8(address + length, 0)
     }
 
     private companion object {

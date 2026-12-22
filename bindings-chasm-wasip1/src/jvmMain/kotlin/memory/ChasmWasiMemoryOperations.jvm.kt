@@ -96,6 +96,7 @@ private fun ByteBufferHostMemory.borrowBuffer(): ByteBuffer? =
 private fun CallerMemory.view(buffer: ByteBuffer, vectors: WasiIoVectors, index: Int): ByteBuffer {
     val address = vectors.address(index)
     val length = vectors.length(index)
+    // Guest range validation is required because slicing the borrowed buffer bypasses Chasm.
     checkRange(address, length.toLong())
     return buffer.sliceRange(address, length)
 }

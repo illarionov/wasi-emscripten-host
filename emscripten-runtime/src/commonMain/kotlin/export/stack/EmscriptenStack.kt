@@ -129,9 +129,11 @@ public class EmscriptenStack(
             max = 4
         }
 
-        memory.writeI32(max, 0x0213_5467)
-        memory.writeI32(max + 4, 0x89BA_CDFE_U.toInt())
-        memory.writeI32(0, 1_668_509_029)
+        with(memory) {
+            writeI32(max, 0x0213_5467)
+            writeI32(max + 4, 0x89BA_CDFE_U.toInt())
+            writeI32(0, 1_668_509_029)
+        }
     }
 
     @Suppress("MagicNumber")

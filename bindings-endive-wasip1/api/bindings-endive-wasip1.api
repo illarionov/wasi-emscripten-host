@@ -5,11 +5,15 @@ public final class at/released/weh/bindings/endive/exception/ProcExitException :
 
 public final class at/released/weh/bindings/endive/memory/EndiveMemoryAdapter : at/released/weh/wasm/core/memory/Memory {
 	public fun <init> (Lrun/endive/runtime/Memory;)V
+	public fun read (I[BII)V
+	public fun readI16 (I)S
 	public fun readI32 (I)I
 	public fun readI64 (I)J
 	public fun readI8 (I)B
 	public fun sink (II)Lkotlinx/io/RawSink;
 	public fun source (II)Lkotlinx/io/RawSource;
+	public fun write (I[BII)V
+	public fun writeI16 (IS)V
 	public fun writeI32 (II)V
 	public fun writeI64 (IJ)V
 	public fun writeI8 (IB)V

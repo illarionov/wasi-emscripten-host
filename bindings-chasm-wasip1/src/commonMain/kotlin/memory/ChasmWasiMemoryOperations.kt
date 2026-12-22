@@ -82,6 +82,7 @@ internal class ChasmWasiMemoryWriter(
 }
 
 private fun ChasmMemoryAdapter.checkRanges(vectors: WasiIoVectors) {
+    // Validating all vectors before I/O prevents an invalid later vector from leaving the file position changed.
     for (index in 0 until vectors.size) {
         checkRange(vectors.address(index), vectors.length(index).toLong())
     }

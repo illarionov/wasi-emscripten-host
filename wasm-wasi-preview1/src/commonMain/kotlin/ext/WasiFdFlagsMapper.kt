@@ -9,12 +9,13 @@ package at.released.weh.wasi.preview1.ext
 import at.released.weh.wasi.preview1.type.Fdflags
 import at.released.weh.wasi.preview1.type.FdflagsFlag
 import kotlin.experimental.and
+import kotlin.experimental.or
 import at.released.weh.filesystem.model.FdFlag as FsFdFlag
 import at.released.weh.filesystem.model.FdflagsType as FsFdflagsType
 import at.released.weh.wasi.preview1.type.FdflagsType as WasiFdflagsType
 
 internal object WasiFdFlagsMapper {
-    private val wasiFdflagsToFsFdflags = listOf(
+    private val flagMappings = arrayOf(
         FdflagsFlag.APPEND to FsFdFlag.FD_APPEND,
         FdflagsFlag.DSYNC to FsFdFlag.FD_DSYNC,
         FdflagsFlag.NONBLOCK to FsFdFlag.FD_NONBLOCK,
@@ -23,13 +24,14 @@ internal object WasiFdFlagsMapper {
     )
 
     @FsFdflagsType
-    fun getFsFdlags(
-        @WasiFdflagsType fdflags: Fdflags,
-    ): Int = wasiFdflagsToFsFdflags.fold(0) { mask, (wasiMask, fsMask) ->
-        if (fdflags and wasiMask == wasiMask) {
-            mask or fsMask
-        } else {
-            mask
+    fun getFsFlags(@WasiFdflagsType flags: Fdflags): Int =
+        flagMappings.fold(0) { result, (wasi, fs) ->
+            if (flags and wasi == wasi) result or fs else result
         }
-    }
+
+    @WasiFdflagsType
+    fun getWasiFlags(@FsFdflagsType flags: Int): Fdflags =
+        flagMappings.fold(0.toShort()) { result, (wasi, fs) ->
+            if (flags and fs == fs) result or wasi else result
+        }
 }

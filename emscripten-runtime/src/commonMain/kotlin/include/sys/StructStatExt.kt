@@ -4,52 +4,36 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-@file:Suppress("MagicNumber", "ConstructorParameterNaming", "TYPEALIAS_NAME_INCORRECT_CASE")
+@file:Suppress("MagicNumber")
 
 package at.released.weh.emcripten.runtime.include.sys
 
 import at.released.weh.emcripten.runtime.include.sys.FileTypeFlag.fileTypeToFileMode
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.filesystem.op.stat.timeMillis
-import kotlinx.io.Buffer
-import kotlinx.io.Sink
-import kotlinx.io.writeIntLe
-import kotlinx.io.writeLongLe
+import at.released.weh.wasm.core.WasmPtr
+import at.released.weh.wasm.core.memory.Memory
 
-internal fun StructStat.packTo(sink: Sink): Unit = sink.run {
-    writeIntLe(deviceId.toInt()) // 0
-    writeIntLe(modeType) // 4
-    writeIntLe(links.toInt()) // 8
-    writeIntLe(usedId.toInt()) // 12
-    writeIntLe(groupId.toInt()) // 16
-    writeIntLe(specialFileDeviceId.toInt()) // 20
-    writeLongLe(size) // 24
-    writeIntLe(4096) // 32
-    writeIntLe(blocks.toInt()) // 36
-
-    accessTime.timeMillis.let {
-        writeLongLe((it / 1000)) // 40
-        writeIntLe((1000 * (it % 1000)).toInt()) // 48
-        writeIntLe(0) // 52, padding
-    }
-    modificationTime.timeMillis.let {
-        writeLongLe((it / 1000)) // 56
-        writeIntLe((1000 * (it % 1000)).toInt()) // 64
-        writeIntLe(0) // 68, padding
-    }
-    changeStatusTime.timeMillis.let {
-        writeLongLe((it / 1000)) // 72
-        writeIntLe((1000 * (it % 1000)).toInt()) // 80
-        writeIntLe(0) // 84, padding
-    }
-    writeLongLe(inode) // 88
+internal fun StructStat.writeTo(memory: Memory, address: WasmPtr): Unit = with(memory) {
+    writeI32(address, deviceId.toInt())
+    writeI32(address + 4, modeType)
+    writeI32(address + 8, links.toInt())
+    writeI32(address + 12, usedId.toInt())
+    writeI32(address + 16, groupId.toInt())
+    writeI32(address + 20, specialFileDeviceId.toInt())
+    writeI64(address + 24, size)
+    writeI32(address + 32, 4096)
+    writeI32(address + 36, blocks.toInt())
+    writeTimespec(address + 40, accessTime.timeMillis)
+    writeTimespec(address + 56, modificationTime.timeMillis)
+    writeTimespec(address + 72, changeStatusTime.timeMillis)
+    writeI64(address + 88, inode)
 }
 
-internal const val STRUCT_SIZE_PACKED_SIZE: Int = 96
-
-internal fun StructStat.pack(): Buffer = Buffer().also {
-    packTo(it)
-    check(it.size == STRUCT_SIZE_PACKED_SIZE.toLong())
+private fun Memory.writeTimespec(address: WasmPtr, timeMillis: Long) {
+    writeI64(address, timeMillis / 1000)
+    writeI32(address + 8, (1000 * (timeMillis % 1000)).toInt())
+    writeI32(address + 12, 0)
 }
 
 internal val StructStat.modeType: Int get() = mode or fileTypeToFileMode(type)

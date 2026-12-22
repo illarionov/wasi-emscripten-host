@@ -21,6 +21,7 @@ internal class ChasmMemoryRawSink(
 ) : MemoryRawSink(baseAddr, toAddrExclusive) {
     override fun writeBytesToMemory(source: Buffer, toAddr: WasmPtr, byteCount: Long) {
         source.require(byteCount)
+        // Full range validation prevents a partial copy if a later segment falls outside guest memory.
         memory.checkRange(toAddr, byteCount)
         val total = byteCount.toInt()
         var written = 0

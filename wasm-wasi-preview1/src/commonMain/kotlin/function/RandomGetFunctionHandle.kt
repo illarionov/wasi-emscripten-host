@@ -14,8 +14,6 @@ import at.released.weh.wasi.preview1.type.SizeType
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
-import at.released.weh.wasm.core.memory.sinkWithMaxSize
-import kotlinx.io.buffered
 
 public class RandomGetFunctionHandle(
     host: EmbedderHost,
@@ -29,9 +27,7 @@ public class RandomGetFunctionHandle(
             val entropyBytes = host.entropySource.generateEntropy(bufLen)
             check(entropyBytes.size == bufLen)
 
-            memory.sinkWithMaxSize(buf, bufLen).buffered().use {
-                it.write(entropyBytes)
-            }
+            memory.write(buf, entropyBytes)
             Errno.SUCCESS
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             host.rootLogger.withTag("RandomGetFunctionHandle").i(e) {
