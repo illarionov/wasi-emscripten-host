@@ -60,7 +60,7 @@ public class PathOpenFunctionHandle(
                 path = pathString,
                 baseDirectory = BaseDirectory.DirectoryFd(fd),
                 openFlags = WasiOpenFlagsMapper.getFsOpenFlags(oflags, rights, dirFlags),
-                fdFlags = WasiFdFlagsMapper.getFsFdlags(fdflags),
+                fdFlags = WasiFdFlagsMapper.getFsFlags(fdflags),
                 rights = FdRightsBlock(
                     rights = WasiRightsMapper.getFsRights(rights),
                     rightsInheriting = WasiRightsMapper.getFsRights(rightsInheriting),

@@ -18,8 +18,6 @@ import at.released.weh.wasi.preview1.type.Iovec
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
-import at.released.weh.wasm.core.memory.sinkWithMaxSize
-import kotlinx.io.buffered
 
 /**
  * Interface to implement optimized reading of large data blocks from the file system to the WASM virtual memory.
@@ -57,24 +55,18 @@ public class DefaultWasiMemoryReader(
         dstAddresses: List<Iovec>,
         maxBytes: ULong,
     ) {
-        var bytesLeft = maxBytes.toLong()
+        var bytesLeft = maxBytes
         for (vecNo in dstAddresses.indices) {
-            if (bytesLeft == 0L) {
+            if (bytesLeft == 0UL) {
                 break
             }
             @IntWasmPtr(Byte::class)
             val dstAddress: WasmPtr = dstAddresses[vecNo].buf
             val bbuf = buffers[vecNo]
-            val size = minOf(bbuf.length, bytesLeft.toInt())
+            val size = bytesLeft.coerceAtMost(bbuf.length.toULong()).toInt()
 
-            // XXX: too many memory copies
-            memory.sinkWithMaxSize(
-                fromAddr = dstAddress,
-                maxSize = size,
-            ).buffered().use {
-                it.write(bbuf.array, bbuf.offset, bbuf.offset + size)
-            }
-            bytesLeft -= size
+            memory.write(dstAddress, bbuf.array, bbuf.offset, size)
+            bytesLeft -= size.toULong()
         }
     }
 

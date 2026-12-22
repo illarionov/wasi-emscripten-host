@@ -33,6 +33,7 @@ kotlin {
             api(libs.kotlinx.io)
         }
         commonTest.dependencies {
+            implementation(projects.wasmCoreTestFixtures)
             implementation(projects.testIoBootstrap)
             implementation(projects.testLogger)
             implementation(kotlin("test"))

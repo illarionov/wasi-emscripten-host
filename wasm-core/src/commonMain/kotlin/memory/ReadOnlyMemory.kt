@@ -11,12 +11,31 @@ import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.WasmPtrUtil.ptrIsNull
 import kotlinx.io.Buffer
 import kotlinx.io.RawSource
+import kotlinx.io.buffered
 import kotlinx.io.readString
+import kotlinx.io.readTo
 
 public interface ReadOnlyMemory {
     public fun readI8(@IntWasmPtr addr: WasmPtr): Byte
+    public fun readI16(@IntWasmPtr addr: WasmPtr): Short =
+        (readI8(addr).toUByte().toInt() or (readI8(addr + 1).toInt() shl Byte.SIZE_BITS)).toShort()
     public fun readI32(@IntWasmPtr addr: WasmPtr): Int
     public fun readI64(@IntWasmPtr addr: WasmPtr): Long
+
+    /** Copies exactly [size] bytes starting at [offset] in [destination]. */
+    public fun read(
+        @IntWasmPtr addr: WasmPtr,
+        destination: ByteArray,
+        offset: Int = 0,
+        size: Int = destination.size - offset,
+    ) {
+        // Local validation is required because empty transfers bypass stream validation.
+        require(offset in 0..destination.size && size in 0..destination.size - offset)
+        if (size == 0) return
+        source(addr, addr + size).buffered().use {
+            it.readTo(destination, offset, offset + size)
+        }
+    }
 
     public fun source(@IntWasmPtr fromAddr: WasmPtr, @IntWasmPtr toAddrExclusive: WasmPtr): RawSource
 }

@@ -18,27 +18,20 @@ import at.released.weh.filesystem.op.readdir.ReadDirFd.DirSequenceStartPosition
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasi.preview1.WasiPreview1HostFunction.FD_READDIR
 import at.released.weh.wasi.preview1.ext.DIRENT_PACKED_SIZE
-import at.released.weh.wasi.preview1.ext.encodeToBuffer
-import at.released.weh.wasi.preview1.ext.packTo
 import at.released.weh.wasi.preview1.ext.wasiErrno
+import at.released.weh.wasi.preview1.ext.writeDirent
 import at.released.weh.wasi.preview1.type.Dircookie
 import at.released.weh.wasi.preview1.type.DircookieType
-import at.released.weh.wasi.preview1.type.Dirent
 import at.released.weh.wasi.preview1.type.Errno
 import at.released.weh.wasi.preview1.type.Errno.INVAL
 import at.released.weh.wasi.preview1.type.Errno.IO
 import at.released.weh.wasi.preview1.type.Errno.SUCCESS
-import at.released.weh.wasi.preview1.type.Filetype
 import at.released.weh.wasi.preview1.type.Size
 import at.released.weh.wasi.preview1.type.SizeType
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
-import at.released.weh.wasm.core.memory.sinkWithMaxSize
-import kotlinx.io.Buffer
 import kotlinx.io.IOException
-import kotlinx.io.Sink
-import kotlinx.io.buffered
 
 public class FdReaddirFunctionHandle(
     host: EmbedderHost,
@@ -61,9 +54,7 @@ public class FdReaddirFunctionHandle(
             .mapLeft(FileSystemOperationError::wasiErrno)
             .flatMap { closeableSequence: DirEntrySequence ->
                 closeableSequence.use { sequence ->
-                    memory.sinkWithMaxSize(bufAddr, bufLen).buffered().use { sink ->
-                        packDirEntriesToBuf(sequence, sink, bufLen)
-                    }
+                    packDirEntriesToMemory(sequence, memory, bufAddr, bufLen)
                 }.onRight { bytesWritten ->
                     memory.writeI32(expectedSizeAddr, bytesWritten)
                 }
@@ -74,53 +65,33 @@ public class FdReaddirFunctionHandle(
     }
 
     internal companion object {
-        fun DirEntry.toDirEntryWithName(): Pair<Dirent, Buffer> {
-            val encodedName = this.name.encodeToBuffer()
-            return Dirent(
-                dNext = this.cookie,
-                dIno = this.inode,
-                dNamlen = encodedName.size.toInt(),
-                dType = checkNotNull(Filetype.fromCode(this.type.id)) {
-                    "Unexpected type ${this.type.id}"
-                },
-            ) to encodedName
-        }
-
-        internal fun packDirEntriesToBuf(
+        internal fun packDirEntriesToMemory(
             sequence: Sequence<DirEntry>,
-            sink: Sink,
+            memory: Memory,
+            address: WasmPtr,
             maxSize: Int,
         ): Either<Errno, Int> = Either.catch {
-            var bytesLeft = maxSize
-
-            @Suppress("LoopWithTooManyJumpStatements")
-            for (dirEntry: DirEntry in sequence) {
-                val (dirent, encodedName) = dirEntry.toDirEntryWithName()
-
-                when {
-                    bytesLeft >= DIRENT_PACKED_SIZE -> {
-                        dirent.packTo(sink)
-                        bytesLeft -= DIRENT_PACKED_SIZE
-                    }
-                    bytesLeft != 0 -> {
-                        val packedDirent = Buffer().also { dirent.packTo(it) }
-                        sink.write(packedDirent, bytesLeft.toLong())
-                        bytesLeft = 0
-                        break
-                    }
-                    else -> break
+            require(maxSize >= 0)
+            var written = 0
+            val entries = sequence.iterator()
+            while (written < maxSize && entries.hasNext()) {
+                val entry = entries.next()
+                val name = entry.name.encodeToByteArray()
+                val remaining = maxSize - written
+                memory.writeDirent(address + written, entry, name.size, remaining)
+                if (remaining <= DIRENT_PACKED_SIZE) {
+                    written = maxSize
+                    break
                 }
 
-                val maxNameLength = dirent.dNamlen.coerceAtMost(bytesLeft)
-                sink.write(encodedName, maxNameLength.toLong())
-                bytesLeft -= maxNameLength
+                written += DIRENT_PACKED_SIZE
+                val nameSize = name.size.coerceAtMost(maxSize - written)
+                memory.write(address + written, name, size = nameSize)
+                written += nameSize
             }
-            maxSize - bytesLeft
+            written
         }.mapLeft { throwable ->
-            when (throwable) {
-                is IOException -> IO
-                else -> INVAL
-            }
+            if (throwable is IOException) IO else INVAL
         }
     }
 }

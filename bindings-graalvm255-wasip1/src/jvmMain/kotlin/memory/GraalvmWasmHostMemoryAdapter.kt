@@ -22,7 +22,7 @@ import org.graalvm.wasm.memory.WasmMemoryLibrary
 internal val memoryLibrary: WasmMemoryLibrary = WasmMemoryLibrary.getUncached()
 
 /**
- * [Memory] implementation based on GraalVM [WasmMemory]
+ * [Memory] implementation based on GraalVM [WasmMemory].
  */
 @InternalWasiEmscriptenHostApi
 public class GraalvmWasmHostMemoryAdapter : Memory {
@@ -60,12 +60,24 @@ public class GraalvmWasmHostMemoryAdapter : Memory {
         return memoryLibrary.load_i32_8u(wasmMemory, null, addr.toLong()).toByte()
     }
 
+    override fun readI16(@IntWasmPtr addr: WasmPtr): Short =
+        memoryLibrary.load_i32_16s(wasmMemory, null, addr.toLong()).toShort()
+
     override fun readI32(@IntWasmPtr addr: WasmPtr): Int {
         return memoryLibrary.load_i32(wasmMemory, null, addr.toLong())
     }
 
     override fun readI64(@IntWasmPtr addr: WasmPtr): Long {
         return memoryLibrary.load_i64(wasmMemory, null, addr.toLong())
+    }
+
+    override fun read(@IntWasmPtr addr: WasmPtr, destination: ByteArray, offset: Int, size: Int) {
+        // Array slice validation is required here because empty transfers bypass the runtime.
+        require(offset in 0..destination.size && size in 0..destination.size - offset)
+        if (size == 0) return
+        // Separate guest range validation is required because the backing buffer can exceed the guest size.
+        wasmMemory.checkRange(addr, size.toLong())
+        memoryLibrary.copyToBuffer(wasmMemory, null, destination, addr.toLong(), offset, size)
     }
 
     override fun source(@IntWasmPtr fromAddr: WasmPtr, @IntWasmPtr toAddrExclusive: WasmPtr): RawSource {
@@ -76,6 +88,9 @@ public class GraalvmWasmHostMemoryAdapter : Memory {
         memoryLibrary.store_i32_8(wasmMemory, null, addr.toLong(), data)
     }
 
+    override fun writeI16(@IntWasmPtr addr: WasmPtr, data: Short): Unit =
+        memoryLibrary.store_i32_16(wasmMemory, null, addr.toLong(), data)
+
     override fun writeI32(@IntWasmPtr addr: WasmPtr, data: Int) {
         memoryLibrary.store_i32(wasmMemory, null, addr.toLong(), data)
     }
@@ -84,13 +99,22 @@ public class GraalvmWasmHostMemoryAdapter : Memory {
         memoryLibrary.store_i64(wasmMemory, null, addr.toLong(), data)
     }
 
+    override fun write(@IntWasmPtr addr: WasmPtr, source: ByteArray, offset: Int, size: Int) {
+        // Array slice validation is required here because empty transfers bypass the runtime.
+        require(offset in 0..source.size && size in 0..source.size - offset)
+        if (size == 0) return
+        // Separate guest range validation is required because the backing buffer can exceed the guest size.
+        wasmMemory.checkRange(addr, size.toLong())
+        memoryLibrary.initialize(wasmMemory, null, source, offset, addr.toLong(), size)
+    }
+
     override fun sink(@IntWasmPtr fromAddr: WasmPtr, @IntWasmPtr toAddrExclusive: WasmPtr): RawSink {
         return GraalvmMemoryRawSink(wasmMemory, fromAddr, toAddrExclusive)
     }
 }
 
-// The buffer can have spare capacity after growth. Check against the guest's current size.
 internal fun WasmMemory.checkRange(addr: WasmPtr, size: Long) {
+    // Validation must use the guest size because the backing buffer can have spare capacity after growth.
     check(addr >= 0 && size >= 0 && size <= memoryLibrary.byteSize(this) - addr) {
         "Cannot access $size bytes of WebAssembly memory at $addr"
     }

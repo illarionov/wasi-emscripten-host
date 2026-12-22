@@ -16,9 +16,6 @@ import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.readwrite.WriteFd
 import at.released.weh.wasi.preview1.type.Ciovec
 import at.released.weh.wasm.core.memory.ReadOnlyMemory
-import at.released.weh.wasm.core.memory.sourceWithMaxSize
-import kotlinx.io.buffered
-import kotlinx.io.readByteArray
 
 /**
  * Interface to implement optimized writing of large data blocks from the WASM virtual memory to the
@@ -54,11 +51,8 @@ public class DefaultWasiMemoryWriter(
     private fun List<Ciovec>.toByteBuffers(
         memory: ReadOnlyMemory,
     ): List<FileSystemByteBuffer> = map { ciovec ->
-        // XXX: too many memory copies
-        val maxSize = ciovec.bufLen
-        val bytesBuffer = memory.sourceWithMaxSize(ciovec.buf, maxSize).buffered().use {
-            it.readByteArray(maxSize)
-        }
-        FileSystemByteBuffer(bytesBuffer)
+        val bytes = ByteArray(ciovec.bufLen)
+        memory.read(ciovec.buf, bytes)
+        FileSystemByteBuffer(bytes)
     }
 }

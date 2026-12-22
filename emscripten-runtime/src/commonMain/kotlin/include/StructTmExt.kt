@@ -4,29 +4,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+@file:Suppress("MagicNumber")
+
 package at.released.weh.emcripten.runtime.include
 
 import at.released.weh.host.LocalTimeFormatter.StructTm
-import kotlinx.io.Buffer
-import kotlinx.io.Sink
-import kotlinx.io.writeIntLe
+import at.released.weh.wasm.core.WasmPtr
+import at.released.weh.wasm.core.memory.Memory
 
-internal const val STRUCT_TM_PACKED_SIZE: Int = 40
-
-internal fun StructTm.packTo(sink: Sink): Unit = sink.run {
-    writeIntLe(tm_sec) // 0
-    writeIntLe(tm_min) // 4
-    writeIntLe(tm_hour) // 8
-    writeIntLe(tm_mday) // 12
-    writeIntLe(tm_mon) // 16
-    writeIntLe(tm_year) // 20
-    writeIntLe(tm_wday) // 24
-    writeIntLe(tm_yday) // 28
-    writeIntLe(tm_isdst) // 32
-    writeIntLe(tm_gmtoff.toInt()) // 36
-}
-
-internal fun StructTm.pack(): Buffer = Buffer().also {
-    packTo(it)
-    check(it.size == STRUCT_TM_PACKED_SIZE.toLong())
+internal fun StructTm.writeTo(memory: Memory, address: WasmPtr): Unit = with(memory) {
+    writeI32(address, tm_sec)
+    writeI32(address + 4, tm_min)
+    writeI32(address + 8, tm_hour)
+    writeI32(address + 12, tm_mday)
+    writeI32(address + 16, tm_mon)
+    writeI32(address + 20, tm_year)
+    writeI32(address + 24, tm_wday)
+    writeI32(address + 28, tm_yday)
+    writeI32(address + 32, tm_isdst)
+    writeI32(address + 36, tm_gmtoff.toInt())
 }

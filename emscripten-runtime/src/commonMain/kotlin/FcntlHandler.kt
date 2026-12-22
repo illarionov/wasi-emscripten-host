@@ -14,7 +14,6 @@ import at.released.weh.emcripten.runtime.ext.WhenceMapper
 import at.released.weh.emcripten.runtime.ext.negativeErrnoCode
 import at.released.weh.emcripten.runtime.include.Fcntl
 import at.released.weh.emcripten.runtime.include.StructFlock
-import at.released.weh.emcripten.runtime.include.StructFlock.Companion.STRUCT_FLOCK_SIZE
 import at.released.weh.filesystem.FileSystem
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.model.FileDescriptor
@@ -29,8 +28,6 @@ import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.ReadOnlyMemory
 import at.released.weh.wasm.core.memory.readPtr
-import at.released.weh.wasm.core.memory.sourceWithMaxSize
-import kotlinx.io.buffered
 
 internal class FcntlHandler(
     private val fileSystem: FileSystem,
@@ -65,10 +62,8 @@ internal class FcntlHandler(
             varArgs: Int?,
         ): Int {
             @IntWasmPtr(StructFlock::class)
-            val structStatPtr: WasmPtr = memory.readPtr(checkNotNull(varArgs))
-            val flock = memory.sourceWithMaxSize(structStatPtr, STRUCT_FLOCK_SIZE).buffered().use {
-                StructFlock.unpack(it)
-            }
+            val flockPtr: WasmPtr = memory.readPtr(checkNotNull(varArgs))
+            val flock = StructFlock.unpack(memory, flockPtr)
             val advisoryLock = flock.toAdvisoryLock().getOrElse {
                 return -it.errno.wasiPreview1Code
             }

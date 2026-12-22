@@ -64,15 +64,11 @@ public sealed class ChasmMemoryAdapter : Memory {
         return createWasiMemoryWriter(this, fileSystem).also { cachedWriter = it }
     }
 
-    // Validate the whole transfer before copying the first segment of a kotlinx.io buffer.
     internal fun checkRange(addr: WasmPtr, size: Long) {
         check(addr >= 0 && size >= 0 && size <= byteSize.toLong() - addr) {
             "Cannot access $size bytes of WebAssembly memory at $addr"
         }
     }
-
-    internal abstract fun read(addr: WasmPtr, bytes: ByteArray, offset: Int, size: Int)
-    internal abstract fun write(addr: WasmPtr, bytes: ByteArray, offset: Int, size: Int)
 
     override fun source(fromAddr: WasmPtr, toAddrExclusive: WasmPtr): RawSource =
         ChasmMemoryRawSource(this, fromAddr, toAddrExclusive)
@@ -91,18 +87,22 @@ internal class CallerMemory(
     override fun grow(pagesToAdd: Int): Int = growMemory(memoryIndex, pagesToAdd)
 
     override fun readI8(addr: WasmPtr): Byte = memory.readI8(addr)
+    override fun readI16(addr: WasmPtr): Short = memory.readI16(addr)
     override fun readI32(addr: WasmPtr): Int = memory.readI32(addr)
     override fun readI64(addr: WasmPtr): Long = memory.readI64(addr)
     override fun writeI8(addr: WasmPtr, data: Byte) = memory.writeI8(addr, data)
+    override fun writeI16(addr: WasmPtr, data: Short) = memory.writeI16(addr, data)
     override fun writeI32(addr: WasmPtr, data: Int) = memory.writeI32(addr, data)
     override fun writeI64(addr: WasmPtr, data: Long) = memory.writeI64(addr, data)
 
-    override fun read(addr: WasmPtr, bytes: ByteArray, offset: Int, size: Int) {
-        memory.read(bytes, addr, size, offset)
+    override fun read(addr: WasmPtr, destination: ByteArray, offset: Int, size: Int) {
+        // Local validation is unnecessary because HostMemory validates both ranges.
+        memory.read(destination, addr, size, offset)
     }
 
-    override fun write(addr: WasmPtr, bytes: ByteArray, offset: Int, size: Int) {
-        memory.write(addr, bytes, offset, size)
+    override fun write(addr: WasmPtr, source: ByteArray, offset: Int, size: Int) {
+        // Local validation is unnecessary because HostMemory validates both ranges.
+        memory.write(addr, source, offset, size)
     }
 }
 
@@ -122,11 +122,13 @@ internal class StoreMemory(
     override fun writeI32(addr: WasmPtr, data: Int) = writeInt(store, memory, addr, data).orThrow()
     override fun writeI64(addr: WasmPtr, data: Long) = writeLong(store, memory, addr, data).orThrow()
 
-    override fun read(addr: WasmPtr, bytes: ByteArray, offset: Int, size: Int) {
-        readBytes(store, memory, bytes, addr, size, offset).orThrow()
+    override fun read(addr: WasmPtr, destination: ByteArray, offset: Int, size: Int) {
+        // Local validation is unnecessary because Chasm reports invalid ranges in the result.
+        readBytes(store, memory, destination, addr, size, offset).orThrow()
     }
 
-    override fun write(addr: WasmPtr, bytes: ByteArray, offset: Int, size: Int) {
-        writeBytes(store, memory, addr, bytes, offset, size).orThrow()
+    override fun write(addr: WasmPtr, source: ByteArray, offset: Int, size: Int) {
+        // Local validation is unnecessary because Chasm reports invalid ranges in the result.
+        writeBytes(store, memory, addr, source, offset, size).orThrow()
     }
 }

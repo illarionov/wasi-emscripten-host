@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -25,14 +25,12 @@ public class EnvironGetFunctionHandle(
     ): Errno {
         var pp = environPAddr
         var bufP = environBufAddr
-        host.systemEnvProvider.getSystemEnv()
-            .entries
-            .map { it.encodeEnvToWasi() }
-            .forEach { envString ->
-                memory.writeI32(pp, bufP)
-                pp += 4
-                bufP += memory.writeNullTerminatedString(bufP, envString)
-            }
+        for (environmentEntry in host.systemEnvProvider.getSystemEnv().entries) {
+            val envString = environmentEntry.encodeEnvToWasi()
+            memory.writeI32(pp, bufP)
+            pp += 4
+            bufP += memory.writeNullTerminatedString(bufP, envString)
+        }
         return Errno.SUCCESS
     }
 }

@@ -23,7 +23,7 @@ public class FdFdstatSetFlagsFunctionHandle(
         @IntFileDescriptor fd: FileDescriptor,
         fdflags: Fdflags,
     ): Errno {
-        val fsFlags = WasiFdFlagsMapper.getFsFdlags(fdflags)
+        val fsFlags = WasiFdFlagsMapper.getFsFlags(fdflags)
         return host.fileSystem.execute(SetFdFlags, SetFdFlags(fd, fsFlags)).foldToErrno()
     }
 }

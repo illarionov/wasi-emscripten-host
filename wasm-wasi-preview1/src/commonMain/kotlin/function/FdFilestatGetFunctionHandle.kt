@@ -12,17 +12,13 @@ import at.released.weh.filesystem.op.stat.StatFd
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.host.EmbedderHost
 import at.released.weh.wasi.preview1.WasiPreview1HostFunction
-import at.released.weh.wasi.preview1.ext.FILESTAT_PACKED_SIZE
 import at.released.weh.wasi.preview1.ext.foldToErrno
-import at.released.weh.wasi.preview1.ext.packTo
-import at.released.weh.wasi.preview1.ext.toFilestat
+import at.released.weh.wasi.preview1.ext.writeTo
 import at.released.weh.wasi.preview1.type.Errno
 import at.released.weh.wasi.preview1.type.Filestat
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.Memory
-import at.released.weh.wasm.core.memory.sinkWithMaxSize
-import kotlinx.io.buffered
 
 public class FdFilestatGetFunctionHandle(
     host: EmbedderHost,
@@ -34,9 +30,7 @@ public class FdFilestatGetFunctionHandle(
     ): Errno {
         return host.fileSystem.execute(StatFd, StatFd(fd))
             .onRight { stat: StructStat ->
-                memory.sinkWithMaxSize(filestatAddr, FILESTAT_PACKED_SIZE).buffered().use {
-                    stat.toFilestat().packTo(it)
-                }
+                stat.writeTo(memory, filestatAddr)
             }.foldToErrno()
     }
 }

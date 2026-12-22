@@ -20,6 +20,7 @@ internal class ChasmMemoryRawSource(
     @IntWasmPtr toAddrExclusive: WasmPtr,
 ) : MemoryRawSource(baseAddr, toAddrExclusive) {
     override fun readBytesFromMemory(@IntWasmPtr srcAddr: WasmPtr, sink: Buffer, readBytes: Int) {
+        // Full range validation prevents a partial copy if a later segment falls outside guest memory.
         memory.checkRange(srcAddr, readBytes.toLong())
         var copied = 0
         while (copied < readBytes) {

@@ -23,6 +23,7 @@ import at.released.weh.wasi.preview1.ext.FILESTAT_PACKED_SIZE
 import at.released.weh.wasi.preview1.ext.toVirtualPath
 import at.released.weh.wasi.preview1.ext.writeFilesystemPath
 import at.released.weh.wasi.preview1.type.Errno.SUCCESS
+import at.released.weh.wasi.preview1.type.Filetype
 import at.released.weh.wasi.preview1.type.LookupflagsFlag.SYMLINK_FOLLOW
 import at.released.weh.wasm.core.memory.sourceWithMaxSize
 import at.released.weh.wasm.core.test.fixtures.TestMemory
@@ -89,7 +90,7 @@ class PathFilestatGetFunctionHandleTest {
         memory.sourceWithMaxSize(testAddr, FILESTAT_PACKED_SIZE).buffered().use { source ->
             assertThat(source.readLongLe()).isEqualTo(testStructStat.deviceId)
             assertThat(source.readLongLe()).isEqualTo(testStructStat.inode)
-            assertThat(source.readIntLe()).isEqualTo(testStructStat.type.id)
+            assertThat(source.readIntLe()).isEqualTo(Filetype.REGULAR_FILE.code)
             source.readIntLe() // Alignment
             assertThat(source.readLongLe()).isEqualTo(testStructStat.links)
             assertThat(source.readLongLe()).isEqualTo(testStructStat.size)

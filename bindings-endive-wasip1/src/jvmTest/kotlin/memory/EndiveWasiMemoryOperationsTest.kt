@@ -64,11 +64,13 @@ class EndiveWasiMemoryOperationsTest {
         val memory = ByteArrayMemory(LIMITS)
         val pages = EndiveMemoryPages.tryCreate(memory)
         val tableAddress = 32
-        memory.writeI32(tableAddress, 0)
-        memory.writeI32(tableAddress + 4, 1)
-        // The second page has not been allocated yet.
-        memory.writeI32(tableAddress + 8, LAST_BYTE_OF_FIRST_PAGE)
-        memory.writeI32(tableAddress + 12, 2)
+        with(memory) {
+            writeI32(tableAddress, 0)
+            writeI32(tableAddress + 4, 1)
+            // The second page has not been allocated yet.
+            writeI32(tableAddress + 8, LAST_BYTE_OF_FIRST_PAGE)
+            writeI32(tableAddress + 12, 2)
+        }
         val vectors = WasiIoVectors(EndiveMemoryAdapter(memory), tableAddress, 2)
 
         val buffers = pages?.mapVectors(vectors)
@@ -98,17 +100,20 @@ class EndiveWasiMemoryOperationsTest {
                 fileSystem = host.fileSystem,
             )
 
-            // The adapter must see pages added after it was created.
-            memory.grow(1)
             val initialContents = "...."
-            memory.writeString(LAST_BYTE_OF_FIRST_PAGE, initialContents)
             val tableAddress = 0
             val secondDescriptor = 8
-            // The first read overwrites the start of the second descriptor.
-            memory.writeI32(tableAddress, secondDescriptor)
-            memory.writeI32(tableAddress + Int.SIZE_BYTES, 2)
-            memory.writeI32(secondDescriptor, LAST_BYTE_OF_FIRST_PAGE)
-            memory.writeI32(secondDescriptor + Int.SIZE_BYTES, 4)
+            with(memory) {
+                // The adapter must see pages added after it was created.
+                grow(1)
+                writeString(LAST_BYTE_OF_FIRST_PAGE, initialContents)
+
+                // The first read overwrites the start of the second descriptor.
+                writeI32(tableAddress, secondDescriptor)
+                writeI32(tableAddress + Int.SIZE_BYTES, 2)
+                writeI32(secondDescriptor, LAST_BYTE_OF_FIRST_PAGE)
+                writeI32(secondDescriptor + Int.SIZE_BYTES, 4)
+            }
             val destinations = WasiIoVectors(EndiveMemoryAdapter(memory), tableAddress, 2)
 
             val bytesRead = operations.read(
@@ -132,9 +137,11 @@ class EndiveWasiMemoryOperationsTest {
         }.use { host ->
             val operations = EndiveWasiMemoryOperations(memory, host.fileSystem)
 
-            memory.grow(1)
-            memory.writeString(0, "ab")
-            memory.writeString(LAST_BYTE_OF_FIRST_PAGE, "cd")
+            with(memory) {
+                grow(1)
+                writeString(0, "ab")
+                writeString(LAST_BYTE_OF_FIRST_PAGE, "cd")
+            }
 
             // Write the cross-page slice first to check that vector order is preserved.
             val bytesWritten = operations.write(
@@ -179,11 +186,13 @@ class EndiveWasiMemoryOperationsTest {
         val previousPageCount = memory.grow(1)
         val endOfMemory = 2 * PAGE_SIZE
         val tableAddress = 32
-        memory.writeI32(tableAddress, LAST_BYTE_OF_FIRST_PAGE)
-        memory.writeI32(tableAddress + 4, 3)
-        // An empty vector at the end of memory must not require a third page.
-        memory.writeI32(tableAddress + 8, endOfMemory)
-        memory.writeI32(tableAddress + 12, 0)
+        with(memory) {
+            writeI32(tableAddress, LAST_BYTE_OF_FIRST_PAGE)
+            writeI32(tableAddress + 4, 3)
+            // An empty vector at the end of memory must not require a third page.
+            writeI32(tableAddress + 8, endOfMemory)
+            writeI32(tableAddress + 12, 0)
+        }
         val vectors = WasiIoVectors(EndiveMemoryAdapter(memory), tableAddress, 2)
 
         val slices = pages?.mapVectors(vectors)

@@ -1,11 +1,12 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package at.released.weh.wasi.preview1.ext
 
+import at.released.weh.filesystem.fdrights.FdRights
 import at.released.weh.wasi.preview1.type.Rights
 import at.released.weh.wasi.preview1.type.RightsType
 import at.released.weh.filesystem.fdrights.FdRightsFlag as FsRightsFlag
@@ -13,7 +14,7 @@ import at.released.weh.filesystem.fdrights.FdRightsType as FsRightsType
 import at.released.weh.wasi.preview1.type.RightsFlag as WasiRightsFlag
 
 internal object WasiRightsMapper {
-    private val wasiRightsToFsRights = listOf(
+    private val mappings = arrayOf(
         WasiRightsFlag.FD_DATASYNC to FsRightsFlag.FD_DATASYNC,
         WasiRightsFlag.FD_READ to FsRightsFlag.FD_READ,
         WasiRightsFlag.FD_SEEK to FsRightsFlag.FD_SEEK,
@@ -46,14 +47,21 @@ internal object WasiRightsMapper {
         WasiRightsFlag.SOCK_ACCEPT to FsRightsFlag.SOCK_ACCEPT,
     )
 
-    @FsRightsType
-    fun getFsRights(
-        @RightsType wasiRights: Rights,
-    ): Long = wasiRightsToFsRights.fold(0L) { mask, (wasiMask, fsMask) ->
-        if (wasiRights and wasiMask == wasiMask) {
-            mask or fsMask
-        } else {
-            mask
-        }
+    // Only rights with different bit positions need individual translation on each call.
+    private val sharedMask = mappings.fold(0L) { mask, (wasi, fs) ->
+        if (wasi == fs) mask or wasi else mask
     }
+    private val remappedRights = mappings.filter { (wasi, fs) -> wasi != fs }.toTypedArray()
+
+    @FsRightsType
+    fun getFsRights(@RightsType wasiRights: Rights): FdRights =
+        remappedRights.fold(wasiRights and sharedMask) { result, (wasi, fs) ->
+            if (wasiRights and wasi == wasi) result or fs else result
+        }
+
+    @RightsType
+    fun getWasiRights(@FsRightsType fsRights: FdRights): Rights =
+        remappedRights.fold(fsRights and sharedMask) { result, (wasi, fs) ->
+            if (fsRights and fs == fs) result or wasi else result
+        }
 }

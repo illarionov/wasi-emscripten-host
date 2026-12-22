@@ -16,109 +16,48 @@ import at.released.weh.filesystem.op.poll.Subscription.SubscriptionTimeout
 import at.released.weh.wasi.preview1.type.Clockid
 import at.released.weh.wasi.preview1.type.Eventtype
 import at.released.weh.wasi.preview1.type.SubclockflagsFlag.SUBSCRIPTION_CLOCK_ABSTIME
-import at.released.weh.wasi.preview1.type.Subscription
-import at.released.weh.wasi.preview1.type.SubscriptionClock
-import at.released.weh.wasi.preview1.type.SubscriptionFdReadwrite
-import at.released.weh.wasi.preview1.type.SubscriptionU
-import kotlinx.io.Source
-import kotlinx.io.readIntLe
-import kotlinx.io.readLongLe
-import kotlinx.io.readShortLe
+import at.released.weh.wasm.core.WasmPtr
+import at.released.weh.wasm.core.memory.ReadOnlyMemory
 import kotlin.experimental.and
 import at.released.weh.filesystem.op.poll.Subscription as FileSystemSubscription
 
 internal object SubscriptionMapper {
-    internal const val SUBSCRIPTION_SIZE = 48L
-    private const val SUBSCRIPTION_U_SIZE = 40L
-    private const val SUBSCRIPTION_CLOCK_SIZE = 32L
-    private const val SUBSCRIPTION_FD_READWRITE_SIZE = 4L
+    internal const val SUBSCRIPTION_SIZE = 48
 
-    internal fun readSubscriptions(
-        source: Source,
+    internal fun readFileSystemSubscriptions(
+        memory: ReadOnlyMemory,
+        address: WasmPtr,
         count: Int,
-    ): List<Subscription> {
-        source.require(SUBSCRIPTION_SIZE * count)
-        return MutableList(count) {
-            readSubscription(source)
+    ): List<FileSystemSubscription> = buildList {
+        // The guest supplies count. Avoid allocating the full list before reading the first subscription.
+        repeat(count) { index ->
+            add(readSubscription(memory, address + index * SUBSCRIPTION_SIZE))
         }
     }
 
-    internal fun readSubscription(
-        source: Source,
-    ): Subscription {
-        source.require(SUBSCRIPTION_SIZE)
-        return Subscription(
-            userdata = source.readLongLe(),
-            u = readSubscriptionU(source),
-        )
-    }
-
-    private fun readSubscriptionU(
-        source: Source,
-    ): SubscriptionU {
-        source.require(SUBSCRIPTION_U_SIZE)
-        val tag: Eventtype = source.readByte().toInt().let(Eventtype::fromCode) ?: error("Incorrect Eventtype")
-        source.skip(7) // alignment
-        return when (tag) {
-            Eventtype.CLOCK -> readSubscriptionClock(source)
-            Eventtype.FD_READ -> readSubscriptionReadWrite(source, tag).also {
-                source.skip(28) // alignment
+    private fun readSubscription(memory: ReadOnlyMemory, base: WasmPtr): FileSystemSubscription {
+        val userdata = memory.readI64(base)
+        return when (val tag = Eventtype.fromCode(memory.readI8(base + 8).toInt()) ?: error("Incorrect Eventtype")) {
+            Eventtype.CLOCK -> {
+                val clockId = Clockid.fromCode(memory.readI32(base + 16)) ?: error("Incorrect clockId")
+                val timeout = memory.readI64(base + 24)
+                val precision = memory.readI64(base + 32)
+                val flags = memory.readI16(base + 40)
+                ClockSubscription(
+                    userdata = userdata,
+                    clock = clockId.toSubscriptionClockId(),
+                    timeout = if (flags and SUBSCRIPTION_CLOCK_ABSTIME == SUBSCRIPTION_CLOCK_ABSTIME) {
+                        SubscriptionTimeout.Absolute(timeout, precision)
+                    } else {
+                        SubscriptionTimeout.Relative(timeout, precision)
+                    },
+                )
             }
 
-            Eventtype.FD_WRITE -> readSubscriptionReadWrite(source, tag).also {
-                source.skip(28) // alignment
-            }
-        }
-    }
-
-    private fun readSubscriptionClock(
-        source: Source,
-    ): SubscriptionClock {
-        source.require(SUBSCRIPTION_CLOCK_SIZE)
-        val clockId = Clockid.fromCode(source.readIntLe()) ?: error("Incorrect clockId")
-        source.skip(4) // alignment
-        val clock = SubscriptionClock(
-            tag = Eventtype.CLOCK,
-            id = clockId,
-            timeout = source.readLongLe(),
-            precision = source.readLongLe(),
-            flags = source.readShortLe(),
-        )
-        source.skip(6) // alignment
-        return clock
-    }
-
-    private fun readSubscriptionReadWrite(
-        source: Source,
-        type: Eventtype,
-    ): SubscriptionFdReadwrite {
-        source.require(SUBSCRIPTION_FD_READWRITE_SIZE)
-        return SubscriptionFdReadwrite(
-            tag = type,
-            fileDescriptor = source.readIntLe(),
-        )
-    }
-
-    internal fun toFileSystemSubscription(subscription: Subscription): FileSystemSubscription {
-        return when (val subscriptionU = subscription.u) {
-            is SubscriptionClock -> ClockSubscription(
-                userdata = subscription.userdata,
-                clock = subscriptionU.id.toSubscriptionClockId(),
-                timeout = if (subscriptionU.flags and SUBSCRIPTION_CLOCK_ABSTIME == SUBSCRIPTION_CLOCK_ABSTIME) {
-                    SubscriptionTimeout.Absolute(subscriptionU.timeout, subscriptionU.precision)
-                } else {
-                    SubscriptionTimeout.Relative(subscriptionU.timeout, subscriptionU.precision)
-                },
-            )
-
-            is SubscriptionFdReadwrite -> FileDescriptorSubscription(
-                userdata = subscription.userdata,
-                fileDescriptor = subscriptionU.fileDescriptor,
-                type = when (subscriptionU.tag) {
-                    Eventtype.CLOCK -> error("Incorrect Eventtype")
-                    Eventtype.FD_READ -> FileDescriptorEventType.READ
-                    Eventtype.FD_WRITE -> FileDescriptorEventType.WRITE
-                },
+            Eventtype.FD_READ, Eventtype.FD_WRITE -> FileDescriptorSubscription(
+                userdata = userdata,
+                fileDescriptor = memory.readI32(base + 16),
+                type = if (tag == Eventtype.FD_READ) FileDescriptorEventType.READ else FileDescriptorEventType.WRITE,
             )
         }
     }

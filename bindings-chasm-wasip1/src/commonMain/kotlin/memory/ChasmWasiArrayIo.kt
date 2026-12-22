@@ -55,6 +55,7 @@ private fun CallerMemory.arrayViews(array: ByteArray, vectors: WasiIoVectors): L
     List(vectors.size) { index ->
         val address = vectors.address(index)
         val length = vectors.length(index)
+        // Guest range validation is required because the borrowed array may extend beyond guest memory.
         checkRange(address, length.toLong())
         FileSystemByteBuffer(array, address, length)
     }
