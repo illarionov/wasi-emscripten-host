@@ -20,7 +20,7 @@ Choose the example that matches how you built your program.
 
 ## Requirements
 
-The examples use JDK 25 and GraalVM libraries **25.5.5.0.3**.
+The examples use JDK 25 and GraalVM libraries **25.6.5.1**.
 Keep Polyglot, GraalWasm and Truffle on the same exact version. Mixing versions
 can cause a call to fail at runtime because a method has changed or moved.
 
@@ -38,8 +38,8 @@ switch to another major or minor release, check for a matching binding.
 ```kotlin
 dependencies {
     implementation("at.released.weh:bindings-graalvm255-wasip1:0.7.0")
-    implementation("org.graalvm.polyglot:polyglot:25.5.5.0.3")
-    implementation("org.graalvm.polyglot:wasm:25.5.5.0.3")
+    implementation("org.graalvm.polyglot:polyglot:25.6.5.1")
+    implementation("org.graalvm.polyglot:wasm:25.6.5.1")
 }
 ```
     </TabItem>
@@ -50,13 +50,13 @@ dependencies {
     <dependency>
         <groupId>org.graalvm.polyglot</groupId>
         <artifactId>polyglot</artifactId>
-        <version>25.5.5.0.3</version>
+        <version>25.6.5.1</version>
         <type>jar</type>
     </dependency>
     <dependency>
         <groupId>org.graalvm.polyglot</groupId>
         <artifactId>wasm</artifactId>
-        <version>25.5.5.0.3</version>
+        <version>25.6.5.1</version>
         <type>pom</type>
     </dependency>
     <dependency>
@@ -273,8 +273,8 @@ following dependencies.
 ```kotlin
 dependencies {
     implementation("at.released.weh:bindings-graalvm255-emscripten:0.7.0")
-    implementation("org.graalvm.polyglot:polyglot:25.5.5.0.3")
-    implementation("org.graalvm.polyglot:wasm:25.5.5.0.3")
+    implementation("org.graalvm.polyglot:polyglot:25.6.5.1")
+    implementation("org.graalvm.polyglot:wasm:25.6.5.1")
 }
 ```
     </TabItem>
@@ -285,13 +285,13 @@ dependencies {
     <dependency>
         <groupId>org.graalvm.polyglot</groupId>
         <artifactId>polyglot</artifactId>
-        <version>25.5.5.0.3</version>
+        <version>25.6.5.1</version>
         <type>jar</type>
     </dependency>
     <dependency>
         <groupId>org.graalvm.polyglot</groupId>
         <artifactId>wasm</artifactId>
-        <version>25.5.5.0.3</version>
+        <version>25.6.5.1</version>
         <type>pom</type>
     </dependency>
     <dependency>
