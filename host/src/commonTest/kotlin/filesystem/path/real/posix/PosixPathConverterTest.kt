@@ -10,8 +10,14 @@ import arrow.core.flatMap
 import arrow.core.getOrElse
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotNull
+import assertk.assertions.isSameInstanceAs
 import assertk.tableOf
+import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.virtual.VirtualPath
+import kotlinx.io.bytestring.ByteString
+import kotlinx.io.bytestring.encodeToByteString
 import kotlin.test.Test
 import kotlin.test.fail
 
@@ -47,5 +53,26 @@ class PosixPathConverterTest {
                     .getOrElse { fail("Can not create virtual path for `$realPath`") }
                 assertThat(virtualPath.toString()).isEqualTo(expectedVirtualPath)
             }
+    }
+
+    @Test
+    fun conversionReusesTheValidatedPathAndItsBytes() {
+        val bytes = "/tmp/файл".encodeToByteString()
+        val real = PosixRealPath.create(bytes).getOrElse { error(it) }
+
+        val virtual = PosixPathConverter.toVirtualPath(real).getOrElse { error(it) }
+        val converted = PosixPathConverter.toRealPath(virtual).getOrElse { error(it) }
+
+        assertThat(converted.utf8Bytes).isSameInstanceAs(bytes)
+        assertThat(converted.kString).isSameInstanceAs(real.kString)
+    }
+
+    @Test
+    fun malformedPosixBytesAreRejected() {
+        val bytes = ByteString(byteArrayOf(97, -1, 98))
+
+        val path = PosixRealPath.create(bytes)
+
+        assertThat(path.leftOrNull()).isNotNull().isInstanceOf<PathError.InvalidPathFormat>()
     }
 }

@@ -10,27 +10,25 @@ import arrow.core.Either
 import arrow.core.flatMap
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.wasi.preview1.type.Errno
-import at.released.weh.wasi.preview1.type.Size
 import at.released.weh.wasm.core.IntWasmPtr
 import at.released.weh.wasm.core.WasmPtr
 import at.released.weh.wasm.core.memory.ReadOnlyMemory
-import at.released.weh.wasm.core.memory.sourceWithMaxSize
-import kotlinx.io.Buffer
+import at.released.weh.wasm.core.memory.WASM_MEMORY_PAGE_SIZE
 import kotlinx.io.EOFException
 import kotlinx.io.IOException
-import kotlinx.io.buffered
-import kotlinx.io.bytestring.decodeToString
-import kotlinx.io.readByteString
-import kotlinx.io.write
-import kotlinx.io.writeString
 
 internal fun ReadOnlyMemory.readPathString(
     @IntWasmPtr(Byte::class) path: WasmPtr,
     pathSize: Int,
 ): Either<Errno, VirtualPath> = Either.catch {
-    sourceWithMaxSize(path, pathSize).buffered().use {
-        it.readByteString(pathSize).decodeToString()
+    require(pathSize >= 0)
+    // A guest can supply a large length for a tiny memory. Probe the end before allocating a large array.
+    if (pathSize > WASM_MEMORY_PAGE_SIZE) {
+        val lastByte = path.toUInt().toLong() + pathSize - 1
+        require(lastByte <= UInt.MAX_VALUE.toLong())
+        readI8(lastByte.toInt())
     }
+    ByteArray(pathSize).also { read(path, it) }
 }.mapLeft {
     when (it) {
         is IllegalArgumentException, is IllegalStateException -> Errno.INVAL
@@ -38,20 +36,6 @@ internal fun ReadOnlyMemory.readPathString(
         is EOFException -> Errno.IO
         else -> Errno.FAULT
     }
-}.flatMap { pathString ->
-    VirtualPath.create(pathString).mapLeft { _ -> Errno.INVAL }
-}
-
-/**
- * The size of the binary representation of the WASI file system path.
- * This encoded string is not null-terminated.
- */
-internal fun VirtualPath.encodedLength(): Size = this.utf8SizeBytes
-
-internal fun VirtualPath.encodeToBuffer(): Buffer = Buffer().also { buffer ->
-    buffer.write(this.utf8Bytes)
-}
-
-internal fun String.encodeToBuffer(): Buffer = Buffer().also { buffer ->
-    buffer.writeString(this)
+}.flatMap { bytes ->
+    VirtualPath.decodeOwnedUtf8(bytes).mapLeft { Errno.INVAL }
 }
