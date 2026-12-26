@@ -44,7 +44,7 @@ public class WasiSuiteTestExecutor(
 
     public fun runTest() {
         val wasmBytes = readWasm()
-        val arguments = readArguments()
+        val arguments = readArguments().withPlatformDefaults()
 
         // Each test gets a writable copy of its fixtures, mounted at the guest's root.
         arguments.root?.let {
@@ -90,7 +90,7 @@ public class WasiSuiteTestExecutor(
     private fun setupHost(
         arguments: WasiTestsuiteArguments,
     ): EmbedderHost = EmbedderHost {
-        logger = logger
+        logger = this@WasiSuiteTestExecutor.logger
         commandArgs = CommandArgsProvider { listOf("testproc") + arguments.args }
         systemEnv = SystemEnvProvider(arguments::env)
         stdout = testStdout

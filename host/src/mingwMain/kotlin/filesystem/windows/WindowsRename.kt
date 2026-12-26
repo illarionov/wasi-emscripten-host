@@ -56,8 +56,8 @@ import at.released.weh.filesystem.windows.win32api.close
 import at.released.weh.filesystem.windows.win32api.errorcode.Win32ErrorCode
 import at.released.weh.filesystem.windows.win32api.fileinfo.FileAttributeTagInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
+import at.released.weh.filesystem.windows.win32api.fileinfo.getFileIdInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.setFileBasicInfo
-import at.released.weh.filesystem.windows.win32api.fileinfo.setFileDispositionInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.setFileRenameInfo
 import at.released.weh.filesystem.windows.win32api.filepath.GetFinalPathError
 import at.released.weh.filesystem.windows.win32api.filepath.getFinalPath
@@ -140,12 +140,15 @@ internal class WindowsRename(
                     if (!sourceType.fileAttributes.isDirectory || sourceType.isSymlink) {
                         raise(PathIsDirectory("Can not rename non-directory to directory"))
                     }
+                    val sourceId = handle.getFileIdInfo().getOrNull()
+                    if (sourceId != null && sourceId == dstHandle?.getFileIdInfo()?.getOrNull()) {
+                        return@either Unit
+                    }
                     if (!destinationType.isEmpty) {
                         raise(DirectoryNotEmpty("Can not overwrite non-empty directory"))
                     }
-                    dstHandle?.setFileDispositionInfo(true)
-                        ?.mapLeft(::setFileErrorToRenameError)
-                        ?.bind()
+                    // FileRenameInfo cannot replace an existing directory atomically.
+                    raise(NotSupported("Atomic replacement of an existing directory is not supported"))
                 }
 
                 SymlinkToDirectory -> if (!sourceType.fileAttributes.isDirectory || !sourceType.isSymlink) {
