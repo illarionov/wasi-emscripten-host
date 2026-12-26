@@ -68,13 +68,13 @@ import kotlinx.atomicfu.locks.ReentrantLock
 import kotlinx.atomicfu.locks.withLock
 import kotlinx.io.IOException
 
-internal class StdioFileFdResource(
-    val sourceProvider: StdioSource.Provider,
-    val sinkProvider: StdioSink.Provider,
+internal class StdioFileFdResource private constructor(
+    private val sourceProvider: StdioSource.Provider,
+    private val sinkProvider: StdioSink.Provider,
+    private var openDescriptors: Int,
 ) : FdResource {
     private val writeLock: ReentrantLock = ReentrantLock()
     private val readLock: ReentrantLock = ReentrantLock()
-    private var isOpen: Boolean = true
     private var source: StdioSource? = null
     private var sink: StdioSink? = null
 
@@ -181,7 +181,7 @@ internal class StdioFileFdResource(
     }
 
     private fun getOrOpenSinkUnsafe(): Either<StdioReadWriteError, StdioSink> {
-        if (!isOpen) {
+        if (openDescriptors == 0) {
             return Closed("Stdio file descriptor is closed").left()
         }
 
@@ -199,7 +199,7 @@ internal class StdioFileFdResource(
     }
 
     private fun getOrOpenSourceUnsafe(): Either<StdioReadWriteError, StdioSource> {
-        if (!isOpen) {
+        if (openDescriptors == 0) {
             return Closed("Stdio file descriptor is closed").left()
         }
 
@@ -218,23 +218,28 @@ internal class StdioFileFdResource(
 
     override fun close(): Either<CloseError, Unit> {
         val activeSources = writeLock.withLock {
-            readLock.withLock {
-                if (!isOpen) {
-                    return Unit.right()
+            readLock.withLock releaseDescriptor@{
+                if (openDescriptors == 0) {
+                    return@releaseDescriptor null
                 }
-                isOpen = false
-                val activeSources = Pair(source, sink)
-                source = null
-                sink = null
-                activeSources
+                openDescriptors -= 1
+                if (openDescriptors > 0) {
+                    return@releaseDescriptor null
+                }
+                Pair(source, sink).also {
+                    source = null
+                    sink = null
+                }
             }
-        }
+        } ?: return Unit.right()
 
         val sourceCloseStatus: Either<Throwable, Unit> = Either.catch {
             activeSources.first?.close()
         }
         val sinkCloseStatus: Either<Throwable, Unit> = Either.catch {
-            activeSources.second?.close()
+            if (activeSources.second !== activeSources.first) {
+                activeSources.second?.close()
+            }
         }
         return Either
             .zipOrAccumulate(sourceCloseStatus, sinkCloseStatus, { _, _ -> })
@@ -275,14 +280,17 @@ internal class StdioFileFdResource(
     companion object {
         const val STDIO_FD_RIGHTS: FdRights = FD_DATASYNC or FD_READ or FD_SYNC or FD_WRITE
 
-        fun StandardInputOutput.toFileDescriptorMap(): Map<FileDescriptor, FdResource> {
+        fun StandardInputOutput.toFileDescriptorMap(): Map<FileDescriptor, StdioFileFdResource> {
+            // Both descriptor slots own a reference to the bidirectional console.
             val stdInStdOut = StdioFileFdResource(
                 sourceProvider = this.stdinProvider,
                 sinkProvider = this.stdoutProvider,
+                openDescriptors = 2,
             )
             val stdErr = StdioFileFdResource(
                 sourceProvider = StdioSource.Provider(::ExhaustedRawSource),
                 sinkProvider = this.stderrProvider,
+                openDescriptors = 1,
             )
             return mapOf(
                 WASI_STDIN_FD to stdInStdOut,
