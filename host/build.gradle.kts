@@ -55,11 +55,17 @@ kotlin {
     }
 
     sourceSets {
-        val appleAndLinuxMain by creating {
+        val appleAndLinuxMain = create("appleAndLinuxMain") {
             dependsOn(nativeMain.get())
         }
         appleMain.get().dependsOn(appleAndLinuxMain)
         linuxMain.get().dependsOn(appleAndLinuxMain)
+
+        val appleAndLinuxTest = create("appleAndLinuxTest") {
+            dependsOn(nativeTest.get())
+        }
+        appleTest.get().dependsOn(appleAndLinuxTest)
+        linuxTest.get().dependsOn(appleAndLinuxTest)
 
         commonMain.dependencies {
             api(projects.commonApi)

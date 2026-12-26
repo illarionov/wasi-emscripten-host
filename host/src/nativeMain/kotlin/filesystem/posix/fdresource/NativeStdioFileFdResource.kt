@@ -33,7 +33,7 @@ internal class NativeStdioFileFdResource(
             FileDescriptorEventType.READ -> stdioResource.getOrOpenSource()
             FileDescriptorEventType.WRITE -> stdioResource.getOrOpenSink()
         }.fold(
-            ifLeft = { (-1).right() },
+            ifLeft = { NOT_SUPPORTED_ERROR },
             ifRight = { source ->
                 if (source is StdioWithPollableFileDescriptor) {
                     source.pollableFileDescriptor.right()

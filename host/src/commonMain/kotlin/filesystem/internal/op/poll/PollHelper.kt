@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,13 +12,17 @@ import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.Interrupted
+import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.NonblockingPollError
+import at.released.weh.filesystem.error.NotSupported
 import at.released.weh.filesystem.error.PollError
 import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.FileSystemErrno
 import at.released.weh.filesystem.model.FileSystemErrno.BADF
+import at.released.weh.filesystem.model.FileSystemErrno.INTR
 import at.released.weh.filesystem.model.FileSystemErrno.INVAL
+import at.released.weh.filesystem.model.FileSystemErrno.NOTSUP
 import at.released.weh.filesystem.model.FileSystemErrno.SUCCESS
 import at.released.weh.filesystem.op.poll.Event
 import at.released.weh.filesystem.op.poll.Event.ClockEvent
@@ -85,18 +89,13 @@ internal class PollHelper(
         clockSubscriptions: List<ClockSubscription>,
     ): Either<PollError, List<Event>> {
         val minTimeoutSubscription: ClockSubscription? = clockSubscriptions.minByOrNull { it.timeout.timeoutNs }
-        val waitNs = minTimeoutSubscription?.timeout?.timeoutNs ?: Long.MAX_VALUE
-
-        // Always use monotonic clock
-        val start = monotonicClock.getTimeMarkNanoseconds()
-        val end = start + waitNs
-        var current = start
-        var lastSleepResult: FileSystemErrno = SUCCESS
-        while (current < end) {
-            val timeout = (end - current).coerceAtMost(POLL_PERIOD_NS)
-            val result = nanosleep(MONOTONIC, timeout).fold(::identity) { SUCCESS }
-            if (result != SUCCESS) {
-                break
+        val wait = PollWait(minTimeoutSubscription?.timeout?.timeoutNs, monotonicClock)
+        var remainingNs = wait.remainingNs()
+        while (remainingNs != 0L) {
+            val timeout = remainingNs?.coerceAtMost(POLL_PERIOD_NS) ?: POLL_PERIOD_NS
+            val error = nanosleep(MONOTONIC, timeout).leftOrNull()
+            if (error != null) {
+                return failedPollWait(minTimeoutSubscription, error)
             }
 
             val events = fdsToWait.mapNotNull { (subscription, resource) ->
@@ -114,14 +113,10 @@ internal class PollHelper(
             if (events.isNotEmpty()) {
                 return events.right()
             }
-            current = monotonicClock.getTimeMarkNanoseconds()
+            remainingNs = wait.remainingNs()
         }
 
-        return if (minTimeoutSubscription != null) {
-            listOf(ClockEvent(lastSleepResult, minTimeoutSubscription.userdata)).right()
-        } else {
-            Interrupted("Timeout").left()
-        }
+        return listOf(checkNotNull(minTimeoutSubscription).toEvent()).right()
     }
 
     internal fun waitNearestTimer(
@@ -138,6 +133,40 @@ internal class PollHelper(
         val clockSubscriptions: List<ClockSubscription>,
         val events: List<Event>,
     )
+}
+
+internal class PollWait(
+    private val timeoutNs: Long?,
+    private val monotonicClock: MonotonicClock,
+) {
+    private val start = if (timeoutNs != null) monotonicClock.getTimeMarkNanoseconds() else 0L
+
+    fun remainingNs(): Long? {
+        val timeout = timeoutNs ?: return null
+
+        // The difference stays valid across a clock rollover for intervals up to Long.MAX_VALUE.
+        val elapsed = monotonicClock.getTimeMarkNanoseconds() - start
+
+        return if (elapsed in 0..<timeout) {
+            timeout - elapsed
+        } else {
+            0L
+        }
+    }
+}
+
+internal fun failedPollWait(
+    timer: ClockSubscription?,
+    errno: FileSystemErrno,
+): Either<PollError, List<Event>> {
+    if (timer != null) {
+        return listOf(timer.toEvent(errno)).right()
+    }
+    return when (errno) {
+        INTR -> Interrupted("Poll wait interrupted")
+        NOTSUP -> NotSupported("Poll wait not supported")
+        else -> InvalidArgument("Poll wait failed: $errno")
+    }.left()
 }
 
 internal fun getMinimalTimeoutOrNull(

@@ -9,19 +9,19 @@ package at.released.weh.filesystem.posix.poll
 import arrow.core.Either
 import arrow.core.EitherNel
 import arrow.core.identity
-import arrow.core.left
 import arrow.core.mapOrAccumulate
 import arrow.core.right
 import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.CloseError
-import at.released.weh.filesystem.error.Interrupted
 import at.released.weh.filesystem.error.PollError
 import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.internal.op.poll.POLL_PERIOD_NS
+import at.released.weh.filesystem.internal.op.poll.PollWait
+import at.released.weh.filesystem.internal.op.poll.failedPollWait
 import at.released.weh.filesystem.model.FileSystemErrno
-import at.released.weh.filesystem.model.FileSystemErrno.SUCCESS
+import at.released.weh.filesystem.model.FileSystemErrno.INTR
+import at.released.weh.filesystem.model.FileSystemErrno.INVAL
 import at.released.weh.filesystem.op.poll.Event
-import at.released.weh.filesystem.op.poll.Event.ClockEvent
 import at.released.weh.filesystem.op.poll.FileDescriptorEventType
 import at.released.weh.filesystem.op.poll.Subscription
 import at.released.weh.filesystem.op.poll.Subscription.ClockSubscription
@@ -37,8 +37,10 @@ import kotlinx.cinterop.MemScope
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import platform.posix.EINTR
 import platform.posix.POLLIN
 import platform.posix.POLLOUT
+import platform.posix.errno
 import platform.posix.pollfd
 import kotlin.experimental.and
 
@@ -51,7 +53,7 @@ internal class PosixPollHelper(
         nanoseconds: Long,
     ) -> Either<FileSystemErrno, Unit>,
 ) {
-    @Suppress("MagicNumber")
+    @Suppress("MagicNumber", "ReturnCount")
     internal fun pollSubscriptions(
         pollable: List<PollableSubscription>,
         nonPollable: List<NonPollableSubscription>,
@@ -62,45 +64,43 @@ internal class PosixPollHelper(
             return nonPollableEvents.right()
         }
 
-        val totalWaitNs = minTimeout?.first ?: Long.MAX_VALUE
-        val isOneOff = nonPollable.isEmpty()
-        val pollPeriodNs = if (isOneOff) {
-            totalWaitNs
-        } else {
-            totalWaitNs.coerceAtMost(POLL_PERIOD_NS)
-        }
+        val wait = PollWait(minTimeout?.first, monotonicClock)
+        var remainingNs = wait.remainingNs()
 
-        // Always use monotonic clock
-        val start = monotonicClock.getTimeMarkNanoseconds()
-        val endTime = start + totalWaitNs
-        var currentTime = start
-        var lastSleepResult: FileSystemErrno = SUCCESS
-
-        memScoped {
+        return memScoped {
             val pollFds = allocPollFds(pollable)
-            while (currentTime < endTime) {
-                val timeoutNs = (endTime - currentTime).coerceAtMost(pollPeriodNs)
-                val timeoutMs = ((timeoutNs + 1_000_001) / 1000_000).toInt()
+            while (remainingNs != 0L) {
+                val timeoutNs = if (nonPollable.isEmpty()) {
+                    remainingNs
+                } else {
+                    remainingNs?.coerceAtMost(POLL_PERIOD_NS) ?: POLL_PERIOD_NS
+                }
 
                 val pollResult = if (pollable.isNotEmpty()) {
-                    nativePoll(pollFds, pollable.size, timeoutMs)
+                    val timeoutMs = timeoutNs?.let {
+                        ((it - 1) / 1_000_000 + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    } ?: -1
+                    nativePoll(pollFds, pollable.size, timeoutMs).also { result ->
+                        if (result < 0) {
+                            return failedPollWait(minTimeout?.second, if (errno == EINTR) INTR else INVAL)
+                        }
+                    }
                 } else {
-                    nanosleep(MONOTONIC, timeoutNs)
+                    nanosleep(MONOTONIC, timeoutNs ?: POLL_PERIOD_NS)
+                        .onLeft { error ->
+                            return failedPollWait(minTimeout?.second, error)
+                        }
                     0
                 }
                 val receivedEvents: List<Event> = readReceivedEvents(pollable, pollFds, pollResult)
                 val totalEvents = receivedEvents + nonPollable.collectEvents()
-                if (totalEvents.isNotEmpty() || isOneOff) {
+                if (totalEvents.isNotEmpty()) {
                     return totalEvents.right()
                 }
-                currentTime = monotonicClock.getTimeMarkNanoseconds()
+                remainingNs = wait.remainingNs()
             }
-        }
 
-        return if (minTimeout != null) {
-            listOf(ClockEvent(lastSleepResult, minTimeout.second.userdata)).right()
-        } else {
-            Interrupted("Timeout").left()
+            listOf(checkNotNull(minTimeout).second.toEvent()).right()
         }
     }
 
