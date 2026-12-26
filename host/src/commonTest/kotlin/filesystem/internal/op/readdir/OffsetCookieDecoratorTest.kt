@@ -6,15 +6,18 @@
 
 package at.released.weh.filesystem.internal.op.readdir
 
+import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.containsExactlyInAnyOrder
 import assertk.assertions.isEmpty
+import assertk.assertions.isInstanceOf
 import assertk.tableOf
 import at.released.weh.filesystem.model.Filetype.DIRECTORY
 import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.op.readdir.withCookie
 import at.released.weh.filesystem.test.fixtures.readdir.TestDirEntry.TEST_CURRENT_DIR_ENTRY
 import at.released.weh.filesystem.test.fixtures.readdir.TestDirEntry.TEST_PARENT_DIR_ENTRY
+import kotlinx.io.IOException
 import kotlin.test.Test
 
 class OffsetCookieDecoratorTest {
@@ -46,6 +49,28 @@ class OffsetCookieDecoratorTest {
         val files: List<DirEntry> = iterator.asSequence().toList()
 
         assertThat(files).isEmpty()
+    }
+
+    @Test
+    fun start_offset_propagates_read_errors() {
+        @Suppress("IteratorNotThrowingNoSuchElementException")
+        val delegate = object : Iterator<DirEntry> {
+            private var firstEntry = true
+
+            override fun hasNext(): Boolean = true
+
+            override fun next(): DirEntry {
+                if (!firstEntry) {
+                    throw IOException("Failed to read the second entry")
+                }
+                firstEntry = false
+                return TEST_CURRENT_DIR_ENTRY
+            }
+        }
+        val iterator = OffsetCookieDecorator(delegate, startOffset = 3)
+
+        // The error while replaying the prefix reaches the caller.
+        assertFailure { iterator.hasNext() }.isInstanceOf<IOException>()
     }
 
     @Test

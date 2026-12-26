@@ -7,17 +7,25 @@
 package at.released.weh.wasi.preview1.function
 
 import arrow.core.getOrElse
+import arrow.core.right
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isTrue
 import at.released.weh.filesystem.model.Filetype.REGULAR_FILE
 import at.released.weh.filesystem.op.readdir.DirEntry
+import at.released.weh.filesystem.op.readdir.DirEntrySequence
+import at.released.weh.filesystem.op.readdir.ReadDirFd
+import at.released.weh.filesystem.test.fixtures.TestFileSystem
 import at.released.weh.filesystem.test.fixtures.readdir.TestDirEntry.TEST_CURRENT_DIR_ENTRY
 import at.released.weh.filesystem.test.fixtures.readdir.TestDirEntry.TEST_PARENT_DIR_ENTRY
+import at.released.weh.host.test.fixtures.TestEmbedderHost
 import at.released.weh.wasi.preview1.ext.DIRENT_PACKED_SIZE
 import at.released.weh.wasi.preview1.function.FdReaddirFunctionHandle.Companion.packDirEntriesToMemory
+import at.released.weh.wasi.preview1.type.Errno.IO
 import at.released.weh.wasi.preview1.type.Filetype
 import at.released.weh.wasm.core.test.fixtures.TestMemory
 import kotlinx.io.Buffer
+import kotlinx.io.IOException
 import kotlinx.io.bytestring.decodeToString
 import kotlinx.io.readByteString
 import kotlinx.io.readIntLe
@@ -25,6 +33,33 @@ import kotlinx.io.readLongLe
 import kotlin.test.Test
 
 public class FdReaddirFunctionHandleTest {
+    @Test
+    fun read_error_while_resuming_returns_io_and_closes_the_sequence() {
+        var closed = false
+        val entries = object : DirEntrySequence {
+            override fun iterator(): Iterator<DirEntry> = sequence<DirEntry> {
+                throw IOException("Failed to resume directory scan")
+            }.iterator()
+
+            override fun close() {
+                closed = true
+            }
+
+            override fun toString(): String = "Failing directory sequence"
+        }
+        val fileSystem = TestFileSystem().apply {
+            onOperation(ReadDirFd) { entries.right() }
+        }
+        val handle = FdReaddirFunctionHandle(TestEmbedderHost(fileSystem = fileSystem))
+        val memory = TestMemory(128)
+
+        val errno = handle.execute(memory, fd = 5, bufAddr = 0, bufLen = 64, cookie = 3, expectedSizeAddr = 64)
+
+        // WASI reports the read failure and releases the directory sequence.
+        assertThat(errno).isEqualTo(IO)
+        assertThat(closed).isTrue()
+    }
+
     @Test
     fun packDirEntriesToMemory_should_pack_entries() {
         val testDirEntry = DirEntry(
