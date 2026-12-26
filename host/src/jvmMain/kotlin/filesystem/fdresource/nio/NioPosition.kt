@@ -59,14 +59,23 @@ public fun NioFileChannel.resolveWhencePosition(
     whence: Whence,
 ): Either<ChannelPositionError, Long> = when (whence) {
     Whence.SET -> offset.right()
-    Whence.CUR -> this.getPosition().map { it + offset }
+    Whence.CUR -> getPosition().flatMap { position -> addPositionOffset(position, offset) }
     Whence.END -> Either.catch {
-        channel.size() - offset
+        channel.size()
     }.mapLeft {
         when (it) {
             is ClosedChannelException -> ClosedChannel("Channel `$path` closed (${it.message})")
             is IOException -> ChannelPositionError.IoError("I/O error: ${it.message}")
             else -> throw IllegalStateException("Unexpected error", it)
         }
+    }.flatMap { size -> addPositionOffset(size, offset) }
+}
+
+private fun addPositionOffset(basePosition: Long, offset: Long): Either<ChannelPositionError, Long> {
+    // Channel positions and sizes are non-negative, so the sum can only overflow upwards.
+    return if (offset > Long.MAX_VALUE - basePosition) {
+        ChannelPositionError.Overflow("Position is out of range: $basePosition + $offset").left()
+    } else {
+        (basePosition + offset).right()
     }
 }

@@ -17,6 +17,7 @@ import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NoLock
+import at.released.weh.filesystem.error.Overflow
 import at.released.weh.filesystem.fdresource.FileLockKey
 import at.released.weh.filesystem.fdresource.NioFileFdResource
 import at.released.weh.filesystem.op.lock.Advisorylock
@@ -110,6 +111,7 @@ private fun ChannelPositionError.toAdvisoryLockError(): AdvisoryLockError = when
     is ChannelPositionError.ClosedChannel -> BadFileDescriptor(message)
     is ChannelPositionError.InvalidArgument -> InvalidArgument(message)
     is ChannelPositionError.IoError -> IoError(message)
+    is ChannelPositionError.Overflow -> Overflow(message)
 }
 
 private fun toAdvisoryLockError(error: Throwable): AdvisoryLockError {

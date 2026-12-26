@@ -115,6 +115,6 @@ public inline fun <R : Any> writeCatching(
 
 private fun toWriteError(error: ChannelPositionError): WriteError = when (error) {
     is ChannelPositionError.ClosedChannel -> IoError(error.message)
-    is ChannelPositionError.InvalidArgument -> InvalidArgument(error.message)
     is ChannelPositionError.IoError -> IoError(error.message)
+    is ChannelPositionError.InvalidArgument, is ChannelPositionError.Overflow -> InvalidArgument(error.message)
 }
