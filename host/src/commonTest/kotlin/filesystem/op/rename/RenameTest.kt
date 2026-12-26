@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -9,6 +9,7 @@ package at.released.weh.filesystem.op.rename
 import arrow.core.getOrElse
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNotNull
 import at.released.weh.filesystem.model.BaseDirectory.DirectoryFd
 import at.released.weh.filesystem.model.FdFlag.FD_APPEND
 import at.released.weh.filesystem.model.FileSystemErrno
@@ -255,12 +256,50 @@ class RenameTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    public fun rename_directory_to_empty_directory_should_succeed() {
+    public fun rename_to_own_subdirectory_preserves_both_paths() {
+        tempFolder.createTestDirectory("source")
+        val target = tempFolder.createTestDirectory("source/target")
+        tempFolder.createTestFile("source/data.txt", TEST_CONTENT)
+
+        val error = createTestFileSystem().use { fs ->
+            fs.execute(
+                Rename,
+                Rename(
+                    tempFolderDirectoryFd,
+                    "source".toVirtualPath(),
+                    tempFolderDirectoryFd,
+                    "source/target".toVirtualPath(),
+                ),
+            ).leftOrNull()
+        }
+
+        // Moving a directory into itself must leave the destination and the source contents intact.
+        assertThat(error).isNotNull()
+        assertThat(target).isDirectory()
+        assertThat(tempFolder.readFileContentToString("source/data.txt")).isEqualTo(TEST_CONTENT)
+    }
+
+    @Test
+    public fun rename_directory_to_itself_preserves_contents() {
+        val directory = tempFolder.createTestDirectory("source")
+        tempFolder.createTestFile("source/data.txt", TEST_CONTENT)
+        val path = directory.name.toVirtualPath()
+
+        createTestFileSystem().use { fs ->
+            fs.execute(Rename, Rename(tempFolderDirectoryFd, path, tempFolderDirectoryFd, path))
+                .onLeft { fail("Can not rename directory to itself: $it") }
+        }
+
+        assertThat(tempFolder.readFileContentToString("source/data.txt")).isEqualTo(TEST_CONTENT)
+    }
+
+    @Test
+    public fun rename_directory_to_empty_directory_requires_provider_support() {
         val srcDirectory = tempFolder.createTestDirectory("testdirectory")
         tempFolder.createTestFile("testdirectory/testfile.txt")
         val dstDirectory = tempFolder.createTestDirectory("dstDirectory")
 
-        createTestFileSystem().use { fileSystem ->
+        val result = createTestFileSystem().use { fileSystem ->
             fileSystem.execute(
                 Rename,
                 Rename(
@@ -270,10 +309,17 @@ class RenameTest : BaseFileSystemIntegrationTest() {
                     dstDirectory.name.toVirtualPath(),
                 ),
             )
-        }.onLeft { fail("Can not rename directory to empty directory directory: $it") }
+        }
 
         assertThat(dstDirectory).isDirectory()
-        assertThat(Path(dstDirectory, "testfile.txt")).isRegularFile()
+        if (result.leftOrNull()?.errno == FileSystemErrno.NOTSUP) {
+            assertThat(Path(srcDirectory, "testfile.txt")).isRegularFile()
+            assertThat(Path(dstDirectory, "testfile.txt")).isNotExists()
+        } else {
+            result.onLeft { fail("Can not rename directory to empty directory: $it") }
+            assertThat(Path(dstDirectory, "testfile.txt")).isRegularFile()
+            assertThat(srcDirectory).isNotExists()
+        }
     }
 
     @Test

@@ -21,6 +21,7 @@ public class NotSupported(
     OpenError,
     PollError,
     ReadError,
+    RenameError,
     SetTimestampError {
     override val errno: FileSystemErrno = FileSystemErrno.NOTSUP
 }

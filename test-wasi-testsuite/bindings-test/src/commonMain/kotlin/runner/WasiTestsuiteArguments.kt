@@ -6,6 +6,7 @@
 
 package at.released.weh.wasi.bindings.test.runner
 
+import at.released.weh.wasi.bindings.test.ext.isWindows
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -20,3 +21,13 @@ public data class WasiTestsuiteArguments(
     val stderr: String? = null,
     val stdout: String? = null,
 )
+
+internal fun WasiTestsuiteArguments.withPlatformDefaults(): WasiTestsuiteArguments {
+    // Only guests with a preopened root need filesystem flags. Other tests can require an empty environment.
+    if (root == null || !isWindows) {
+        return this
+    }
+
+    // Windows cannot atomically replace an existing directory. Let the suite verify the failure path.
+    return copy(env = mapOf("NO_RENAME_DIR_TO_EMPTY_DIR" to "1") + env)
+}
