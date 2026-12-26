@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,13 +10,16 @@ import arrow.core.getOrElse
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
+import at.released.weh.filesystem.model.FileSystemErrno.FBIG
 import at.released.weh.filesystem.model.Whence.CUR
 import at.released.weh.filesystem.model.Whence.SET
 import at.released.weh.filesystem.op.opencreate.Open
 import at.released.weh.filesystem.op.seek.SeekFd
 import at.released.weh.filesystem.testutil.BaseFileSystemIntegrationTest
+import at.released.weh.filesystem.testutil.TEST_CONTENT
 import at.released.weh.filesystem.testutil.createTestFile
 import at.released.weh.filesystem.testutil.op.createForTestFile
+import at.released.weh.filesystem.testutil.readFileContentToString
 import at.released.weh.test.filesystem.assertions.fileSize
 import kotlinx.io.buffered
 import kotlinx.io.files.SystemFileSystem
@@ -90,5 +93,26 @@ class FallocateTest : BaseFileSystemIntegrationTest() {
         }
 
         assertThat(testFile).fileSize().isEqualTo(200)
+    }
+
+    @Test
+    fun fallocate_with_overflowing_end_preserves_file_and_position() {
+        val testFile = tempFolder.createTestFile()
+        createTestFileSystem().use { fs ->
+            val fd = fs.execute(Open, Open.createForTestFile(testFile))
+                .getOrElse { fail("Open failed: $it") }
+            fs.execute(SeekFd, SeekFd(fd, 5, SET)).onLeft { fail("Initial seek failed: $it") }
+
+            // Reject an unrepresentable allocation end before making any changes.
+            val error = fs.execute(FallocateFd, FallocateFd(fd, Long.MAX_VALUE, 32)).leftOrNull()
+            assertThat(error?.errno).isEqualTo(FBIG)
+
+            val position = fs.execute(SeekFd, SeekFd(fd, 0, CUR))
+                .getOrElse { fail("Can not get current position: $it") }
+            assertThat(position).isEqualTo(5L)
+        }
+
+        assertThat(testFile).fileSize().isEqualTo(TEST_CONTENT.encodeToByteArray().size.toLong())
+        assertThat(tempFolder.readFileContentToString()).isEqualTo(TEST_CONTENT)
     }
 }

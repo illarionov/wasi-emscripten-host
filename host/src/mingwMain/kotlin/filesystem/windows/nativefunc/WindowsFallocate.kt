@@ -20,6 +20,7 @@ import at.released.weh.filesystem.error.NotCapable
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.TooManySymbolicLinks
+import at.released.weh.filesystem.op.fallocate.fallocateEndPosition
 import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.windows.nativefunc.readwrite.writeDoNotChangePosition
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileStandardInfo
@@ -27,18 +28,12 @@ import at.released.weh.filesystem.windows.win32api.fileinfo.setFileAllocationSiz
 import platform.windows.HANDLE
 
 internal fun HANDLE.fallocate(offset: Long, length: Long): Either<FallocateError, Unit> = either {
-    if (offset < 0) {
-        raise(InvalidArgument("Incorrect offset $offset"))
-    }
-    if (length <= 0) {
-        raise(InvalidArgument("Incorrect length $length"))
-    }
+    val newFileSize = fallocateEndPosition(offset, length).bind()
 
     val standardInfo = getFileStandardInfo().mapLeft(StatError::toFallocateError).bind()
 
     val fileSize = standardInfo.endOfFile
 
-    val newFileSize = (offset + length).coerceAtLeast(fileSize)
     if (newFileSize > fileSize) {
         if (newFileSize > standardInfo.allocationSize) {
             setFileAllocationSize(newFileSize).bind()

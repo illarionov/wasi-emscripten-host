@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -27,6 +27,7 @@ import at.released.weh.filesystem.error.Pipe
 import at.released.weh.filesystem.error.ReadOnlyFileSystem
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.WriteError
+import at.released.weh.filesystem.op.fallocate.fallocateEndPosition
 import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.stat.StructStat
@@ -57,16 +58,11 @@ internal fun appleFallocate(
     offset: Long,
     length: Long,
 ): Either<FallocateError, Unit> = either {
-    if (offset < 0) {
-        raise(InvalidArgument("Incorrect offset $offset"))
-    }
-    if (length <= 0) {
-        raise(InvalidArgument("Incorrect length $length"))
-    }
+    val endPosition = fallocateEndPosition(offset, length).bind()
 
     val fileSize = appleStatFd(fd.fd).map(StructStat::size).mapLeft(StatError::toFallocateError).bind()
 
-    val appendBytes: Long = (offset + length - fileSize).coerceAtLeast(0)
+    val appendBytes = endPosition - fileSize
     if (appendBytes > 0) {
         val preallocatedOrErrno = preallocate(fd.fd, appendBytes)
         when {
@@ -79,7 +75,7 @@ internal fun appleFallocate(
         appleWrite(
             fd,
             listOf(FileSystemByteBuffer(ByteArray(1))),
-            ReadWriteStrategy.Position(appendBytes + fileSize - 1),
+            ReadWriteStrategy.Position(endPosition - 1),
         ).mapLeft { it.toFallocateError() }.bind()
     }
 }
