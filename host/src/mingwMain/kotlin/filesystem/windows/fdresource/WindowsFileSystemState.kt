@@ -80,21 +80,18 @@ internal class WindowsFileSystemState private constructor(
         return block(resource)
     }
 
+    @Suppress("ReturnCount")
     fun renumber(
         @IntFileDescriptor fromFd: FileDescriptor,
         @IntFileDescriptor toFd: FileDescriptor,
     ): Either<BadFileDescriptor, Unit> {
         var toResource: FdResource? = null
         fdsLock.withLock {
-            val fromResource = fileDescriptors[fromFd]
-            toResource = fileDescriptors[toFd]
-
-            if (fromResource == null) {
-                return BadFileDescriptor("Incorrect fromFd").left()
+            val fromResource = fileDescriptors[fromFd] ?: return BadFileDescriptor("Incorrect fromFd").left()
+            if (fromFd == toFd) {
+                return Unit.right()
             }
-            if (toResource == null) {
-                return BadFileDescriptor("Incorrect toFd").left()
-            }
+            toResource = fileDescriptors[toFd] ?: return return BadFileDescriptor("Incorrect toFd").left()
 
             fileDescriptors.release(fromFd).onLeft { error("Unexpected error `$it`") }
             fileDescriptors.release(toFd).onLeft { error("Unexpected error `$it`") }
