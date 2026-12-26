@@ -8,7 +8,6 @@ package at.released.weh.filesystem.internal.op.readdir
 
 import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.op.readdir.withCookie
-import kotlinx.io.IOException
 
 /**
  * Adds offset as a directory cookie.
@@ -53,8 +52,6 @@ internal class OffsetCookieDecorator(
                     isComplete = true
                 }
             } catch (nse: NoSuchElementException) {
-                isComplete = true
-            } catch (ioe: IOException) {
                 isComplete = true
             }
         }
