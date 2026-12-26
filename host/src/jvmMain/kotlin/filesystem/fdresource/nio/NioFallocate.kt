@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,12 +7,14 @@
 package at.released.weh.filesystem.fdresource.nio
 
 import arrow.core.Either
+import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FallocateError
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
+import at.released.weh.filesystem.op.fallocate.fallocateEndPosition
 import java.io.IOException
 import java.nio.Buffer
 import java.nio.ByteBuffer
@@ -23,24 +25,9 @@ internal fun NioFileChannel.nioFallocate(
     offset: Long,
     length: Long,
 ): Either<FallocateError, Unit> {
-    if (offset < 0) {
-        return InvalidArgument("Incorrect offset $offset").left()
-    }
-    if (length <= 0) {
-        return InvalidArgument("Incorrect length $length").left()
-    }
-
-    val startPosition: Long
-    val appendBytes: Long
-
-    val fileSize = this.channel.size()
-    if (offset < fileSize) {
-        startPosition = fileSize
-        appendBytes = length - (fileSize - offset)
-    } else {
-        startPosition = offset
-        appendBytes = length
-    }
+    val endPosition = fallocateEndPosition(offset, length).getOrElse { return it.left() }
+    val startPosition = maxOf(offset, channel.size())
+    val appendBytes = endPosition - startPosition
     return if (appendBytes > 0) {
         Either.catch {
             extendPreTouch(appendBytes, startPosition)
