@@ -105,21 +105,18 @@ internal class NioFileSystemState private constructor(
         return resource?.let { it as NioFdResource }
     }
 
+    @Suppress("ReturnCount")
     fun renumber(
         @IntFileDescriptor fromFd: FileDescriptor,
         @IntFileDescriptor toFd: FileDescriptor,
     ): Either<BadFileDescriptor, Unit> {
         val toResource: FdResource?
         fdsLock.withLock {
-            val fromResource = fileDescriptors[fromFd]
-            toResource = fileDescriptors[toFd]
-
-            if (fromResource == null) {
-                return BadFileDescriptor("Incorrect fromFd").left()
+            val fromResource = fileDescriptors[fromFd] ?: return BadFileDescriptor("Incorrect fromFd").left()
+            if (fromFd == toFd) {
+                return Unit.right()
             }
-            if (toResource == null) {
-                return BadFileDescriptor("Incorrect toFd").left()
-            }
+            toResource = fileDescriptors[toFd] ?: return BadFileDescriptor("Incorrect toFd").left()
 
             fileDescriptors.release(fromFd).onLeft { error("Unexpected error `$it`") }
             fileDescriptors.release(toFd).onLeft { error("Unexpected error `$it`") }
