@@ -33,7 +33,7 @@ public class PathCreateDirectoryFunctionHandle(
         @Suppress("MagicNumber")
         return host.fileSystem.execute(
             Mkdir,
-            Mkdir(virtualPath, BaseDirectory.DirectoryFd(fd), 0b111_111_111, false),
+            Mkdir(virtualPath, BaseDirectory.DirectoryFd(fd), 0b111_111_111),
         ).foldToErrno()
     }
 }
