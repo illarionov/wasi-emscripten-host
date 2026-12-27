@@ -126,6 +126,7 @@ private fun WriteError.toFallocateError(): FallocateError = when (this) {
     is NoBufferSpace -> NoSpace(this.message)
     is NoSpace -> this
     is NotCapable -> IoError(this.message)
+    is NotSupported -> this
     is Nxio -> IoError(this.message)
     is PermissionDenied -> IoError(this.message)
     is Pipe -> IoError(this.message)

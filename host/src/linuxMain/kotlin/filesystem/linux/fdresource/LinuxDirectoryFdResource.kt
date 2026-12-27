@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -13,7 +13,6 @@ import at.released.weh.filesystem.error.FdAttributesError
 import at.released.weh.filesystem.error.SetTimestampError
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.internal.fdresource.FdResource
-import at.released.weh.filesystem.linux.ext.linuxFd
 import at.released.weh.filesystem.linux.native.linuxChmodFd
 import at.released.weh.filesystem.linux.native.linuxChownFd
 import at.released.weh.filesystem.linux.native.linuxFdAttributes
@@ -31,7 +30,7 @@ internal class LinuxDirectoryFdResource(
         return linuxFdAttributes(channel.nativeFd, channel.rights)
     }
 
-    override fun stat(): Either<StatError, StructStat> = linuxStatFd(channel.nativeFd.linuxFd)
+    override fun stat(): Either<StatError, StructStat> = linuxStatFd(channel.nativeFd)
 
     override fun chmod(mode: Int): Either<ChmodError, Unit> = linuxChmodFd(channel.nativeFd, mode)
 

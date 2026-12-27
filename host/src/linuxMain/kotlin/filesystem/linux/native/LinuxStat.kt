@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -16,11 +16,15 @@ import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.TooManySymbolicLinks
-import at.released.weh.filesystem.linux.ext.linuxFd
+import at.released.weh.filesystem.model.Filetype
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.filesystem.path.real.posix.PosixRealPath
 import at.released.weh.filesystem.posix.NativeDirectoryFd
-import at.released.weh.host.platform.linux.AT_SYMLINK_NOFOLLOW
+import at.released.weh.filesystem.posix.NativeFileFd
+import at.released.weh.filesystem.posix.ext.posixModeTypeToFiletype
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import platform.posix.EACCES
 import platform.posix.EBADF
 import platform.posix.EINVAL
@@ -29,11 +33,14 @@ import platform.posix.ENAMETOOLONG
 import platform.posix.ENOENT
 import platform.posix.ENOMEM
 import platform.posix.ENOTDIR
+import platform.posix.errno
+import platform.posix.fstat
+import platform.posix.stat
 
 internal expect fun platformFstatat(
-    dirfd: Int,
+    baseDirectoryFd: NativeDirectoryFd,
     path: PosixRealPath,
-    statFlags: Int,
+    followSymlinks: Boolean,
 ): Either<Int, StructStat>
 
 internal expect fun platformFstatFd(fd: Int): Either<Int, StructStat>
@@ -42,41 +49,38 @@ internal fun linuxStat(
     baseDirectoryFd: NativeDirectoryFd,
     path: PosixRealPath,
     followSymlinks: Boolean,
-): Either<StatError, StructStat> {
-    return platformFstatat(
-        baseDirectoryFd.linuxFd,
-        path,
-        getStatFlags(followSymlinks),
-    ).mapLeft {
-        it.errnoToStatError()
+): Either<StatError, StructStat> =
+    platformFstatat(baseDirectoryFd, path, followSymlinks).mapLeft(Int::errnoToStatError)
+
+internal fun linuxStatFd(fd: NativeDirectoryFd): Either<StatError, StructStat> {
+    require(fd != NativeDirectoryFd.CURRENT_WORKING_DIRECTORY)
+    return linuxFstat(fd.raw)
+}
+
+internal fun linuxStatFd(fd: NativeFileFd): Either<StatError, StructStat> = linuxFstat(fd.fd)
+
+internal fun linuxStatFd(fd: LinuxPathFd): Either<StatError, StructStat> = linuxFstat(fd.raw)
+
+/** Reads only the file type, avoiding conversion of the full stat buffer to [StructStat]. */
+internal inline fun linuxFstatType(fd: Int, onError: (StatError) -> Nothing): Filetype = memScoped {
+    val buf = alloc<stat>()
+    if (fstat(fd, buf.ptr) != 0) {
+        onError(errno.errnoToStatError())
     }
+    posixModeTypeToFiletype(buf.st_mode)
 }
 
-internal fun linuxStatFd(
-    fd: Int,
-): Either<StatError, StructStat> {
-    return platformFstatFd(fd).mapLeft(Int::errnoToStatFdError)
-}
-
-private fun getStatFlags(followSymlinks: Boolean): Int = if (followSymlinks) {
-    0
-} else {
-    AT_SYMLINK_NOFOLLOW
-}
+private fun linuxFstat(fd: Int): Either<StatError, StructStat> =
+    platformFstatFd(fd).mapLeft(Int::errnoToStatError)
 
 private fun Int.errnoToStatError(): StatError = when (this) {
-    EACCES, EBADF, ENOMEM -> this.errnoToStatFdError()
+    EACCES -> AccessDenied("Access denied")
+    EBADF -> BadFileDescriptor("Bad file descriptor")
     EINVAL -> InvalidArgument("Invalid argument")
     ELOOP -> TooManySymbolicLinks("Too many symlinks while resolving request")
     ENAMETOOLONG -> NameTooLong("Name too long while resolving request")
     ENOENT -> NoEntry("Component of request path does not exist")
-    ENOTDIR -> NotDirectory("Not a directory")
-    else -> InvalidArgument("Error `$this`")
-}
-
-private fun Int.errnoToStatFdError(): StatError = when (this) {
-    EACCES -> AccessDenied("Access denied")
-    EBADF -> BadFileDescriptor("Bad file descriptor")
     ENOMEM -> IoError("No memory")
+    ENOTDIR -> NotDirectory("Not a directory")
     else -> InvalidArgument("Error `$this`")
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -24,10 +24,9 @@ import at.released.weh.filesystem.linux.ext.linuxFd
 import at.released.weh.filesystem.path.real.posix.PosixRealPath
 import at.released.weh.filesystem.posix.NativeDirectoryFd
 import at.released.weh.filesystem.posix.NativeFileFd
-import at.released.weh.host.platform.linux.AT_SYMLINK_NOFOLLOW
+import at.released.weh.host.platform.linux.AT_EMPTY_PATH
 import at.released.weh.host.platform.linux.UTIME_OMIT
 import at.released.weh.host.platform.linux.utimensat
-import kotlinx.cinterop.CArrayPointer
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
@@ -53,21 +52,26 @@ internal fun linuxSetTimestamp(
     atimeNanoseconds: Long?,
     mtimeNanoseconds: Long?,
     followSymlinks: Boolean,
-): Either<SetTimestampError, Unit> = memScoped {
-    val timespec: CArrayPointer<timespec> = allocArray(2)
-    timespec[0].set(atimeNanoseconds)
-    timespec[1].set(mtimeNanoseconds)
+): Either<SetTimestampError, Unit> {
+    // With two UTIME_OMIT values, utimensat skips lookup even for a missing path.
+    if (atimeNanoseconds == null && mtimeNanoseconds == null) {
+        return platformFstatat(baseDirectoryFd, path, followSymlinks).mapLeft(Int::errnoToSetTimestampError).map { }
+    }
+    return setTimes(atimeNanoseconds, mtimeNanoseconds) { times ->
+        utimensat(baseDirectoryFd.linuxFd, path.kString, times, linuxAtFlags(followSymlinks))
+    }
+}
 
-    val resultCode = utimensat(
-        baseDirectoryFd.linuxFd,
-        path.kString,
-        timespec,
-        getTimensatFlags(followSymlinks),
-    )
-    return if (resultCode == 0) {
-        Unit.right()
-    } else {
-        errno.errnoToSetTimestampError().left()
+internal fun linuxSetTimestamp(
+    fd: LinuxPathFd,
+    atimeNanoseconds: Long?,
+    mtimeNanoseconds: Long?,
+): Either<SetTimestampError, Unit> {
+    if (atimeNanoseconds == null && mtimeNanoseconds == null) {
+        return Unit.right()
+    }
+    return setTimes(atimeNanoseconds, mtimeNanoseconds) { times ->
+        utimensat(fd.raw, "", times, AT_EMPTY_PATH)
     }
 }
 
@@ -77,35 +81,30 @@ internal fun linuxSetTimestamp(
     mtimeNanoseconds: Long?,
 ): Either<SetTimestampError, Unit> {
     require(fd != NativeDirectoryFd.CURRENT_WORKING_DIRECTORY)
-    return linuxSetTimestamp(NativeFileFd(fd.raw), atimeNanoseconds, mtimeNanoseconds)
+    return setTimes(atimeNanoseconds, mtimeNanoseconds) { times -> futimens(fd.raw, times) }
 }
 
 internal fun linuxSetTimestamp(
     fd: NativeFileFd,
     atimeNanoseconds: Long?,
     mtimeNanoseconds: Long?,
-): Either<SetTimestampError, Unit> = memScoped {
-    val timespec: CPointer<timespec> = allocArray(2)
-    timespec[0].set(atimeNanoseconds)
-    timespec[1].set(mtimeNanoseconds)
+): Either<SetTimestampError, Unit> =
+    setTimes(atimeNanoseconds, mtimeNanoseconds) { times -> futimens(fd.fd, times) }
 
-    val resultCode = futimens(
-        fd.fd,
-        timespec,
-    )
-    return if (resultCode == 0) {
+private inline fun setTimes(
+    atimeNanoseconds: Long?,
+    mtimeNanoseconds: Long?,
+    update: (CPointer<timespec>) -> Int,
+): Either<SetTimestampError, Unit> = memScoped {
+    val times: CPointer<timespec> = allocArray(2)
+    times[0].set(atimeNanoseconds)
+    times[1].set(mtimeNanoseconds)
+
+    if (update(times) == 0) {
         Unit.right()
     } else {
         errno.errnoToSetTimestampError().left()
     }
-}
-
-private fun getTimensatFlags(
-    followSymlinks: Boolean,
-): Int = if (followSymlinks) {
-    0
-} else {
-    AT_SYMLINK_NOFOLLOW
 }
 
 @Suppress("MagicNumber")
@@ -123,7 +122,7 @@ private fun Int.errnoToSetTimestampError(): SetTimestampError = when (this) {
     EACCES -> AccessDenied("Access denied")
     EBADF -> BadFileDescriptor("Bad file descriptor")
     EINVAL -> InvalidArgument("Invalid argument")
-    EIO -> IoError("I/o error on readlink")
+    EIO -> IoError("I/O error setting timestamps")
     ELOOP -> TooManySymbolicLinks("Too many symlinks while resolving")
     ENAMETOOLONG -> NameTooLong("Name too long while resolving")
     ENOENT -> NoEntry("Component of request path does not exist")

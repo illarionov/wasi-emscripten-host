@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -32,8 +32,8 @@ import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.SymlinkResolver
 import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent
 import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent.Directory
-import at.released.weh.filesystem.path.real.posix.PosixPathConverter.toVirtualPath
 import at.released.weh.filesystem.path.real.posix.PosixRealPath
+import at.released.weh.filesystem.path.real.posix.PosixRealPath.PosixPathConverter
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.withPathErrorAsCommonError
 import at.released.weh.filesystem.posix.NativeDirectoryFd
@@ -46,10 +46,10 @@ import at.released.weh.filesystem.error.IoError as FileSystemIoError
  * Implementation of FileSystemActionExecutor that uses manual path resolution with symlink expansion for environments
  * where RESOLVE_BENEATH is not available.
  *
- * path in [block] is a basename of path
+ * The native operation receives the basename relative to the resolved parent directory.
  */
 internal class NonSystemFileSystemActionExecutor(
-    private val pathResolver: PosixPathResolver,
+    private val baseDirectoryResolver: PosixBaseDirectoryResolver,
     private val openDirectoryFunction: (
         base: NativeDirectoryFd,
         path: PosixRealPath,
@@ -69,7 +69,7 @@ internal class NonSystemFileSystemActionExecutor(
         errorMapper: (ResolvePathError) -> E,
         block: ExecutionBlock<E, R>,
     ): Either<E, R> {
-        return pathResolver.getBaseDirectory(baseDirectory)
+        return baseDirectoryResolver.getBaseDirectory(baseDirectory)
             .mapLeft { errorMapper(it) }
             .flatMap { directory: PosixDirectoryChannel ->
                 executeWithPath(
@@ -205,7 +205,7 @@ internal class NonSystemFileSystemActionExecutor(
     ): Either<OpenError, Subcomponent.Symlink<OpenComponent>> = either {
         val target: VirtualPath = readLinkFunction(base, componentAsPath, initialBufferSize)
             .mapLeft<OpenError>(ReadLinkError::toOpenError)
-            .flatMap { targetPath: PosixRealPath -> toVirtualPath(targetPath).withPathErrorAsCommonError() }
+            .map(PosixPathConverter::toVirtualPath)
             .bind()
         val newfd = dupfd(base).bind()
         Subcomponent.Symlink(OpenComponent(newfd, componentAsPath), target)

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -23,12 +23,11 @@ import at.released.weh.filesystem.linux.native.linuxOpenRaw
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.IntFileDescriptor
 import at.released.weh.filesystem.op.Messages.fileDescriptorNotOpenMessage
-import at.released.weh.filesystem.posix.fdresource.DirectFileSystemActionExecutor
 import at.released.weh.filesystem.posix.fdresource.NativeStdioFileFdResource.Companion.toFileDescriptorMapWithNativeFd
+import at.released.weh.filesystem.posix.fdresource.PosixBaseDirectoryResolver
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryChannel
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryFdResource
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryPreopener
-import at.released.weh.filesystem.posix.fdresource.PosixPathResolver
 import at.released.weh.filesystem.preopened.PreopenedDirectory
 import at.released.weh.filesystem.stdio.StandardInputOutput
 import kotlinx.atomicfu.locks.ReentrantLock
@@ -36,17 +35,21 @@ import kotlinx.atomicfu.locks.reentrantLock
 import kotlinx.atomicfu.locks.withLock
 import kotlinx.io.IOException
 
+/**
+ * Manages the guest's open descriptors and configures path resolution for this file system.
+ */
 internal class LinuxFileSystemState private constructor(
     stdio: StandardInputOutput,
     preopenedDirectories: Map<FileDescriptor, FdResource>,
     currentWorkingDirectory: FileDescriptor,
+    isRootAccessAllowed: Boolean,
 ) : AutoCloseable {
     internal val fdsLock: ReentrantLock = reentrantLock()
     private val fileDescriptors: FileDescriptorTable<FdResource> = FileDescriptorTable(
         stdio.toFileDescriptorMapWithNativeFd() + preopenedDirectories,
     )
-    val pathResolver = PosixPathResolver(fileDescriptors, fdsLock, currentWorkingDirectory)
-    val fsExecutor = DirectFileSystemActionExecutor(pathResolver)
+    val baseDirectoryResolver = PosixBaseDirectoryResolver(fileDescriptors, fdsLock, currentWorkingDirectory)
+    val pathResolver = LinuxPathResolver(baseDirectoryResolver, isRootAccessAllowed)
 
     fun get(
         @IntFileDescriptor fd: FileDescriptor,
@@ -143,7 +146,7 @@ internal class LinuxFileSystemState private constructor(
                 fd
             }
 
-            return LinuxFileSystemState(stdio, preopened, currentWorkingDirectoryFd)
+            return LinuxFileSystemState(stdio, preopened, currentWorkingDirectoryFd, isRootAccessAllowed)
         }
     }
 }

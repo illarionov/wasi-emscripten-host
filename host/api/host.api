@@ -1,4 +1,5 @@
 public abstract interface class at/released/weh/filesystem/FileSystem : java/lang/AutoCloseable {
+	public abstract fun close ()V
 	public abstract fun execute (Lat/released/weh/filesystem/op/FileSystemOperation;Ljava/lang/Object;)Larrow/core/Either;
 	public abstract fun isOperationSupported (Lat/released/weh/filesystem/op/FileSystemOperation;)Z
 }
@@ -88,7 +89,7 @@ public final class at/released/weh/filesystem/error/AccessDenied : at/released/w
 public abstract interface class at/released/weh/filesystem/error/AdvisoryLockError : at/released/weh/filesystem/error/FileSystemOperationError {
 }
 
-public final class at/released/weh/filesystem/error/Again : at/released/weh/filesystem/error/AdvisoryLockError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/NonblockingPollError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/WriteError {
+public final class at/released/weh/filesystem/error/Again : at/released/weh/filesystem/error/AdvisoryLockError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/NonblockingPollError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/ResolveRelativePathErrors, at/released/weh/filesystem/error/WriteError {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrno ()Lat/released/weh/filesystem/model/FileSystemErrno;
@@ -261,7 +262,7 @@ public final class at/released/weh/filesystem/error/NoBufferSpace : at/released/
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class at/released/weh/filesystem/error/NoEntry : at/released/weh/filesystem/error/CheckAccessError, at/released/weh/filesystem/error/ChmodError, at/released/weh/filesystem/error/ChownError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/GetCurrentWorkingDirectoryError, at/released/weh/filesystem/error/HardlinkError, at/released/weh/filesystem/error/MkdirError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/ReadDirError, at/released/weh/filesystem/error/ReadLinkError, at/released/weh/filesystem/error/RenameError, at/released/weh/filesystem/error/SetTimestampError, at/released/weh/filesystem/error/StatError, at/released/weh/filesystem/error/SymlinkError, at/released/weh/filesystem/error/TruncateError, at/released/weh/filesystem/error/UnlinkError {
+public final class at/released/weh/filesystem/error/NoEntry : at/released/weh/filesystem/error/CheckAccessError, at/released/weh/filesystem/error/ChmodError, at/released/weh/filesystem/error/ChownError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/GetCurrentWorkingDirectoryError, at/released/weh/filesystem/error/HardlinkError, at/released/weh/filesystem/error/MkdirError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/ReadDirError, at/released/weh/filesystem/error/ReadLinkError, at/released/weh/filesystem/error/RenameError, at/released/weh/filesystem/error/ResolveRelativePathErrors, at/released/weh/filesystem/error/SetTimestampError, at/released/weh/filesystem/error/StatError, at/released/weh/filesystem/error/SymlinkError, at/released/weh/filesystem/error/TruncateError, at/released/weh/filesystem/error/UnlinkError {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrno ()Lat/released/weh/filesystem/model/FileSystemErrno;
@@ -327,7 +328,7 @@ public final class at/released/weh/filesystem/error/NotImplemented : at/released
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class at/released/weh/filesystem/error/NotSupported : at/released/weh/filesystem/error/AdvisoryLockError, at/released/weh/filesystem/error/ChmodError, at/released/weh/filesystem/error/ChownError, at/released/weh/filesystem/error/FallocateError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/HardlinkError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/PollError, at/released/weh/filesystem/error/ReadError, at/released/weh/filesystem/error/RenameError, at/released/weh/filesystem/error/SetTimestampError {
+public final class at/released/weh/filesystem/error/NotSupported : at/released/weh/filesystem/error/AdvisoryLockError, at/released/weh/filesystem/error/ChmodError, at/released/weh/filesystem/error/ChownError, at/released/weh/filesystem/error/FallocateError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/HardlinkError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/PollError, at/released/weh/filesystem/error/ReadError, at/released/weh/filesystem/error/RenameError, at/released/weh/filesystem/error/SetTimestampError, at/released/weh/filesystem/error/WriteError {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrno ()Lat/released/weh/filesystem/model/FileSystemErrno;
@@ -1722,6 +1723,7 @@ public abstract interface class at/released/weh/host/CommandArgsProvider {
 }
 
 public abstract interface class at/released/weh/host/EmbedderHost : java/lang/AutoCloseable {
+	public abstract fun close ()V
 	public abstract fun getClock ()Lat/released/weh/host/clock/Clock;
 	public abstract fun getCommandArgsProvider ()Lat/released/weh/host/CommandArgsProvider;
 	public abstract fun getCputimeSource ()Lat/released/weh/host/clock/CputimeSource;

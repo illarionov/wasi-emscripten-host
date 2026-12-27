@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -18,8 +18,12 @@ import at.released.weh.filesystem.op.checkaccess.FileAccessibilityCheck.READABLE
 import at.released.weh.filesystem.op.checkaccess.FileAccessibilityCheck.WRITEABLE
 import at.released.weh.filesystem.test.fixtures.toVirtualPath
 import at.released.weh.filesystem.testutil.BaseFileSystemIntegrationTest
+import at.released.weh.filesystem.testutil.SymlinkType.SYMLINK_TO_FILE
 import at.released.weh.filesystem.testutil.createTestFile
+import at.released.weh.filesystem.testutil.createTestSymlink
+import at.released.weh.filesystem.testutil.restrictedFileSystem
 import at.released.weh.filesystem.testutil.tempFolderDirectoryFd
+import at.released.weh.test.ignore.annotations.IgnoreApple
 import at.released.weh.test.ignore.annotations.IgnoreMingw
 import at.released.weh.test.ignore.annotations.dynamic.DynamicIgnoreTarget.JVM_ON_WINDOWS
 import at.released.weh.test.ignore.annotations.dynamic.checkIfShouldBeIgnored
@@ -59,6 +63,19 @@ class CheckAccessTest : BaseFileSystemIntegrationTest() {
             )
             val error: CheckAccessError? = fs.execute(CheckAccess, checkaccessRequest).leftOrNull()
             assertThat(error?.errno).isEqualTo(NOENT)
+        }
+    }
+
+    @Test
+    @IgnoreApple // TODO
+    fun checking_a_dangling_link_without_following_it_succeeds() {
+        restrictedFileSystem {
+            createTestSymlink("../missing", "root/dangling", SYMLINK_TO_FILE)
+        }.use { fs ->
+            val check = CheckAccess("dangling".toVirtualPath(), mode = emptySet(), followSymlinks = false)
+
+            // Only the link itself must exist, even when its target is outside the root.
+            fs.execute(CheckAccess, check).getOrElse { fail(it.message) }
         }
     }
 

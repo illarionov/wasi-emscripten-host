@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.posix.ext
 
 import at.released.weh.filesystem.error.AccessDenied
+import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FdAttributesError
 import at.released.weh.filesystem.error.InvalidArgument
@@ -21,6 +22,7 @@ import at.released.weh.filesystem.error.TooManySymbolicLinks
 
 internal fun StatError.toFdAttributesError(): FdAttributesError = when (this) {
     is AccessDenied -> this
+    is Again -> IoError(message)
     is BadFileDescriptor -> this
     is InvalidArgument -> this
     is IoError -> this

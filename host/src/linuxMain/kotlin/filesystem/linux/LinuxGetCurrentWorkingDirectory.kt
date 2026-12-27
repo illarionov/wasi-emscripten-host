@@ -13,14 +13,14 @@ import at.released.weh.filesystem.model.BaseDirectory.CurrentWorkingDirectory
 import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.toGetCwdError
 import at.released.weh.filesystem.path.virtual.VirtualPath
+import at.released.weh.filesystem.posix.fdresource.PosixBaseDirectoryResolver
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryChannel
-import at.released.weh.filesystem.posix.fdresource.PosixPathResolver
 
 internal class LinuxGetCurrentWorkingDirectory(
-    private val pathResolver: PosixPathResolver,
+    private val baseDirectoryResolver: PosixBaseDirectoryResolver,
 ) : FileSystemOperationHandler<Unit, GetCurrentWorkingDirectoryError, VirtualPath> {
     override fun invoke(input: Unit): Either<GetCurrentWorkingDirectoryError, VirtualPath> {
-        return pathResolver.getBaseDirectory(CurrentWorkingDirectory)
+        return baseDirectoryResolver.getBaseDirectory(CurrentWorkingDirectory)
             .mapLeft<GetCurrentWorkingDirectoryError>(ResolvePathError::toGetCwdError)
             .map { cwdFd: PosixDirectoryChannel -> cwdFd.virtualPath }
     }

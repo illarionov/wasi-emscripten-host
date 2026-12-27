@@ -11,6 +11,7 @@ import arrow.core.flatMap
 import arrow.core.raise.either
 import arrow.core.right
 import at.released.weh.filesystem.error.AccessDenied
+import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.CloseError
 import at.released.weh.filesystem.error.InvalidArgument
@@ -174,6 +175,7 @@ internal class WindowsSymlinkResolver(
 
     private fun ReadLinkError.toOpenError(): OpenError = when (this) {
         is AccessDenied -> this
+        is Again -> this
         is BadFileDescriptor -> this
         is InvalidArgument -> this
         is IoError -> this

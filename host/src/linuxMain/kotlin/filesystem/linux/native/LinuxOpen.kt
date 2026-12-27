@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,14 +10,19 @@ import arrow.core.Either
 import arrow.core.left
 import arrow.core.raise.either
 import arrow.core.right
+import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.Exists
 import at.released.weh.filesystem.error.InvalidArgument
+import at.released.weh.filesystem.error.IoError
+import at.released.weh.filesystem.error.NameTooLong
+import at.released.weh.filesystem.error.Nfile
 import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NotCapable
 import at.released.weh.filesystem.error.NotDirectory
+import at.released.weh.filesystem.error.NotSupported
 import at.released.weh.filesystem.error.OpenError
-import at.released.weh.filesystem.error.StatError
+import at.released.weh.filesystem.error.PathIsDirectory
 import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.linux.ext.linuxFd
 import at.released.weh.filesystem.model.FdFlag.FD_APPEND
@@ -25,11 +30,14 @@ import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FdflagsType
 import at.released.weh.filesystem.model.FileMode
 import at.released.weh.filesystem.model.Filetype
-import at.released.weh.filesystem.model.Filetype.DIRECTORY
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_ACCMODE
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_CLOEXEC
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_CREAT
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_DIRECTORY
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_NOATIME
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_NOFOLLOW
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_RDONLY
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_TRUNC
 import at.released.weh.filesystem.op.opencreate.OpenFileFlags
 import at.released.weh.filesystem.op.opencreate.OpenFileFlagsType
 import at.released.weh.filesystem.path.real.posix.PosixRealPath
@@ -38,6 +46,7 @@ import at.released.weh.filesystem.posix.NativeFileFd
 import at.released.weh.filesystem.posix.op.open.fdFdFlagsToPosixMask
 import at.released.weh.filesystem.posix.op.open.getFileOpenModeConsideringOpenFlags
 import at.released.weh.filesystem.posix.op.open.openFileFlagsToPosixMask
+import at.released.weh.host.platform.linux.O_PATH
 import at.released.weh.host.platform.linux.RESOLVE_BENEATH
 import at.released.weh.host.platform.linux.RESOLVE_CACHED
 import at.released.weh.host.platform.linux.RESOLVE_IN_ROOT
@@ -52,62 +61,66 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
 import platform.posix.E2BIG
+import platform.posix.EACCES
 import platform.posix.EAGAIN
 import platform.posix.EEXIST
 import platform.posix.EINVAL
+import platform.posix.EISDIR
 import platform.posix.ELOOP
+import platform.posix.EMFILE
+import platform.posix.ENAMETOOLONG
+import platform.posix.ENFILE
 import platform.posix.ENOENT
+import platform.posix.ENOSYS
 import platform.posix.ENOTDIR
 import platform.posix.EXDEV
+import platform.posix.close
 import platform.posix.errno
 import platform.posix.memset
 import platform.posix.syscall
 
+internal val restrictedResolveFlags = setOf(ResolveModeFlag.RESOLVE_BENEATH, ResolveModeFlag.RESOLVE_NO_MAGICLINKS)
+
+/**
+ * Opens [path] once under [resolveFlags] and returns a typed file or directory descriptor.
+ */
 internal fun linuxOpenFileOrDirectory(
     baseDirectoryFd: NativeDirectoryFd,
     path: PosixRealPath,
     @OpenFileFlagsType flags: OpenFileFlags,
     @FdflagsType fdFlags: Fdflags,
     @FileMode mode: Int?,
-    resolveFlags: Set<ResolveModeFlag> = setOf(ResolveModeFlag.RESOLVE_NO_MAGICLINKS),
-): Either<OpenError, FileDirectoryFd> = either<OpenError, FileDirectoryFd> {
-    val isInAppendMode = fdFlags and FD_APPEND == FD_APPEND
-    val fdFlagsNoAppend = fdFlags and FD_APPEND.inv()
-
-    val existingFileType: Filetype? = getFileType(baseDirectoryFd, path, flags).bind()
-
-    if (existingFileType == DIRECTORY) {
-        val directoryFlags = flags and (O_NOFOLLOW or O_NOATIME or O_CLOEXEC) or O_DIRECTORY
-        return linuxOpenRaw(
-            baseDirectoryFd = baseDirectoryFd,
-            path = path,
-            flags = directoryFlags,
-            fdFlags = fdFlagsNoAppend,
-            mode = null,
-            resolveFlags = resolveFlags,
-        ).map {
-            FileDirectoryFd.Directory(NativeDirectoryFd(it))
-        }
+    resolveFlags: Set<ResolveModeFlag>,
+): Either<OpenError, FileDirectoryFd> = either {
+    val directoryRequested = flags and O_DIRECTORY != 0
+    val openFlags = if (directoryRequested) {
+        flags and (O_DIRECTORY or O_NOFOLLOW or O_NOATIME or O_CLOEXEC)
+    } else {
+        flags
     }
-
-    if (flags and O_DIRECTORY == O_DIRECTORY) {
-        if (existingFileType != null) {
-            raise(NotDirectory("Not a directory"))
-        } else {
-            raise(NoEntry("Path not exists"))
-        }
-    }
-
-    linuxOpenRaw(
+    val fd = linuxOpenRaw(
         baseDirectoryFd = baseDirectoryFd,
         path = path,
-        flags = flags,
-        fdFlags = fdFlagsNoAppend,
-        mode = getFileOpenModeConsideringOpenFlags(flags, mode),
+        flags = openFlags,
+        fdFlags = fdFlags and FD_APPEND.inv(),
+        mode = getFileOpenModeConsideringOpenFlags(openFlags, mode),
         resolveFlags = resolveFlags,
-    ).map {
-        FileDirectoryFd.File(it, isInAppendMode)
-    }.bind()
+    ).bind()
+
+    val type = when {
+        directoryRequested || path.kString.endsWith('/') -> Filetype.DIRECTORY
+        // Linux rules out directories here, but the exact type can wait until it is requested.
+        flags and O_ACCMODE != O_RDONLY || flags and (O_CREAT or O_TRUNC) != 0 -> null
+        else -> linuxFstatType(fd) { error ->
+            close(fd)
+            raise(IoError("Failed to determine the type of fd $fd: ${error.message}"))
+        }
+    }
+    if (type == Filetype.DIRECTORY) {
+        FileDirectoryFd.Directory(NativeDirectoryFd(fd))
+    } else {
+        FileDirectoryFd.File(NativeFileFd(fd), type, isInAppendMode = fdFlags and FD_APPEND != 0)
+    }
 }
 
 internal fun linuxOpenRaw(
@@ -118,10 +131,53 @@ internal fun linuxOpenRaw(
     @FileMode mode: Int?,
     resolveFlags: Set<ResolveModeFlag> = setOf(ResolveModeFlag.RESOLVE_NO_MAGICLINKS),
 ): Either<OpenError, Int> {
+    return openAt2(
+        baseDirectoryFd = baseDirectoryFd,
+        path = path,
+        flags = getLinuxOpenFileFlags(flags, fdFlags),
+        mode = mode,
+        resolveFlags = resolveFlags,
+    )
+}
+
+internal fun linuxOpenPath(
+    base: NativeDirectoryFd,
+    path: PosixRealPath,
+    followSymlinks: Boolean,
+    resolveFlags: Set<ResolveModeFlag>,
+): Either<OpenError, LinuxPathFd> {
+    val noFollow = if (followSymlinks) 0 else platform.posix.O_NOFOLLOW
+    return openAt2(
+        base,
+        path,
+        (O_PATH or platform.posix.O_CLOEXEC or noFollow).toULong(),
+        null,
+        resolveFlags,
+    ).map(::LinuxPathFd)
+}
+
+internal fun linuxOpenParent(
+    base: NativeDirectoryFd,
+    path: PosixRealPath,
+): Either<OpenError, NativeDirectoryFd> = openAt2(
+    base,
+    path,
+    (O_PATH or platform.posix.O_DIRECTORY or platform.posix.O_CLOEXEC).toULong(),
+    null,
+    restrictedResolveFlags,
+).map(::NativeDirectoryFd)
+
+private fun openAt2(
+    baseDirectoryFd: NativeDirectoryFd,
+    path: PosixRealPath,
+    flags: ULong,
+    mode: Int?,
+    resolveFlags: Set<ResolveModeFlag>,
+): Either<OpenError, Int> {
     val errorOrFd = memScoped {
         val openHow: open_how = alloc<open_how> {
             memset(ptr, 0, sizeOf<open_how>().toULong())
-            this.flags = getLinuxOpenFileFlags(flags, fdFlags)
+            this.flags = flags
             this.mode = mode?.toULong() ?: 0UL
             this.resolve = resolveFlags.toResolveMask()
         }
@@ -140,25 +196,6 @@ internal fun linuxOpenRaw(
     }
 }
 
-private fun getFileType(
-    baseDirectoryFd: NativeDirectoryFd,
-    path: PosixRealPath,
-    @OpenFileFlagsType flags: OpenFileFlags,
-): Either<OpenError, Filetype?> {
-    return linuxStat(baseDirectoryFd, path, flags and O_NOFOLLOW != O_NOFOLLOW).fold(
-        ifRight = {
-            it.type.right()
-        },
-        ifLeft = {
-            if (it is NoEntry) {
-                null.right()
-            } else {
-                it.toOpenError().left()
-            }
-        },
-    )
-}
-
 private fun getLinuxOpenFileFlags(
     @OpenFileFlagsType flags: OpenFileFlags,
     @FdflagsType fdFlags: Fdflags,
@@ -166,27 +203,30 @@ private fun getLinuxOpenFileFlags(
     return openFileFlagsToPosixMask(flags) or fdFdFlagsToPosixMask(fdFlags)
 }
 
+@Suppress("CyclomaticComplexMethod")
 private fun Int.openat2ErrNoToOpenError(): OpenError = when (this) {
     E2BIG -> InvalidArgument("E2BIG: extension is not supported")
+    EACCES -> AccessDenied("Access denied")
     EAGAIN -> Again("Operation cannot be performed")
     EEXIST -> Exists("File exists")
     EINVAL -> InvalidArgument("Invalid argument")
+    EISDIR -> PathIsDirectory("Path is a directory")
     ELOOP -> TooManySymbolicLinks("Too many symbolic or magic links")
+    EMFILE, ENFILE -> Nfile("Open file descriptor limit reached")
+    ENAMETOOLONG -> NameTooLong("Path too long")
     EXDEV -> NotCapable("Escape from the root detected")
     ENOENT -> NoEntry("No such file or directory")
+    ENOSYS -> NotSupported("The Linux filesystem backend requires openat2")
     ENOTDIR -> NotDirectory("Path is not a directory")
     else -> InvalidArgument("Unknown errno $this")
 }
 
-private fun StatError.toOpenError(): OpenError = this as OpenError
-
 internal sealed class FileDirectoryFd {
     class File(
         val fd: NativeFileFd,
+        val type: Filetype?,
         val isInAppendMode: Boolean,
-    ) : FileDirectoryFd() {
-        constructor(fd: Int, isInAppendMode: Boolean) : this(NativeFileFd(fd), isInAppendMode)
-    }
+    ) : FileDirectoryFd()
 
     class Directory(
         val fd: NativeDirectoryFd,
