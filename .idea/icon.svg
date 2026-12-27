@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <title>WASI Emscripten Host</title>
+  <rect width="48" height="48" rx="4.5" fill="#fef1c7"/>
+  <path fill="none" stroke="#fd5201" stroke-linejoin="round" stroke-width="4.05"
+    d="M5.205 19.65 L12.525 36.975 Q14.25 40.8 16.575 37.5 L24 28.05 L31.425 37.5 Q33.75 40.8 35.475 36.975 L42.795 19.65"/>
+  <g fill="#fd5201">
+    <circle cx="15" cy="36.3" r="4.725"/>
+    <circle cx="33" cy="36.3" r="4.725"/>
+  </g>
+  <g fill="#141414">
+    <circle cx="15" cy="36.3" r="1.725"/>
+    <circle cx="33" cy="36.3" r="1.725"/>
+    <circle cx="12.75" cy="15.75" r="10.5"/>
+    <circle cx="35.25" cy="15.75" r="10.5"/>
+  </g>
+  <g fill="#fd5201">
+    <circle cx="12.75" cy="15.75" r="2.475"/>
+    <circle cx="35.25" cy="15.75" r="2.475"/>
+  </g>
+  <g fill="none" stroke="#fef1c7" stroke-width="2.475" stroke-linecap="round">
+    <path d="M12.75 11.25 V8.25 M16.65 18 L19.245 19.5 M8.85 18 L6.255 19.5"/>
+    <path d="M38.595 12.735 L40.83 10.725 M36.18 20.145 L36.81 23.085 M30.975 14.355 L28.11 13.425"/>
+  </g>
+</svg>

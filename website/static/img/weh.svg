@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+  <title>WASI Emscripten Host</title>
+  <desc>Two black reels threaded with orange tape in the shape of a W.</desc>
+
+  <rect width="600" height="600" rx="36" fill="#fef1c7"/>
+
+  <!-- A continuous orange base prevents hairline gaps between stripes at small sizes. -->
+  <g id="stripes">
+    <path fill="#fe8009" d="M0 530 H470 A48 48 0 0 0 503.94 515.94 L600 419.88 V513.22
+      L550.61 562.61 A114 114 0 0 1 470 596 H19.51 A36 36 0 0 1 0 564 Z"/>
+    <path fill="#f51b07" d="M0 530 H470 A48 48 0 0 0 503.94 515.94 L600 419.88 V451
+      L519.5 531.5 A70 70 0 0 1 470 552 H0 Z"/>
+    <path fill="#fec810" d="M1.42 574 H470 A92 92 0 0 0 535.05 547.05 L600 482.11 V513.22
+      L550.61 562.61 A114 114 0 0 1 470 596 H19.51 A36 36 0 0 1 1.42 574 Z"/>
+  </g>
+
+  <g id="tape">
+    <path fill="#fd5201" d="M66.77 259.04 L147.66 458.77 A50 50 0 0 0 235.73 467.54
+      L300 370 L364.27 467.54 A50 50 0 0 0 452.34 458.77 L533.23 259.04
+      L503.57 247.03 L437.75 409.54 A44 44 0 0 0 368.91 416.32
+      L313.35 332.14 A16 16 0 0 0 286.65 332.14 L231.09 416.32
+      A44 44 0 0 0 162.25 409.54 L96.43 247.03 Z"/>
+    <circle cx="194" cy="440" r="17" fill="#141414"/>
+    <circle cx="406" cy="440" r="17" fill="#141414"/>
+  </g>
+
+  <g id="reels">
+    <circle cx="178" cy="214" r="120" fill="#141414"/>
+    <circle cx="422" cy="214" r="120" fill="#141414"/>
+    <circle cx="178" cy="214" r="26.5" fill="#fd5201"/>
+    <circle cx="422" cy="214" r="26.5" fill="#fd5201"/>
+    <g fill="none" stroke="#fef1c7" stroke-width="25" stroke-linecap="round">
+      <path d="M178 163 V125 M222.17 239.5 L255.08 258.5 M133.83 239.5 L100.92 258.5"/>
+      <path d="M459.9 179.87 L488.14 154.45 M432.6 263.89 L440.5 301.06 M373.5 198.24 L337.36 186.5"/>
+    </g>
+  </g>
+</svg>

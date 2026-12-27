@@ -6,6 +6,12 @@ const config: Config = {
   title: 'Wasi-emscripten-host',
   tagline: 'Dinosaurs are cool',
   favicon: 'img/favicon.ico',
+  headTags: [
+    {
+      tagName: 'link',
+      attributes: {rel: 'icon', type: 'image/svg+xml', sizes: 'any', href: '/img/favicon.svg'},
+    },
+  ],
 
   url: 'https://weh.released.at',
   baseUrl: '/',
@@ -54,7 +60,6 @@ const config: Config = {
     navbar: {
       title: 'Wasi-emscripten-host',
       logo: {
-        alt: 'No Logo',
         src: 'img/logo.svg',
       },
       items: [
