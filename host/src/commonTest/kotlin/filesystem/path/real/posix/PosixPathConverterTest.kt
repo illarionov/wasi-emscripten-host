@@ -1,12 +1,11 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package at.released.weh.filesystem.path.real.posix
 
-import arrow.core.flatMap
 import arrow.core.getOrElse
 import assertk.assertThat
 import assertk.assertions.isEqualTo
@@ -15,6 +14,7 @@ import assertk.assertions.isNotNull
 import assertk.assertions.isSameInstanceAs
 import assertk.tableOf
 import at.released.weh.filesystem.path.PathError
+import at.released.weh.filesystem.path.real.posix.PosixRealPath.PosixPathConverter
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.bytestring.encodeToByteString
@@ -32,9 +32,9 @@ class PosixPathConverterTest {
             .row("tmp/", "tmp/")
             .row("tmp/a/../.", "tmp/a/../.")
             .forAll { path, expectedRealPath ->
-                val realPath = VirtualPath.create(path)
-                    .flatMap { PosixPathConverter.toRealPath(it) }
+                val virtualPath = VirtualPath.create(path)
                     .getOrElse { fail("Can not convert to real path `$path`") }
+                val realPath = PosixPathConverter.toRealPath(virtualPath)
                 assertThat(realPath.kString).isEqualTo(expectedRealPath)
             }
     }
@@ -53,8 +53,7 @@ class PosixPathConverterTest {
                     fail("Can not parse path `$realPathString`")
                 }
 
-                val virtualPath: VirtualPath = PosixPathConverter.toVirtualPath(realPath)
-                    .getOrElse { fail("Can not create virtual path for `$realPath`") }
+                val virtualPath = PosixPathConverter.toVirtualPath(realPath)
                 assertThat(virtualPath.toString()).isEqualTo(expectedVirtualPath)
             }
     }
@@ -64,9 +63,10 @@ class PosixPathConverterTest {
         val bytes = "/tmp/файл".encodeToByteString()
         val real = PosixRealPath.create(bytes).getOrElse { error(it) }
 
-        val virtual = PosixPathConverter.toVirtualPath(real).getOrElse { error(it) }
-        val converted = PosixPathConverter.toRealPath(virtual).getOrElse { error(it) }
+        val virtual = PosixPathConverter.toVirtualPath(real)
+        val converted = PosixPathConverter.toRealPath(virtual)
 
+        assertThat(PosixPathConverter.toVirtualPath(converted)).isSameInstanceAs(virtual)
         assertThat(converted.utf8Bytes).isSameInstanceAs(bytes)
         assertThat(converted.kString).isSameInstanceAs(real.kString)
     }

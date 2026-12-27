@@ -10,6 +10,7 @@ import arrow.core.Either
 import arrow.core.raise.either
 import arrow.core.right
 import at.released.weh.filesystem.error.AccessDenied
+import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
@@ -74,6 +75,7 @@ private fun SeekError.toTruncateError(): TruncateError = when (this) {
 
 private fun StatError.toTruncateError(): TruncateError = when (this) {
     is AccessDenied -> this
+    is Again -> IoError(message)
     is BadFileDescriptor -> this
     is InvalidArgument -> this
     is IoError -> this

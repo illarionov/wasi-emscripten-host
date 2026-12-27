@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -17,7 +17,6 @@ import at.released.weh.filesystem.linux.fdresource.LinuxFileFdResource.NativeFil
 import at.released.weh.filesystem.model.FdFlag
 import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FdflagsType
-import at.released.weh.filesystem.posix.NativeFileFd
 import at.released.weh.filesystem.posix.op.open.fdFdFlagsToPosixMask
 import kotlinx.cinterop.toKStringFromUtf8
 import platform.posix.EBADF
@@ -31,21 +30,9 @@ internal fun linuxSetFdflags(
     channel: NativeFileChannel,
     @FdflagsType fdFlags: Fdflags,
 ): Either<SetFdFlagsError, Unit> {
-    val newFlags = fdFlags and (FdFlag.FD_APPEND.inv())
-    return linuxSetFdflags(channel.fd, newFlags)
-        .onRight {
-            // XXX need be thread-safe
-            channel.isInAppendMode = fdFlags and FdFlag.FD_APPEND == FdFlag.FD_APPEND
-        }
-}
-
-internal fun linuxSetFdflags(
-    fd: NativeFileFd,
-    @FdflagsType fdFlags: Fdflags,
-): Either<SetFdFlagsError, Unit> {
-    val linuxFlags = fdFdFlagsToPosixMask(fdFlags) and (FdFlag.FD_APPEND.toULong().inv())
-    val exitCode = fcntl(fd.fd, F_SETFL, linuxFlags)
-    return if (exitCode == 0) {
+    val linuxFlags = fdFdFlagsToPosixMask(fdFlags and FdFlag.FD_APPEND.inv())
+    return if (fcntl(channel.fd.fd, F_SETFL, linuxFlags) == 0) {
+        channel.isInAppendMode = fdFlags and FdFlag.FD_APPEND != 0
         Unit.right()
     } else {
         errno.errnoToSetFdFlagsError().left()

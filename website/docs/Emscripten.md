@@ -14,6 +14,8 @@ The currently supported version of Emscripten is [4.0.1](https://github.com/emsc
 
 Emscripten uses the same [file name and path rules](WASIP1.md#file-names-and-paths) as WASI Preview 1.
 
+On Kotlin/Native Linux, `chmod` requires Linux 6.6 or later.
+
 ## Emscripten Standalone Mode
 
 Emscripten offers a "[Standalone Mode]" of compilation intended for building applications to run in WASM runtimes

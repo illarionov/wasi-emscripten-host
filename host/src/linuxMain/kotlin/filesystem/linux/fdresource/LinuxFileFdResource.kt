@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -40,6 +40,7 @@ import at.released.weh.filesystem.linux.native.linuxWrite
 import at.released.weh.filesystem.linux.native.posixFallocate
 import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FileSystemErrno
+import at.released.weh.filesystem.model.Filetype
 import at.released.weh.filesystem.model.Whence
 import at.released.weh.filesystem.op.fadvise.Advice
 import at.released.weh.filesystem.op.fdattributes.FdAttributesResult
@@ -54,6 +55,7 @@ import at.released.weh.filesystem.posix.nativefunc.posixAddAdvisoryLockFd
 import at.released.weh.filesystem.posix.nativefunc.posixClose
 import at.released.weh.filesystem.posix.nativefunc.posixRemoveAdvisoryLock
 import at.released.weh.filesystem.posix.nativefunc.posixSeek
+import kotlin.concurrent.Volatile
 
 internal class LinuxFileFdResource(
     channel: NativeFileChannel,
@@ -62,7 +64,9 @@ internal class LinuxFileFdResource(
 
     override fun fdAttributes(): Either<FdAttributesError, FdAttributesResult> = linuxFdAttributes(channel)
 
-    override fun stat(): Either<StatError, StructStat> = linuxStatFd(channel.fd.fd)
+    override fun stat(): Either<StatError, StructStat> = linuxStatFd(channel.fd).onRight {
+        channel.cachedType = it.type
+    }
 
     override fun seek(fileDelta: Long, whence: Whence): Either<SeekError, Long> {
         return posixSeek(channel.fd, fileDelta, whence)
@@ -123,12 +127,16 @@ internal class LinuxFileFdResource(
     }
 
     /**
-     * We implement append mode without using the system's O_APPEND, as it restricts writing to
-     * arbitrary positions in the file, which is necessary for implementing the `fd_write` WASI function.
+     * Tracks FD_APPEND per channel so only current-position writes use RWF_APPEND.
+     * Linux applies O_APPEND even to pwritev, which would ignore the offset supplied to `fd_pwrite`.
+     *
+     * [cachedType] belongs to the open file and survives renumbering. It stays null until
+     * the first successful `fstat`, which may already happen during open.
      */
     internal data class NativeFileChannel(
         val fd: NativeFileFd,
-        var isInAppendMode: Boolean = false,
+        @Volatile var cachedType: Filetype?,
+        @Volatile var isInAppendMode: Boolean = false,
         val rights: FdRightsBlock,
     )
 }

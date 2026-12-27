@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,7 +7,6 @@
 package at.released.weh.filesystem.linux.native
 
 import arrow.core.Either
-import arrow.core.left
 import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.DiskQuota
@@ -16,21 +15,19 @@ import at.released.weh.filesystem.error.Interrupted
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NoSpace
-import at.released.weh.filesystem.error.Nxio
-import at.released.weh.filesystem.error.Overflow
+import at.released.weh.filesystem.error.NotSupported
 import at.released.weh.filesystem.error.PermissionDenied
 import at.released.weh.filesystem.error.Pipe
-import at.released.weh.filesystem.error.SeekError
 import at.released.weh.filesystem.error.WriteError
 import at.released.weh.filesystem.linux.fdresource.LinuxFileFdResource.NativeFileChannel
-import at.released.weh.filesystem.model.Whence
 import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy.CurrentPosition
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy.Position
 import at.released.weh.filesystem.posix.NativeFileFd
 import at.released.weh.filesystem.posix.nativefunc.callReadWrite
-import at.released.weh.filesystem.posix.nativefunc.posixSeek
+import at.released.weh.host.platform.linux.RWF_APPEND
+import at.released.weh.host.platform.linux.SYS_pwritev2
 import kotlinx.cinterop.CArrayPointer
 import platform.posix.EAGAIN
 import platform.posix.EBADF
@@ -40,53 +37,51 @@ import platform.posix.EINTR
 import platform.posix.EINVAL
 import platform.posix.EIO
 import platform.posix.ENOSPC
+import platform.posix.ENOSYS
+import platform.posix.EOPNOTSUPP
 import platform.posix.EPERM
 import platform.posix.EPIPE
 import platform.posix.iovec
 import platform.posix.pwritev
+import platform.posix.syscall
 import platform.posix.writev
 
 internal fun linuxWrite(
     nativeChannel: NativeFileChannel,
     cIovecs: List<FileSystemByteBuffer>,
     strategy: ReadWriteStrategy,
-) = linuxWrite(nativeChannel.fd, nativeChannel.isInAppendMode, cIovecs, strategy)
-
-private fun linuxWrite(
-    nativeFd: NativeFileFd,
-    isInAppendMode: Boolean,
-    cIovecs: List<FileSystemByteBuffer>,
-    strategy: ReadWriteStrategy,
-) = when (strategy) {
-    CurrentPosition -> linuxWriteChangePosition(nativeFd, isInAppendMode, cIovecs)
-    is Position -> linuxWriteDoNotChangePosition(nativeFd, strategy.position, cIovecs)
-}
+): Either<WriteError, ULong> = when (strategy) {
+    CurrentPosition -> linuxWriteChangePosition(nativeChannel.fd, nativeChannel.isInAppendMode, cIovecs)
+    is Position -> linuxWriteDoNotChangePosition(nativeChannel.fd, strategy.position, cIovecs)
+}.mapLeft { it.writevErrnoToWriteError(nativeChannel.fd, cIovecs) }
 
 private fun linuxWriteChangePosition(
     nativeFd: NativeFileFd,
     isInAppendMode: Boolean,
     cIovecs: List<FileSystemByteBuffer>,
-): Either<WriteError, ULong> {
-    // XXX seek and write should be atomic
+): Either<Int, ULong> = callReadWrite(nativeFd, cIovecs) { fd, iovecs, count ->
     if (isInAppendMode) {
-        posixSeek(nativeFd, 0, Whence.END)
-            .mapLeft(SeekError::toWriteError)
-            .onLeft { return it.left() }
+        appendAtEnd(fd, iovecs, count)
+    } else {
+        writev(fd.fd, iovecs, count)
     }
-
-    return callReadWrite(nativeFd, cIovecs) { fd: NativeFileFd, iovecs: CArrayPointer<iovec>, size: Int ->
-        writev(fd.fd, iovecs, size)
-    }.mapLeft { errNo -> errNo.writevErrnoToWriteError(nativeFd, cIovecs) }
 }
 
 private fun linuxWriteDoNotChangePosition(
     nativeFd: NativeFileFd,
     position: Long,
     cIovecs: List<FileSystemByteBuffer>,
-): Either<WriteError, ULong> {
-    return callReadWrite(nativeFd, cIovecs) { fd: NativeFileFd, iovecs: CArrayPointer<iovec>, size: Int ->
-        pwritev(fd.fd, iovecs, size, position)
-    }.mapLeft { errNo -> errNo.writevErrnoToWriteError(nativeFd, cIovecs) }
+): Either<Int, ULong> = callReadWrite(nativeFd, cIovecs) { fd, iovecs, count ->
+    pwritev(fd.fd, iovecs, count, position)
+}
+
+/**
+ * Appends the vectors in a single system call. `RWF_APPEND` selects EOF atomically
+ * with the write. Offset `-1` advances the file position past the bytes written.
+ */
+private fun appendAtEnd(fd: NativeFileFd, iovecs: CArrayPointer<iovec>, count: Int): Long {
+    // The raw pwritev2 syscall takes two offset arguments. On 64-bit Linux the low word holds the full offset.
+    return syscall(SYS_pwritev2.toLong(), fd.fd, iovecs, count, -1L, 0L, RWF_APPEND)
 }
 
 private fun Int.writevErrnoToWriteError(
@@ -101,15 +96,8 @@ private fun Int.writevErrnoToWriteError(
     EINVAL -> InvalidArgument("Invalid argument in request `$fd, $iovecs`")
     EIO -> IoError("I/o error on write to $fd")
     ENOSPC -> NoSpace("Cannot write to $fd: no space")
+    ENOSYS, EOPNOTSUPP -> NotSupported("Requested write operation is not supported on $fd")
     EPERM -> PermissionDenied("Cannot write to $fd: operation was prevented by a file seal")
     EPIPE -> Pipe("Cannot write to $fd: remove socked closed")
     else -> InvalidArgument("Write error. Errno: `$this`")
-}
-
-private fun SeekError.toWriteError(): WriteError = when (this) {
-    is BadFileDescriptor -> this
-    is InvalidArgument -> this
-    is Nxio -> this
-    is Pipe -> this
-    is Overflow -> IoError(this.message)
 }

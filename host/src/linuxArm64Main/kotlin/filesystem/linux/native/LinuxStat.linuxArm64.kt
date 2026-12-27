@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -9,9 +9,11 @@ package at.released.weh.filesystem.linux.native
 import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
+import at.released.weh.filesystem.linux.ext.linuxFd
 import at.released.weh.filesystem.linux.ext.toStructTimespec
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.filesystem.path.real.posix.PosixRealPath
+import at.released.weh.filesystem.posix.NativeDirectoryFd
 import at.released.weh.filesystem.posix.ext.posixModeTypeToFilemode
 import at.released.weh.filesystem.posix.ext.posixModeTypeToFiletype
 import kotlinx.cinterop.alloc
@@ -23,23 +25,20 @@ import platform.posix.fstatat
 import platform.posix.stat
 
 internal actual fun platformFstatat(
-    dirfd: Int,
+    baseDirectoryFd: NativeDirectoryFd,
     path: PosixRealPath,
-    statFlags: Int,
-): Either<Int, StructStat> = memScoped {
-    val statBuf: stat = alloc()
-    val exitCode = fstatat(dirfd, path.kString, statBuf.ptr, statFlags)
-    return if (exitCode == 0) {
-        statBuf.toStructStat().right()
-    } else {
-        errno.left()
-    }
+    followSymlinks: Boolean,
+): Either<Int, StructStat> = readStat { buf ->
+    fstatat(baseDirectoryFd.linuxFd, path.kString, buf.ptr, linuxAtFlags(followSymlinks))
 }
 
-internal actual fun platformFstatFd(fd: Int): Either<Int, StructStat> = memScoped {
+internal actual fun platformFstatFd(fd: Int): Either<Int, StructStat> = readStat { buf ->
+    fstat(fd, buf.ptr)
+}
+
+private inline fun readStat(call: (stat) -> Int): Either<Int, StructStat> = memScoped {
     val statBuf: stat = alloc()
-    val exitCode = fstat(fd, statBuf.ptr)
-    return if (exitCode == 0) {
+    if (call(statBuf) == 0) {
         statBuf.toStructStat().right()
     } else {
         errno.left()

@@ -9,6 +9,7 @@ package at.released.weh.filesystem.windows.nativefunc
 import arrow.core.Either
 import arrow.core.raise.either
 import at.released.weh.filesystem.error.AccessDenied
+import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FallocateError
 import at.released.weh.filesystem.error.InvalidArgument
@@ -48,6 +49,7 @@ internal fun HANDLE.fallocate(offset: Long, length: Long): Either<FallocateError
 
 private fun StatError.toFallocateError(): FallocateError = when (this) {
     is AccessDenied -> IoError(this.message)
+    is Again -> IoError(message)
     is BadFileDescriptor -> this
     is InvalidArgument -> this
     is IoError -> this

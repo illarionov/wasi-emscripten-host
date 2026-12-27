@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -8,6 +8,7 @@ package at.released.weh.filesystem.apple.nativefunc
 
 import arrow.core.Either
 import arrow.core.left
+import arrow.core.raise.Raise
 import arrow.core.raise.either
 import arrow.core.right
 import at.released.weh.filesystem.apple.ext.posixFd
@@ -30,29 +31,34 @@ import at.released.weh.filesystem.error.Nxio
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.error.PathIsDirectory
 import at.released.weh.filesystem.error.ReadOnlyFileSystem
-import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.TextFileBusy
 import at.released.weh.filesystem.error.TooManySymbolicLinks
-import at.released.weh.filesystem.model.FdFlag.FD_APPEND
 import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FdflagsType
 import at.released.weh.filesystem.model.FileMode
 import at.released.weh.filesystem.model.Filetype
-import at.released.weh.filesystem.model.Filetype.DIRECTORY
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_ACCMODE
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_CLOEXEC
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_CREAT
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_DIRECTORY
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_EXCL
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_NOATIME
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_NOFOLLOW
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_RDONLY
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_TRUNC
 import at.released.weh.filesystem.op.opencreate.OpenFileFlags
 import at.released.weh.filesystem.op.opencreate.OpenFileFlagsType
 import at.released.weh.filesystem.path.real.posix.PosixRealPath
 import at.released.weh.filesystem.posix.NativeDirectoryFd
 import at.released.weh.filesystem.posix.NativeFileFd
+import at.released.weh.filesystem.posix.ext.posixModeTypeToFiletype
 import at.released.weh.filesystem.posix.op.open.fdFdFlagsToPosixMask
 import at.released.weh.filesystem.posix.op.open.getFileOpenModeConsideringOpenFlags
 import at.released.weh.filesystem.posix.op.open.openFileFlagsToPosixMask
 import at.released.weh.host.platform.apple.openat
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import platform.posix.EACCES
 import platform.posix.EAGAIN
 import platform.posix.EBADF
@@ -77,49 +83,62 @@ import platform.posix.EOVERFLOW
 import platform.posix.EROFS
 import platform.posix.ETXTBSY
 import platform.posix.EWOULDBLOCK
+import platform.posix.close
 import platform.posix.errno
+import platform.posix.fstat
+import platform.posix.stat
 
+/**
+ * Opens [path] once and returns a typed file or directory descriptor.
+ * Uses `fstat` only when the requested flags and path allow either type.
+ */
 internal fun appleOpenFileOrDirectory(
     baseDirectoryFd: NativeDirectoryFd,
     path: PosixRealPath,
     @OpenFileFlagsType flags: OpenFileFlags,
     @FdflagsType fdFlags: Fdflags,
     @FileMode mode: Int?,
-): Either<OpenError, FileDirectoryFd> = either<OpenError, FileDirectoryFd> {
-    val isInAppendMode = fdFlags and FD_APPEND == FD_APPEND
-
-    val existingFileType: Filetype? = getFileType(baseDirectoryFd, path, flags).bind()
-
-    if (existingFileType == DIRECTORY) {
-        val directoryFlags = flags and (O_NOFOLLOW or O_NOATIME or O_CLOEXEC) or O_DIRECTORY
-        return appleOpenRaw(
-            baseDirectoryFd = baseDirectoryFd,
-            path = path,
-            flags = directoryFlags,
-            fdFlags = fdFlags,
-            mode = null,
-        ).map {
-            FileDirectoryFd.Directory(NativeDirectoryFd(it))
-        }
+): Either<OpenError, FileDirectoryFd> = either {
+    val directoryRequested = flags and O_DIRECTORY != 0
+    val openFlags = if (directoryRequested) {
+        flags and (O_DIRECTORY or O_NOFOLLOW or O_NOATIME or O_CLOEXEC)
+    } else {
+        flags
     }
-
-    if (flags and O_DIRECTORY == O_DIRECTORY) {
-        if (existingFileType != null) {
-            raise(NotDirectory("Not a directory"))
-        } else {
-            raise(NoEntry("Path not exists"))
-        }
-    }
-
-    appleOpenRaw(
+    val fd = appleOpenRaw(
         baseDirectoryFd = baseDirectoryFd,
         path = path,
-        flags = flags,
+        flags = openFlags,
         fdFlags = fdFlags,
-        mode = getFileOpenModeConsideringOpenFlags(flags, mode),
-    ).map {
-        FileDirectoryFd.File(it, isInAppendMode)
-    }.bind()
+        mode = getFileOpenModeConsideringOpenFlags(openFlags, mode),
+    ).bind()
+
+    val isDirectory = when {
+        directoryRequested || path.kString.endsWith('/') -> true
+        flags and O_ACCMODE != O_RDONLY || flags and O_TRUNC != 0 -> false
+        flags and (O_CREAT or O_EXCL) == (O_CREAT or O_EXCL) -> false
+        else -> isDirectoryOrCloseOnError(fd)
+    }
+    when {
+        !isDirectory -> FileDirectoryFd.File(NativeFileFd(fd))
+        // Darwin can open an existing directory with O_RDONLY | O_CREAT.
+        flags and O_CREAT != 0 -> {
+            close(fd)
+            raise(PathIsDirectory("Path is a directory"))
+        }
+
+        else -> FileDirectoryFd.Directory(NativeDirectoryFd(fd))
+    }
+}
+
+private fun Raise<OpenError>.isDirectoryOrCloseOnError(fd: Int): Boolean = memScoped {
+    val buf = alloc<stat>()
+    if (fstat(fd, buf.ptr) != 0) {
+        val error = errno
+        close(fd)
+        raise(IoError("Failed to determine the type of fd $fd: errno $error"))
+    }
+    posixModeTypeToFiletype(buf.st_mode.toUInt()) == Filetype.DIRECTORY
 }
 
 internal fun appleOpenRaw(
@@ -137,29 +156,10 @@ internal fun appleOpenRaw(
         openat(baseDirectoryFd.posixFd, path.kString, openFlags)
     }
     return if (errorOrFd < 0) {
-        errno.openat2ErrNoToOpenErrorApple().left()
+        errno.openatErrnoToOpenError().left()
     } else {
         errorOrFd.right()
     }
-}
-
-private fun getFileType(
-    baseDirectoryFd: NativeDirectoryFd,
-    path: PosixRealPath,
-    @OpenFileFlagsType flags: OpenFileFlags,
-): Either<OpenError, Filetype?> {
-    return appleStat(baseDirectoryFd, path, flags and O_NOFOLLOW != O_NOFOLLOW).fold(
-        ifRight = {
-            it.type.right()
-        },
-        ifLeft = {
-            if (it is NoEntry) {
-                null.right()
-            } else {
-                it.toOpenError().left()
-            }
-        },
-    )
 }
 
 private fun getAppleOpenFileFlags(
@@ -170,7 +170,7 @@ private fun getAppleOpenFileFlags(
 }
 
 @Suppress("CyclomaticComplexMethod", "DUPLICATE_LABEL_IN_WHEN")
-private fun Int.openat2ErrNoToOpenErrorApple(): OpenError = when (this) {
+private fun Int.openatErrnoToOpenError(): OpenError = when (this) {
     EACCES -> AccessDenied("No permission")
     EAGAIN -> Again("Operation cannot be performed")
     EBADF -> BadFileDescriptor("Bad file descriptor")
@@ -198,15 +198,10 @@ private fun Int.openat2ErrNoToOpenErrorApple(): OpenError = when (this) {
     else -> InvalidArgument("Unknown errno $this")
 }
 
-private fun StatError.toOpenError(): OpenError = this as OpenError
-
 internal sealed class FileDirectoryFd {
     class File(
         val fd: NativeFileFd,
-        val isInAppendMode: Boolean,
-    ) : FileDirectoryFd() {
-        constructor(fd: Int, isInAppendMode: Boolean) : this(NativeFileFd(fd), isInAppendMode)
-    }
+    ) : FileDirectoryFd()
 
     class Directory(
         val fd: NativeDirectoryFd,

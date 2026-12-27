@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,6 +12,7 @@ import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.real.RealPath
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import kotlinx.io.bytestring.ByteString
+import kotlin.jvm.JvmInline
 
 /**
  * Represents a Path in Unix-like File Systems
@@ -28,27 +29,34 @@ import kotlinx.io.bytestring.ByteString
  *   * The `.` entry refers to the current directory, while `..` refers to the parent directory
  *   * The maximum path length depends on the operating system and the file system.
  *
- * Virtual and POSIX paths share the same validation rules and UTF-8 representation.
+ * [PosixPathConverter] converts validated paths between the guest and POSIX representations.
  */
-internal class PosixRealPath(
-    val virtualPath: VirtualPath,
+@JvmInline
+internal value class PosixRealPath private constructor(
+    private val virtualPath: VirtualPath,
 ) : RealPath {
     override val utf8Bytes: ByteString get() = virtualPath.utf8Bytes
     val kString: String get() = virtualPath.toString()
 
     override fun decodeToString(): Either<PathError.InvalidPathFormat, String> = kString.right()
 
-    override fun equals(other: Any?): Boolean = other is PosixRealPath && virtualPath == other.virtualPath
-
-    override fun hashCode(): Int = virtualPath.hashCode()
-
     override fun toString(): String = kString
+
+    /**
+     * Converts paths without revalidating or re-encoding them. Both types share the same
+     * validation rules and UTF-8 representation.
+     */
+    internal object PosixPathConverter {
+        fun toRealPath(virtualPath: VirtualPath): PosixRealPath = PosixRealPath(virtualPath)
+
+        fun toVirtualPath(path: PosixRealPath): VirtualPath = path.virtualPath
+    }
 
     internal companion object : RealPath.Factory<PosixRealPath> {
         override fun create(bytes: ByteString): Either<PathError, PosixRealPath> =
-            VirtualPath.create(bytes).map(::PosixRealPath)
+            VirtualPath.create(bytes).map(PosixPathConverter::toRealPath)
 
         override fun create(path: String): Either<PathError, PosixRealPath> =
-            VirtualPath.create(path).map(::PosixRealPath)
+            VirtualPath.create(path).map(PosixPathConverter::toRealPath)
     }
 }

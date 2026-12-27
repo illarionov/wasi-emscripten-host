@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -15,6 +15,11 @@ import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.real.posix.PosixRealPath
 import at.released.weh.filesystem.path.virtual.VirtualPath
 
+/**
+ * Prepares a base directory and path for a native file system operation.
+ * Depending on the path resolution policy, the native call may receive the entire
+ * path or just the basename relative to an open parent directory.
+ */
 internal interface FileSystemActionExecutor {
     fun <E : FileSystemOperationError, R : Any> executeWithPath(
         path: VirtualPath,

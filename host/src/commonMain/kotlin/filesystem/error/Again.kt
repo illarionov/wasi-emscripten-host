@@ -16,6 +16,7 @@ public class Again(
     OpenError,
     AdvisoryLockError,
     NonblockingPollError,
+    ResolveRelativePathErrors,
     WriteError {
     override val errno: FileSystemErrno = FileSystemErrno.AGAIN
 }

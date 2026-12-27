@@ -276,6 +276,7 @@ abstract interface at.released.weh.filesystem.stdio/StdioSource : kotlinx.io/Raw
 
 abstract interface at.released.weh.filesystem/FileSystem : kotlin/AutoCloseable { // at.released.weh.filesystem/FileSystem|null[0]
     abstract fun <#A1: kotlin/Any, #B1: at.released.weh.filesystem.error/FileSystemOperationError, #C1: kotlin/Any> execute(at.released.weh.filesystem.op/FileSystemOperation<#A1, #B1, #C1>, #A1): arrow.core/Either<#B1, #C1> // at.released.weh.filesystem/FileSystem.execute|execute(at.released.weh.filesystem.op.FileSystemOperation<0:0,0:1,0:2>;0:0){0§<kotlin.Any>;1§<at.released.weh.filesystem.error.FileSystemOperationError>;2§<kotlin.Any>}[0]
+    abstract fun close() // at.released.weh.filesystem/FileSystem.close|close(){}[0]
     abstract fun isOperationSupported(at.released.weh.filesystem.op/FileSystemOperation<*, *, *>): kotlin/Boolean // at.released.weh.filesystem/FileSystem.isOperationSupported|isOperationSupported(at.released.weh.filesystem.op.FileSystemOperation<*,*,*>){}[0]
 }
 
@@ -346,6 +347,8 @@ abstract interface at.released.weh.host/EmbedderHost : kotlin/AutoCloseable { //
         abstract fun <get-systemEnvProvider>(): at.released.weh.host/SystemEnvProvider // at.released.weh.host/EmbedderHost.systemEnvProvider.<get-systemEnvProvider>|<get-systemEnvProvider>(){}[0]
     abstract val timeZoneInfoProvider // at.released.weh.host/EmbedderHost.timeZoneInfoProvider|{}timeZoneInfoProvider[0]
         abstract fun <get-timeZoneInfoProvider>(): at.released.weh.host/TimeZoneInfo.Provider // at.released.weh.host/EmbedderHost.timeZoneInfoProvider.<get-timeZoneInfoProvider>|<get-timeZoneInfoProvider>(){}[0]
+
+    abstract fun close() // at.released.weh.host/EmbedderHost.close|close(){}[0]
 }
 
 sealed interface at.released.weh.filesystem.error/AdvisoryLockError : at.released.weh.filesystem.error/FileSystemOperationError // at.released.weh.filesystem.error/AdvisoryLockError|null[0]
@@ -736,7 +739,7 @@ final class at.released.weh.filesystem.error/AccessDenied : at.released.weh.file
     final fun toString(): kotlin/String // at.released.weh.filesystem.error/AccessDenied.toString|toString(){}[0]
 }
 
-final class at.released.weh.filesystem.error/Again : at.released.weh.filesystem.error/AdvisoryLockError, at.released.weh.filesystem.error/FileSystemOperationError, at.released.weh.filesystem.error/NonblockingPollError, at.released.weh.filesystem.error/OpenError, at.released.weh.filesystem.error/WriteError { // at.released.weh.filesystem.error/Again|null[0]
+final class at.released.weh.filesystem.error/Again : at.released.weh.filesystem.error/AdvisoryLockError, at.released.weh.filesystem.error/FileSystemOperationError, at.released.weh.filesystem.error/NonblockingPollError, at.released.weh.filesystem.error/OpenError, at.released.weh.filesystem.error/ResolveRelativePathErrors, at.released.weh.filesystem.error/WriteError { // at.released.weh.filesystem.error/Again|null[0]
     constructor <init>(kotlin/String) // at.released.weh.filesystem.error/Again.<init>|<init>(kotlin.String){}[0]
 
     final val errno // at.released.weh.filesystem.error/Again.errno|{}errno[0]
@@ -931,7 +934,7 @@ final class at.released.weh.filesystem.error/NoBufferSpace : at.released.weh.fil
     final fun toString(): kotlin/String // at.released.weh.filesystem.error/NoBufferSpace.toString|toString(){}[0]
 }
 
-final class at.released.weh.filesystem.error/NoEntry : at.released.weh.filesystem.error/CheckAccessError, at.released.weh.filesystem.error/ChmodError, at.released.weh.filesystem.error/ChownError, at.released.weh.filesystem.error/FileSystemOperationError, at.released.weh.filesystem.error/GetCurrentWorkingDirectoryError, at.released.weh.filesystem.error/HardlinkError, at.released.weh.filesystem.error/MkdirError, at.released.weh.filesystem.error/OpenError, at.released.weh.filesystem.error/ReadDirError, at.released.weh.filesystem.error/ReadLinkError, at.released.weh.filesystem.error/RenameError, at.released.weh.filesystem.error/SetTimestampError, at.released.weh.filesystem.error/StatError, at.released.weh.filesystem.error/SymlinkError, at.released.weh.filesystem.error/TruncateError, at.released.weh.filesystem.error/UnlinkError { // at.released.weh.filesystem.error/NoEntry|null[0]
+final class at.released.weh.filesystem.error/NoEntry : at.released.weh.filesystem.error/CheckAccessError, at.released.weh.filesystem.error/ChmodError, at.released.weh.filesystem.error/ChownError, at.released.weh.filesystem.error/FileSystemOperationError, at.released.weh.filesystem.error/GetCurrentWorkingDirectoryError, at.released.weh.filesystem.error/HardlinkError, at.released.weh.filesystem.error/MkdirError, at.released.weh.filesystem.error/OpenError, at.released.weh.filesystem.error/ReadDirError, at.released.weh.filesystem.error/ReadLinkError, at.released.weh.filesystem.error/RenameError, at.released.weh.filesystem.error/ResolveRelativePathErrors, at.released.weh.filesystem.error/SetTimestampError, at.released.weh.filesystem.error/StatError, at.released.weh.filesystem.error/SymlinkError, at.released.weh.filesystem.error/TruncateError, at.released.weh.filesystem.error/UnlinkError { // at.released.weh.filesystem.error/NoEntry|null[0]
     constructor <init>(kotlin/String) // at.released.weh.filesystem.error/NoEntry.<init>|<init>(kotlin.String){}[0]
 
     final val errno // at.released.weh.filesystem.error/NoEntry.errno|{}errno[0]
@@ -1009,7 +1012,7 @@ final class at.released.weh.filesystem.error/NotDirectory : at.released.weh.file
     final fun toString(): kotlin/String // at.released.weh.filesystem.error/NotDirectory.toString|toString(){}[0]
 }
 
-final class at.released.weh.filesystem.error/NotSupported : at.released.weh.filesystem.error/AdvisoryLockError, at.released.weh.filesystem.error/ChmodError, at.released.weh.filesystem.error/ChownError, at.released.weh.filesystem.error/FallocateError, at.released.weh.filesystem.error/FileSystemOperationError, at.released.weh.filesystem.error/HardlinkError, at.released.weh.filesystem.error/OpenError, at.released.weh.filesystem.error/PollError, at.released.weh.filesystem.error/ReadError, at.released.weh.filesystem.error/RenameError, at.released.weh.filesystem.error/SetTimestampError { // at.released.weh.filesystem.error/NotSupported|null[0]
+final class at.released.weh.filesystem.error/NotSupported : at.released.weh.filesystem.error/AdvisoryLockError, at.released.weh.filesystem.error/ChmodError, at.released.weh.filesystem.error/ChownError, at.released.weh.filesystem.error/FallocateError, at.released.weh.filesystem.error/FileSystemOperationError, at.released.weh.filesystem.error/HardlinkError, at.released.weh.filesystem.error/OpenError, at.released.weh.filesystem.error/PollError, at.released.weh.filesystem.error/ReadError, at.released.weh.filesystem.error/RenameError, at.released.weh.filesystem.error/SetTimestampError, at.released.weh.filesystem.error/WriteError { // at.released.weh.filesystem.error/NotSupported|null[0]
     constructor <init>(kotlin/String) // at.released.weh.filesystem.error/NotSupported.<init>|<init>(kotlin.String){}[0]
 
     final val errno // at.released.weh.filesystem.error/NotSupported.errno|{}errno[0]

@@ -35,6 +35,22 @@ public fun <E : FileSystemEngineConfig> FileSystem(
     )
 }
 
+/**
+ * A common interface for WebAssembly guests to access files, directories and standard streams.
+ *
+ * File system calls from WASI and Emscripten are translated into [operations][FileSystemOperation]
+ * and dispatched through [execute]. Support for an operation can be checked with [isOperationSupported].
+ *
+ * Guest file descriptor numbers are local to a [FileSystem] instance. Each number
+ * is mapped to an open file, directory or standard stream in that instance.
+ *
+ * While an operation is in progress, none of the descriptors it uses may be
+ * closed or reassigned by another operation. This includes directory descriptors
+ * used to resolve relative paths.
+ *
+ * If a descriptor number is reused too early, data may be written to the wrong
+ * file or a path may be resolved outside the permitted directory.
+ */
 public interface FileSystem : AutoCloseable {
     public fun <I : Any, E : FileSystemOperationError, R : Any> execute(
         operation: FileSystemOperation<I, E, R>,
@@ -42,4 +58,15 @@ public interface FileSystem : AutoCloseable {
     ): Either<E, R>
 
     public fun isOperationSupported(operation: FileSystemOperation<*, *, *>): Boolean
+
+    /**
+     * All remaining descriptors managed by this file system are closed.
+     * If [close] is called too early, resources may be released while still in use.
+     *
+     * Before [close] is called, all operations on this instance, including polls,
+     * must be complete and all directory entry sequences must be closed.
+     *
+     * The file system must not be used during or after [close].
+     */
+    override fun close()
 }

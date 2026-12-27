@@ -23,6 +23,7 @@ public class NoEntry(
     RenameError,
     HardlinkError,
     ReadLinkError,
+    ResolveRelativePathErrors,
     SetTimestampError,
     StatError,
     SymlinkError,

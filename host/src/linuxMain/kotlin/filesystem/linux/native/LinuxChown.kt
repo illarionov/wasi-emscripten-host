@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -15,7 +15,7 @@ import at.released.weh.filesystem.path.real.posix.PosixRealPath
 import at.released.weh.filesystem.posix.NativeDirectoryFd
 import at.released.weh.filesystem.posix.NativeFileFd
 import at.released.weh.filesystem.posix.op.chown.PosixChownErrorMapper
-import at.released.weh.host.platform.linux.AT_SYMLINK_NOFOLLOW
+import at.released.weh.host.platform.linux.AT_EMPTY_PATH
 import at.released.weh.host.platform.linux.fchownat
 import platform.posix.errno
 import platform.posix.fchown
@@ -26,45 +26,28 @@ internal fun linuxChown(
     owner: Int,
     group: Int,
     followSymlinks: Boolean,
-): Either<ChownError, Unit> {
-    val resultCode = fchownat(
-        baseDirectoryFd.linuxFd,
-        path.kString,
-        owner,
-        group,
-        getChownFlags(followSymlinks),
-    )
-    return if (resultCode == 0) {
-        Unit.right()
-    } else {
-        PosixChownErrorMapper.errnoToChownError(errno).left()
-    }
-}
+): Either<ChownError, Unit> =
+    fchownat(baseDirectoryFd.linuxFd, path.kString, owner, group, linuxAtFlags(followSymlinks)).toChownResult()
 
-internal fun linuxChownFd(
-    fd: NativeDirectoryFd,
-    owner: Int,
-    group: Int,
-): Either<ChownError, Unit> {
+internal fun linuxChown(fd: LinuxPathFd, owner: Int, group: Int): Either<ChownError, Unit> =
+    fchownat(fd.raw, "", owner, group, AT_EMPTY_PATH).toChownResult()
+
+private fun Int.toChownResult(): Either<ChownError, Unit> =
+    if (this == 0) Unit.right() else PosixChownErrorMapper.errnoToChownError(errno).left()
+
+internal fun linuxChownFd(fd: NativeDirectoryFd, owner: Int, group: Int): Either<ChownError, Unit> {
     require(fd != NativeDirectoryFd.CURRENT_WORKING_DIRECTORY)
-    return linuxChownFd(NativeFileFd(fd.raw), owner, group)
+    return chownFd(fd.raw, owner, group)
 }
 
-internal fun linuxChownFd(
-    nativeFd: NativeFileFd,
-    owner: Int,
-    group: Int,
-): Either<ChownError, Unit> {
-    val resultCode = fchown(nativeFd.fd, owner.toUInt(), group.toUInt())
+internal fun linuxChownFd(fd: NativeFileFd, owner: Int, group: Int): Either<ChownError, Unit> =
+    chownFd(fd.fd, owner, group)
+
+private fun chownFd(fd: Int, owner: Int, group: Int): Either<ChownError, Unit> {
+    val resultCode = fchown(fd, owner.toUInt(), group.toUInt())
     return if (resultCode == 0) {
         Unit.right()
     } else {
         PosixChownErrorMapper.errnoToChownFdError(errno).left()
     }
-}
-
-private fun getChownFlags(followSymlinks: Boolean): Int = if (!followSymlinks) {
-    AT_SYMLINK_NOFOLLOW
-} else {
-    0
 }

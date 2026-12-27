@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -22,7 +22,11 @@ import at.released.weh.filesystem.path.ResolvePathError
 import kotlinx.atomicfu.locks.ReentrantLock
 import kotlinx.atomicfu.locks.withLock
 
-internal class PosixPathResolver(
+/**
+ * Looks up the guest's working directory or an open directory descriptor in the descriptor table.
+ * The returned channel belongs to the file system and is borrowed for the duration of the operation.
+ */
+internal class PosixBaseDirectoryResolver(
     private val fileDescriptors: FileDescriptorTable<FdResource>,
     private val fsLock: ReentrantLock,
     private var currentWorkingDirectoryFd: FileDescriptor = INVALID_FD,

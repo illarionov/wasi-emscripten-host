@@ -148,7 +148,7 @@ internal fun ResolvePathError.toResolveRelativePathErrors(): ResolveRelativePath
     is AbsolutePath -> FileSystemNotCapable(message)
     is PathOutsideOfRootPath -> FileSystemNotCapable(message)
     is IoError -> FileSystemIoError(message)
-    is OtherOpenError -> FileSystemBadFileDescriptor(message)
+    is OtherOpenError -> openError as? ResolveRelativePathErrors ?: FileSystemBadFileDescriptor(message)
     is AccessDenied -> FileSystemAccessDenied(message)
     is NameTooLong -> FileSystemNameTooLong(message)
     is OpenFileDescriptorLimitReached -> FileSystemNfile(message)

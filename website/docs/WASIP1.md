@@ -42,7 +42,8 @@ In fact, there are 4 different implementations of file system access functions.
 * **Apple targets**  
   Implementation based on POSIX *at functions (`openat2`, `fstatat`, …) with manual resolution of symbolic links in paths. 
 * **Linux targets**  
-  Implementation based on POSIX *at functions and some Linux-specific calls using the [RESOLVE_BENEATH](https://man7.org/linux/man-pages/man2/openat2.2.html#:~:text=is%20as%20follows%3A-,RESOLVE_BENEATH,-Do%20not%20permit) flag. 
+  Implementation based on POSIX *at functions and some Linux-specific calls using the [RESOLVE_BENEATH](https://man7.org/linux/man-pages/man2/openat2.2.html#:~:text=is%20as%20follows%3A-,RESOLVE_BENEATH,-Do%20not%20permit) flag.
+  Requires Linux 5.8 or later.
 * **Mingw target**  
   Implementation based on the Windows API using `NtCreateFile` from *ntdll.dll* and manual resolution of symbolic links 
   in paths.
@@ -66,8 +67,6 @@ Current known limitations of the WASI Preview 1 implementation:
 * External changes to the file system are not tracked.  
   For example, if a directory opened inside the WebAssembly runtime is renamed outside the virtual environment,
   it will no longer be accessible when using the NIO implementation of the file system.
-* Thread safety is not fully implemented.  
-  Currently, all file system operations are executed under a single lock.
 * Some file system operations that should be atomic may not be atomic.
 * File inodes and other unique identifiers are not mangled. File system calls returns real values.
 * Pagination in the `fd_readdir` function, based on the `cookie` parameter, is partially implemented.  

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -66,39 +66,39 @@ internal class LinuxFileSystemImpl(
         isRootAccessAllowed = isRootAccessAllowed,
     )
     private val operations: Map<FileSystemOperation<*, *, *>, FileSystemOperationHandler<*, *, *>> = mapOf(
-        Open to LinuxOpen(fsState, fsState.fsExecutor, isRootAccessAllowed),
+        Open to LinuxOpen(fsState),
         CloseFd to LinuxCloseFd(fsState),
         AddAdvisoryLockFd to LinuxAddAdvisoryLockFd(fsState),
         RemoveAdvisoryLockFd to LinuxRemoveAdvisoryLockFd(fsState),
-        CheckAccess to LinuxCheckAccess(fsState.fsExecutor),
-        Chmod to LinuxChmod(fsState.fsExecutor),
+        CheckAccess to LinuxCheckAccess(fsState.pathResolver),
+        Chmod to LinuxChmod(fsState.pathResolver),
         ChmodFd to LinuxChmodFd(fsState),
-        Chown to LinuxChown(fsState.fsExecutor),
+        Chown to LinuxChown(fsState.pathResolver),
         ChownFd to LinuxChownFd(fsState),
         FadviseFd to LinuxFadviseFd(fsState),
         FallocateFd to LinuxFallocate(fsState),
         FdAttributes to LinuxFdAttributes(fsState),
         Fdrenumber to LinuxFdrenumber(fsState),
-        GetCurrentWorkingDirectory to LinuxGetCurrentWorkingDirectory(fsState.pathResolver),
-        Hardlink to LinuxHardlink(fsState.fsExecutor),
-        Mkdir to LinuxMkdir(fsState.fsExecutor),
+        GetCurrentWorkingDirectory to LinuxGetCurrentWorkingDirectory(fsState.baseDirectoryResolver),
+        Hardlink to LinuxHardlink(fsState.pathResolver),
+        Mkdir to LinuxMkdir(fsState.pathResolver),
         Poll to LinuxPoll(fsState),
         PrestatFd to LinuxPrestatFd(fsState),
-        Symlink to LinuxSymlink(fsState.fsExecutor),
+        Symlink to LinuxSymlink(fsState.pathResolver),
         ReadFd to LinuxReadFd(fsState),
         ReadDirFd to LinuxReadDirFd(fsState),
-        ReadLink to LinuxReadLink(fsState.fsExecutor),
-        Rename to LinuxRename(fsState.fsExecutor),
+        ReadLink to LinuxReadLink(fsState.pathResolver),
+        Rename to LinuxRename(fsState.pathResolver),
         SeekFd to LinuxSeekFd(fsState),
         SetFdFlags to LinuxSetFdFlags(fsState),
-        SetTimestamp to LinuxSetTimestamp(fsState.fsExecutor),
+        SetTimestamp to LinuxSetTimestamp(fsState.pathResolver),
         SetTimestampFd to LinuxSetTimestampFd(fsState),
-        Stat to LinuxStat(fsState.fsExecutor),
+        Stat to LinuxStat(fsState.pathResolver),
         StatFd to LinuxStatFd(fsState),
         SyncFd to LinuxSync(fsState),
         TruncateFd to LinuxTruncateFd(fsState),
-        UnlinkFile to LinuxUnlinkFile(fsState.fsExecutor),
-        UnlinkDirectory to LinuxUnlinkDirectory(fsState.fsExecutor),
+        UnlinkFile to LinuxUnlinkFile(fsState.pathResolver),
+        UnlinkDirectory to LinuxUnlinkDirectory(fsState.pathResolver),
         WriteFd to LinuxWriteFd(fsState),
     )
     private val fsAdapter = DelegateOperationsFileSystem(operations, interceptors)
