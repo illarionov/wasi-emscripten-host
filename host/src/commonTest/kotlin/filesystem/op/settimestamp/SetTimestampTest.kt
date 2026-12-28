@@ -26,7 +26,6 @@ import at.released.weh.filesystem.testutil.createTestFile
 import at.released.weh.filesystem.testutil.createTestSymlink
 import at.released.weh.filesystem.testutil.restrictedFileSystem
 import at.released.weh.filesystem.testutil.tempFolderDirectoryFd
-import at.released.weh.test.ignore.annotations.IgnoreJvm
 import kotlin.test.Test
 import kotlin.test.fail
 
@@ -104,7 +103,6 @@ class SetTimestampTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreJvm // NIO setTimes(null, null, null) succeeds even when the file is missing.
     fun omitting_both_timestamps_still_checks_for_a_missing_file() {
         createTestFileSystem().use { fs ->
             val update = SetTimestamp(

@@ -17,11 +17,10 @@ import at.released.weh.filesystem.path.withResolvePathErrorAsCommonError
 internal class NioChown(
     private val fsState: NioFileSystemState,
 ) : FileSystemOperationHandler<Chown, ChownError, Unit> {
-    override fun invoke(input: Chown): Either<ChownError, Unit> = fsState.executeWithPath(
-        input.baseDirectory,
-        input.path,
-    ) { resolvePathResult ->
-        resolvePathResult.withResolvePathErrorAsCommonError()
-            .flatMap { path -> nioSetPosixUserGroup(path.nio, input.owner, input.group) }
-    }
+    override fun invoke(input: Chown): Either<ChownError, Unit> =
+        fsState.executeWithPath(input.baseDirectory, input.path, input.followSymlinks) { result, nativeFollowSymlinks ->
+            result.withResolvePathErrorAsCommonError().flatMap { path ->
+                nioSetPosixUserGroup(path.nio, input.owner, input.group, nativeFollowSymlinks)
+            }
+        }
 }

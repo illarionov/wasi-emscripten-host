@@ -25,13 +25,12 @@ internal class NioReadLink(
     private val pathFactory: NioRealPathFactory = NioRealPathFactory(fsState.javaFs),
 ) : FileSystemOperationHandler<ReadLink, ReadLinkError, VirtualPath> {
     override fun invoke(input: ReadLink): Either<ReadLinkError, VirtualPath> =
-        fsState.executeWithPath(input.baseDirectory, input.path) { resolvePathResult ->
-            resolvePathResult.withResolvePathErrorAsCommonError()
-                .flatMap { path -> readSymbolicLink(path.nio) }
-                .map<NioRealPath>(pathFactory::create)
-                .flatMap { target ->
-                    pathConverter.toVirtualPath(target)
-                        .mapLeft { error -> InvalidArgument(error.message) }
-                }
-        }
+        fsState.pathResolver.resolve(input.path, input.baseDirectory, followSymlinks = false)
+            .withResolvePathErrorAsCommonError()
+            .flatMap { path -> readSymbolicLink(path.nio) }
+            .map<NioRealPath>(pathFactory::create)
+            .flatMap { target ->
+                pathConverter.toVirtualPath(target)
+                    .mapLeft { error -> InvalidArgument(error.message) }
+            }
 }

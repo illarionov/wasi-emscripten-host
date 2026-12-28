@@ -24,6 +24,7 @@ import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.error.ReadLinkError
 import at.released.weh.filesystem.error.StatError
+import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.model.Filetype.DIRECTORY
 import at.released.weh.filesystem.model.Filetype.SYMBOLIC_LINK
@@ -37,7 +38,8 @@ import at.released.weh.filesystem.path.real.posix.PosixRealPath.PosixPathConvert
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.withPathErrorAsCommonError
 import at.released.weh.filesystem.posix.NativeDirectoryFd
-import at.released.weh.filesystem.posix.fdresource.FileSystemActionExecutor.ExecutionBlock
+import at.released.weh.filesystem.posix.fdresource.FileSystemActionExecutor.EntryBlock
+import at.released.weh.filesystem.posix.fdresource.FileSystemActionExecutor.PathBlock
 import at.released.weh.filesystem.posix.nativefunc.posixClose
 import platform.posix.dup
 import at.released.weh.filesystem.error.IoError as FileSystemIoError
@@ -65,84 +67,97 @@ internal class NonSystemFileSystemActionExecutor(
     override fun <E : FileSystemOperationError, R : Any> executeWithPath(
         path: VirtualPath,
         baseDirectory: BaseDirectory,
-        followBaseSymlink: Boolean,
+        followSymlinks: Boolean,
         errorMapper: (ResolvePathError) -> E,
-        block: ExecutionBlock<E, R>,
-    ): Either<E, R> {
-        return baseDirectoryResolver.getBaseDirectory(baseDirectory)
-            .mapLeft { errorMapper(it) }
-            .flatMap { directory: PosixDirectoryChannel ->
-                executeWithPath(
-                    path,
-                    directory,
-                    followBaseSymlink,
-                    errorMapper,
-                    block,
-                )
-            }
+        block: PathBlock<E, R>,
+    ): Either<E, R> = withResolvedPath(
+        baseDirectory,
+        errorMapper,
+        resolve = { base -> createResolver(base, path, followSymlinks).resolve() },
+    ) { realPath, directory ->
+        block(realPath, directory, false)
     }
 
-    private fun <E : FileSystemOperationError, R : Any> executeWithPath(
+    override fun <E : FileSystemOperationError, R : Any> executeWithEntry(
         path: VirtualPath,
-        baseDirectoryChannel: PosixDirectoryChannel,
-        followBaseSymlink: Boolean,
+        baseDirectory: BaseDirectory,
         errorMapper: (ResolvePathError) -> E,
-        block: ExecutionBlock<E, R>,
+        block: EntryBlock<E, R>,
+    ): Either<E, R> = withResolvedPath(
+        baseDirectory,
+        errorMapper,
+        resolve = { base ->
+            createResolver(base, path, followSymlinks = false, preserveBasename = true).resolve()
+        },
+        block = block::invoke,
+    )
+
+    private inline fun <E : FileSystemOperationError, R : Any> withResolvedPath(
+        baseDirectory: BaseDirectory,
+        errorMapper: (ResolvePathError) -> E,
+        resolve: (NativeDirectoryFd) -> Either<ResolvePathError, Subcomponent<OpenComponent>>,
+        block: (PosixRealPath, PosixDirectoryChannel) -> Either<E, R>,
     ): Either<E, R> {
-        val initialHandle = OpenComponent(baseDirectoryChannel.nativeFd, null)
-
-        val symlinkResolver: SymlinkResolver<OpenComponent> = SymlinkResolver(
-            base = Directory(initialHandle),
-            path = path,
-            followBasenameSymlink = followBaseSymlink,
-            openFunction = { base, component, isBasename ->
-                openComponent(
-                    base,
-                    component,
-                    isBasename,
-                    followBaseSymlink,
-                )
-            },
-            closeFunction = ::close,
-        )
-
-        return symlinkResolver.resolve()
-            .mapLeft { errorMapper(it) }
-            .flatMap { resolvedPath: Subcomponent<OpenComponent> ->
-                try {
-                    val newHandle = resolvedPath.handle
-                    val newBasename = newHandle.fileBasename ?: POSIX_PATH_CURRENT_DIR
-
-                    val newChannel: PosixDirectoryChannel = baseDirectoryChannel.copy(
-                        nativeFd = newHandle.descriptor,
-                    )
-                    block(newBasename, newChannel, false)
-                } finally {
-                    resolvedPath.handle.descriptor.let { pathDescriptor ->
-                        if (pathDescriptor != baseDirectoryChannel.nativeFd) {
-                            posixClose(pathDescriptor).onLeft { /* ignore */ }
-                        }
-                    }
-                }
+        val base = baseDirectoryResolver.getBaseDirectory(baseDirectory).getOrElse { return errorMapper(it).left() }
+        val handle = resolve(base.nativeFd).getOrElse { return errorMapper(it).left() }.handle
+        return try {
+            val directory = base.copy(nativeFd = handle.descriptor)
+            block(handle.fileBasename ?: POSIX_PATH_CURRENT_DIR, directory)
+        } finally {
+            if (handle.descriptor != base.nativeFd) {
+                posixClose(handle.descriptor)
             }
+        }
     }
+
+    private fun createResolver(
+        base: NativeDirectoryFd,
+        path: VirtualPath,
+        followSymlinks: Boolean,
+        preserveBasename: Boolean = false,
+    ): SymlinkResolver<OpenComponent> = SymlinkResolver(
+        base = Directory(OpenComponent(base, null)),
+        path = path,
+        followBasenameSymlink = followSymlinks,
+        preserveBasename = preserveBasename,
+        openFunction = { directory, component, isBasename ->
+            openComponent(directory, component, isBasename, followSymlinks)
+        },
+        closeFunction = ::close,
+    )
 
     private fun openComponent(
         base: Directory<OpenComponent>,
         component: String,
         isBasename: Boolean,
-        followBaseSymlink: Boolean,
+        followSymlinks: Boolean,
     ): Either<OpenError, Subcomponent<OpenComponent>> {
         val baseFd: NativeDirectoryFd = base.handle.descriptor
         val componentAsPath = PosixRealPath.create(component).withPathErrorAsCommonError().getOrElse {
             return it.left()
         }
 
-        return if (!isBasename) {
-            openNonBasenameComponent(baseFd, componentAsPath)
-        } else {
-            openBasenameComponent(baseFd, componentAsPath, followBaseSymlink)
+        return when {
+            !isBasename -> openNonBasenameComponent(baseFd, componentAsPath)
+            component.endsWith('/') -> openDirectoryEntry(baseFd, componentAsPath)
+            else -> openBasenameComponent(baseFd, componentAsPath, followSymlinks)
         }
+    }
+
+    private fun openDirectoryEntry(
+        base: NativeDirectoryFd,
+        path: PosixRealPath,
+    ): Either<OpenError, Subcomponent<OpenComponent>> = either {
+        // Check the entry without '/' so the kernel cannot follow a link during the check.
+        val basename = PosixRealPath.create(path.kString.dropLast(1)).withPathErrorAsCommonError().bind()
+        val stat = statFunction(base, basename).getOrElse {
+            if (it !is NoEntry) raise(it.toOpenError())
+            null // mkdir and rename can create the entry.
+        }
+        if (stat != null && stat.type != DIRECTORY) {
+            raise(NotDirectory("Expected a directory entry"))
+        }
+        openOtherSubcomponent(base, path).bind()
     }
 
     private fun openNonBasenameComponent(
@@ -152,8 +167,8 @@ internal class NonSystemFileSystemActionExecutor(
         return openDirectoryFunction(base, componentAsPath, false)
             .map { newDirectoryFd -> Directory(OpenComponent(newDirectoryFd, null)) }
             .flatMapLeft { directoryOpenError: OpenError ->
-                when {
-                    directoryOpenError is NotDirectory -> readSubcomponentNonDirectory(base, componentAsPath)
+                when (directoryOpenError) {
+                    is NotDirectory, is TooManySymbolicLinks -> readSubcomponentNonDirectory(base, componentAsPath)
                     else -> directoryOpenError.left()
                 }
             }
@@ -168,15 +183,15 @@ internal class NonSystemFileSystemActionExecutor(
             when (stat.type) {
                 DIRECTORY -> IoError("File type changed during resolving").left()
                 SYMBOLIC_LINK -> openSymbolicLinkSubcomponent(base, path, stat.size.toInt())
-                else -> dupfd(base).map { Subcomponent.Other(OpenComponent(it, path)) }
+                else -> NotDirectory("A path component is not a directory").left()
             }
         }
 
     private fun openBasenameComponent(
         base: NativeDirectoryFd,
         componentAsPath: PosixRealPath,
-        followBaseSymlink: Boolean,
-    ): Either<OpenError, Subcomponent<OpenComponent>> = if (!followBaseSymlink) {
+        followSymlinks: Boolean,
+    ): Either<OpenError, Subcomponent<OpenComponent>> = if (!followSymlinks) {
         openOtherSubcomponent(base, componentAsPath)
     } else {
         statFunction(base, componentAsPath)

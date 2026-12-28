@@ -18,7 +18,6 @@ import at.released.weh.filesystem.testutil.createTestFile
 import at.released.weh.filesystem.testutil.createTestSymlink
 import at.released.weh.filesystem.testutil.restrictedFileSystem
 import at.released.weh.filesystem.testutil.tempFolderDirectoryFd
-import at.released.weh.test.ignore.annotations.IgnoreJvm
 import at.released.weh.test.ignore.annotations.IgnoreMingw
 import kotlin.test.Test
 import kotlin.test.fail
@@ -37,7 +36,6 @@ class ReadLinkTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreJvm // NIO maps a missing link to IO.
     fun readlink_on_missing_path_returns_noent() {
         createTestFileSystem().use { fs ->
             val result = fs.execute(ReadLink, ReadLink("missing".toVirtualPath()))

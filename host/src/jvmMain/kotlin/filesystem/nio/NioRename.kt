@@ -47,16 +47,14 @@ internal class NioRename(
         val newFdResource: NioFdResource?
 
         fsState.fdsLock.withLock {
-            oldPath = fsState.pathResolver.resolve(
+            oldPath = fsState.pathResolver.resolveEntry(
                 path = input.oldPath,
                 baseDirectory = input.oldBaseDirectory,
-                followSymlinks = false,
             ).withResolvePathErrorAsCommonError().bind()
 
-            newPath = fsState.pathResolver.resolve(
+            newPath = fsState.pathResolver.resolveEntry(
                 path = input.newPath,
                 baseDirectory = input.newBaseDirectory,
-                followSymlinks = false,
             ).withResolvePathErrorAsCommonError().bind()
 
             oldFdResource = fsState.findUnsafe(oldPath)
@@ -82,10 +80,12 @@ internal class NioRename(
         return when {
             oldNioPath == newNioPath && oldNioPath.exists(NOFOLLOW_LINKS) -> newNioPath.right()
 
-            oldNioPath.isDirectory() && newNioPath.exists() && !newNioPath.isDirectory() ->
+            oldNioPath.isDirectory(NOFOLLOW_LINKS) &&
+                newNioPath.exists(NOFOLLOW_LINKS) && !newNioPath.isDirectory(NOFOLLOW_LINKS) ->
                 NotDirectory("Can not rename directory to non-directory").left()
 
-            oldNioPath.exists() && !oldNioPath.isDirectory() && newNioPath.isDirectory() ->
+            oldNioPath.exists(NOFOLLOW_LINKS) &&
+                !oldNioPath.isDirectory(NOFOLLOW_LINKS) && newNioPath.isDirectory(NOFOLLOW_LINKS) ->
                 PathIsDirectory("Can not rename non-directory to directory").left()
 
             else -> Either.catch {

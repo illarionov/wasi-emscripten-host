@@ -34,6 +34,7 @@ import at.released.weh.filesystem.path.real.nio.NioPathConverter.Companion.norma
 import at.released.weh.filesystem.path.real.nio.NioRealPath
 import at.released.weh.filesystem.path.real.nio.NioRealPath.NioRealPathFactory
 import at.released.weh.filesystem.path.virtual.VirtualPath
+import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import at.released.weh.filesystem.path.withResolvePathError
 import java.io.IOException
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -51,10 +52,30 @@ internal class JvmPathResolver(
     private val pathConverter: NioPathConverter = NioPathConverter(javaFs),
     private val pathFactory: NioRealPathFactory = NioRealPathFactory(javaFs),
 ) {
+    /** Resolves the parent while keeping the basename for mkdir, rename and other entry operations. */
+    fun resolveEntry(
+        path: VirtualPath,
+        baseDirectory: BaseDirectory,
+    ): Either<ResolvePathError, NioRealPath> {
+        val entry = resolve(path, baseDirectory, followSymlinks = false, preserveBasename = true)
+        if (!path.isDirectoryRequest()) {
+            return entry
+        }
+        // NIO drops trailing slashes. Only a directory or a name available for creation is valid here.
+        return entry.flatMap {
+            if (it.nio.exists(NOFOLLOW_LINKS) && !it.nio.isDirectory(NOFOLLOW_LINKS)) {
+                PathError.NotDirectory("Expected a directory entry").left()
+            } else {
+                it.right()
+            }
+        }
+    }
+
     fun resolve(
         path: VirtualPath,
         baseDirectory: BaseDirectory,
         followSymlinks: Boolean,
+        preserveBasename: Boolean = false,
     ): Either<ResolvePathError, NioRealPath> {
         val baseDirectoryPath: Either<ResolvePathError, NioRealPath> = when (baseDirectory) {
             CurrentWorkingDirectory -> getDirectoryChannel(currentWorkingDirectoryFd)
@@ -81,7 +102,14 @@ internal class JvmPathResolver(
                 }
         } else {
             baseDirectoryPath.flatMap { base: NioRealPath ->
-                NioSymlinkResolver(base, path, followSymlinks, pathConverter, pathFactory).resolve()
+                NioSymlinkResolver(
+                    base = base,
+                    path = path,
+                    followBasenameSymlink = followSymlinks,
+                    preserveBasename = preserveBasename,
+                    pathConverter = pathConverter,
+                    pathFactory = pathFactory,
+                ).resolve()
             }
         }
     }
@@ -97,7 +125,8 @@ internal class JvmPathResolver(
     private class NioSymlinkResolver(
         base: NioRealPath,
         path: VirtualPath,
-        followBasenameSymlink: Boolean = false,
+        private val followBasenameSymlink: Boolean,
+        preserveBasename: Boolean,
         private val pathConverter: NioPathConverter,
         private val pathFactory: NioRealPathFactory,
     ) {
@@ -105,6 +134,7 @@ internal class JvmPathResolver(
             base = Directory(base),
             path = path,
             followBasenameSymlink = followBasenameSymlink,
+            preserveBasename = preserveBasename,
             openFunction = ::nioOpen,
             closeFunction = { Unit.right() },
         )
@@ -124,6 +154,7 @@ internal class JvmPathResolver(
                 base.handle.nio.resolve(normalizeSlashes(component))
             }
             when {
+                isBasename && !followBasenameSymlink -> Subcomponent.Other(pathFactory.create(newPathNio))
                 newPathNio.isSymbolicLink() -> {
                     val target: Path = newPathNio.readSymbolicLink()
                     val targetRealPath = pathFactory.create(target)
@@ -137,16 +168,15 @@ internal class JvmPathResolver(
                 !isBasename && !newPathNio.exists(NOFOLLOW_LINKS) -> throw OpenErrorException(NoEntry("File not found"))
                 else -> Subcomponent.Other(pathFactory.create(newPathNio))
             }
-        }.mapLeft { throwable ->
-            val error: OpenError = when (throwable) {
-                is OpenErrorException -> throwable.openError
-                is UnsupportedOperationException -> InvalidArgument("Operation not supported")
-                is NotLinkException -> InvalidArgument("Not a symlink")
-                is IOException -> IoError("I/o error while read path")
-                is SecurityException -> AccessDenied("Permission denied")
-                else -> throw IllegalStateException("Unexpected error", throwable)
-            }
-            error
+        }.mapLeft(::toOpenError)
+
+        private fun toOpenError(throwable: Throwable): OpenError = when (throwable) {
+            is OpenErrorException -> throwable.openError
+            is UnsupportedOperationException -> InvalidArgument("Operation not supported")
+            is NotLinkException -> InvalidArgument("Not a symlink")
+            is IOException -> IoError("I/O error while reading path")
+            is SecurityException -> AccessDenied("Permission denied")
+            else -> throw IllegalStateException("Unexpected error", throwable)
         }
     }
 

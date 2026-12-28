@@ -24,7 +24,7 @@ internal class NioUnlinkDirectory(
 ) : FileSystemOperationHandler<UnlinkDirectory, UnlinkError, Unit> {
     @Suppress("ReturnCount")
     override fun invoke(input: UnlinkDirectory): Either<UnlinkError, Unit> {
-        val path: Path = pathResolver.resolve(input.path, input.baseDirectory, false)
+        val path: Path = pathResolver.resolveEntry(input.path, input.baseDirectory)
             .withResolvePathErrorAsCommonError()
             .getOrElse { return it.left() }
             .nio

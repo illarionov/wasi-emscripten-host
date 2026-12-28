@@ -12,10 +12,9 @@ import at.released.weh.filesystem.error.SymlinkError
 import at.released.weh.filesystem.fdresource.nio.createSymlink
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.op.symlink.Symlink
-import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.real.nio.NioPathConverter
 import at.released.weh.filesystem.path.real.nio.NioRealPath
-import at.released.weh.filesystem.path.withResolvePathError
+import at.released.weh.filesystem.path.withPathErrorAsCommonError
 import at.released.weh.filesystem.path.withResolvePathErrorAsCommonError
 
 internal class NioSymlink(
@@ -23,20 +22,14 @@ internal class NioSymlink(
     private val pathConverter: NioPathConverter = NioPathConverter(fsState.javaFs),
 ) : FileSystemOperationHandler<Symlink, SymlinkError, Unit> {
     override fun invoke(input: Symlink): Either<SymlinkError, Unit> {
-        return fsState.executeWithPath(
-            input.newPathBaseDirectory,
-            input.newPath,
-        ) { resolvedPath: Either<ResolvePathError, NioRealPath> ->
-            val result = resolvedPath.flatMap { newRealPath: NioRealPath ->
-                    pathConverter.toRealPath(input.oldPath)
-                        .withResolvePathError()
-                        .map { oldRealPath -> newRealPath to oldRealPath }
-                }
-                .withResolvePathErrorAsCommonError()
-                .flatMap { (newPath: NioRealPath, oldPath: NioRealPath) ->
-                    createSymlink(newPath.nio, oldPath.nio, input.allowAbsoluteOldPath)
-                }
-            result
-        }
+        return fsState.pathResolver.resolveEntry(input.newPath, input.newPathBaseDirectory)
+            .withResolvePathErrorAsCommonError()
+            .flatMap { newPath ->
+                pathConverter.toRealPath(input.oldPath)
+                    .withPathErrorAsCommonError()
+                    .flatMap { oldPath: NioRealPath ->
+                        createSymlink(newPath.nio, oldPath.nio, input.allowAbsoluteOldPath)
+                    }
+            }
     }
 }

@@ -45,10 +45,9 @@ internal class NioHardlink(
             followSymlinks = input.followSymlinks,
         ).withResolvePathErrorAsCommonError().bind()
 
-        val newPath = fsState.pathResolver.resolve(
+        val newPath = fsState.pathResolver.resolveEntry(
             path = input.newPath,
             baseDirectory = input.newBaseDirectory,
-            followSymlinks = false,
         ).withResolvePathErrorAsCommonError().bind()
 
         if (!input.followSymlinks && createLinkFollowSymlinks && oldPath.nio.isSymbolicLink()) {

@@ -106,6 +106,8 @@ internal class WindowsSymlinkResolver(
         base = Directory(base),
         path = path,
         followBasenameSymlink = createOptions and FILE_OPEN_REPARSE_POINT != FILE_OPEN_REPARSE_POINT,
+        // The final NT open needs the requested access rights and create disposition.
+        preserveBasename = true,
         openFunction = ::windowsOpen,
         closeFunction = ::windowsClose,
     )

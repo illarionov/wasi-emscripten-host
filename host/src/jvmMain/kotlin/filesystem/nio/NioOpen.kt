@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -8,12 +8,15 @@ package at.released.weh.filesystem.nio
 
 import arrow.core.Either
 import arrow.core.left
+import arrow.core.raise.Raise
 import arrow.core.raise.either
 import arrow.core.right
+import at.released.weh.filesystem.error.Exists
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.OpenError
+import at.released.weh.filesystem.error.PathIsDirectory
 import at.released.weh.filesystem.ext.asLinkOptions
 import at.released.weh.filesystem.ext.fileModeAsFileAttributesIfSupported
 import at.released.weh.filesystem.fdresource.NioDirectoryFdResource
@@ -24,6 +27,7 @@ import at.released.weh.filesystem.fdrights.getChildDirectoryRights
 import at.released.weh.filesystem.fdrights.getChildFileRights
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.internal.op.checkOpenFlags
+import at.released.weh.filesystem.internal.op.openFileFlagsWithFollowSymlinks
 import at.released.weh.filesystem.model.BaseDirectory.DirectoryFd
 import at.released.weh.filesystem.model.FdFlag
 import at.released.weh.filesystem.model.Fdflags
@@ -55,7 +59,9 @@ internal class NioOpen(
             followSymlinks = followSymlinks,
         ).mapLeft { it.toOpenError() }.bind()
 
-        val openOptionsResult = getOpenOptions(input.openFlags, input.fdFlags)
+        val nativeFollowSymlinks = fsState.isRootAccessAllowed && followSymlinks
+        val nativeFlags = openFileFlagsWithFollowSymlinks(input.openFlags, nativeFollowSymlinks)
+        val openOptionsResult = getOpenOptions(nativeFlags, input.fdFlags)
         if (openOptionsResult.notImplementedFlags != 0U) {
             raise(
                 InvalidArgument(
@@ -76,17 +82,19 @@ internal class NioOpen(
             null
         } ?: DIRECTORY_BASE_RIGHTS_BLOCK
 
-        if (path.nio.isDirectory(options = asLinkOptions(followSymlinks))) {
+        if (path.nio.isDirectory(options = asLinkOptions(nativeFollowSymlinks))) {
+            checkDirectoryOpenFlags(input.openFlags)
             return openDirectory(
                 fsState = fsState,
                 path = path,
                 virtualPath = input.path,
+                followSymlinks = nativeFollowSymlinks,
                 rights = baseDirectoryRights.getChildDirectoryRights(input.rights),
             )
         }
 
         if (isDirectoryRequested || input.openFlags and OpenFileFlag.O_DIRECTORY == OpenFileFlag.O_DIRECTORY) {
-            if (path.nio.exists(options = asLinkOptions(followSymlinks))) {
+            if (path.nio.exists(options = asLinkOptions(nativeFollowSymlinks))) {
                 raise(NotDirectory("Path is not a directory"))
             } else {
                 raise(NoEntry("Path not exists"))
@@ -117,12 +125,23 @@ private fun openCreateFile(
     rights = rights,
 ) { _ -> nioOpenFile(path.nio, options, fileAttributes) }.map { it.first }
 
+private fun Raise<OpenError>.checkDirectoryOpenFlags(@OpenFileFlagsType flags: OpenFileFlags) {
+    val exclusiveCreate = OpenFileFlag.O_CREAT or OpenFileFlag.O_EXCL
+    val writeFlags = OpenFileFlag.O_ACCMODE or OpenFileFlag.O_CREAT or OpenFileFlag.O_TRUNC
+    if (flags and exclusiveCreate == exclusiveCreate) {
+        raise(Exists("Directory already exists"))
+    }
+    if (flags and writeFlags != 0) {
+        raise(PathIsDirectory("Cannot open a directory for writing or creation"))
+    }
+}
+
 private fun openDirectory(
     fsState: NioFileSystemState,
     path: NioRealPath,
     virtualPath: VirtualPath,
     rights: FdRightsBlock,
-    followSymlinks: Boolean = true,
+    followSymlinks: Boolean,
 ): Either<OpenError, FileDescriptor> = fsState.addDirectory(virtualPath, rights) { _ ->
     val linkOptions: Array<LinkOption> = asLinkOptions(followSymlinks)
     @Suppress("SpreadOperator")

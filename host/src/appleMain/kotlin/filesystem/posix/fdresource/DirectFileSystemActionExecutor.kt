@@ -15,7 +15,8 @@ import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.real.posix.PosixRealPath.PosixPathConverter
 import at.released.weh.filesystem.path.virtual.VirtualPath
-import at.released.weh.filesystem.posix.fdresource.FileSystemActionExecutor.ExecutionBlock
+import at.released.weh.filesystem.posix.fdresource.FileSystemActionExecutor.EntryBlock
+import at.released.weh.filesystem.posix.fdresource.FileSystemActionExecutor.PathBlock
 
 /**
  * A [FileSystemActionExecutor] for unrestricted file system access on Apple platforms.
@@ -29,16 +30,24 @@ internal class DirectFileSystemActionExecutor(
     private val baseDirectoryResolver: PosixBaseDirectoryResolver,
 ) : FileSystemActionExecutor {
     /**
-     * Looks up [baseDirectory] and passes the converted [path] to [block] without
-     * resolving any components. [followBaseSymlink] applies only to the final component.
+     * Passes the full [path] and [followSymlinks] to [block] relative to [baseDirectory].
      */
     override fun <E : FileSystemOperationError, R : Any> executeWithPath(
         path: VirtualPath,
         baseDirectory: BaseDirectory,
-        followBaseSymlink: Boolean,
+        followSymlinks: Boolean,
         errorMapper: (ResolvePathError) -> E,
-        block: ExecutionBlock<E, R>,
+        block: PathBlock<E, R>,
     ): Either<E, R> = baseDirectoryResolver.getBaseDirectory(baseDirectory)
         .mapLeft(errorMapper)
-        .flatMap { base -> block(PosixPathConverter.toRealPath(path), base, followBaseSymlink) }
+        .flatMap { base -> block(PosixPathConverter.toRealPath(path), base, followSymlinks) }
+
+    override fun <E : FileSystemOperationError, R : Any> executeWithEntry(
+        path: VirtualPath,
+        baseDirectory: BaseDirectory,
+        errorMapper: (ResolvePathError) -> E,
+        block: EntryBlock<E, R>,
+    ): Either<E, R> = baseDirectoryResolver.getBaseDirectory(baseDirectory)
+        .mapLeft(errorMapper)
+        .flatMap { base -> block(PosixPathConverter.toRealPath(path), base) }
 }

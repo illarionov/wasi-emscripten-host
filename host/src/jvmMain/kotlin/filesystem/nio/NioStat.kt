@@ -19,9 +19,9 @@ internal class NioStat(
     private val fsState: NioFileSystemState,
 ) : FileSystemOperationHandler<Stat, StatError, StructStat> {
     override fun invoke(input: Stat): Either<StatError, StructStat> =
-        fsState.executeWithPath(input.baseDirectory, input.path, input.followSymlinks) { resolvePathResult ->
-            resolvePathResult
-                .withResolvePathErrorAsCommonError()
-                .flatMap { NioFileStat.getStat(it, input.followSymlinks) }
+        fsState.executeWithPath(input.baseDirectory, input.path, input.followSymlinks) { result, nativeFollowSymlinks ->
+            result.withResolvePathErrorAsCommonError().flatMap { path ->
+                NioFileStat.getStat(path, nativeFollowSymlinks)
+            }
         }
 }
