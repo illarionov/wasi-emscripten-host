@@ -1,30 +1,228 @@
-/**
- * Any CSS included here will be global. The classic template
- * bundles Infima by default. Infima is a CSS framework designed to
- * work well for content-centric websites.
- */
+@import '@fontsource-variable/google-sans/full.css';
+@import '@fontsource-variable/google-sans/full-italic.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght-italic.css';
 
-/* You can override the default Infima variables here. */
 :root {
-  --ifm-color-primary: #2e8555;
-  --ifm-color-primary-dark: #29784c;
-  --ifm-color-primary-darker: #277148;
-  --ifm-color-primary-darkest: #205d3b;
-  --ifm-color-primary-light: #33925d;
-  --ifm-color-primary-lighter: #359962;
-  --ifm-color-primary-lightest: #3cad6e;
-  --ifm-code-font-size: 95%;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+  /* Use a darker shade of the tape orange for text on light surfaces. */
+  --ifm-color-primary: #b63c08;
+  --ifm-color-primary-dark: #a43506;
+  --ifm-color-primary-darker: #9a3205;
+  --ifm-color-primary-darkest: #802904;
+  --ifm-color-primary-light: #c8430a;
+  --ifm-color-primary-lighter: #d2460b;
+  --ifm-color-primary-lightest: #ee500d;
+  --ifm-background-color: #fff;
+  --ifm-color-content: #322f2c;
+  --ifm-color-content-secondary: #625d57;
+  --ifm-heading-color: #191816;
+  --ifm-toc-border-color: #e6e2dc;
+  --ifm-menu-color-background-active: #ffebd6;
+  --ifm-code-background: #f4f1ec;
+  --weh-surface: #faf9f6;
+  --docusaurus-highlighted-code-line-bg: rgb(255 128 9 / 12%);
+
+  --ifm-font-family-base: 'Google Sans Variable', system-ui, sans-serif;
+  --ifm-font-family-monospace: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --ifm-font-size-base: 105%;
+  --ifm-heading-font-weight: 600;
+  --ifm-code-font-size: 0.875em;
+  --ifm-pre-line-height: 1.6;
+  --ifm-code-padding-horizontal: 0.3em;
+  --ifm-code-border-radius: 0.3rem;
+  --ifm-list-item-margin: 0.375em;
+  --ifm-table-border-color: var(--ifm-toc-border-color);
+  --ifm-table-head-background: var(--ifm-code-background);
+  --ifm-table-stripe-background: var(--weh-surface);
+  --ifm-menu-color: var(--ifm-color-content);
+  --ifm-menu-link-padding-vertical: 0.5rem;
+  --ifm-navbar-height: 4rem;
+  --ifm-navbar-padding-vertical: 0;
+  --ifm-navbar-sidebar-width: min(100vw, 22rem);
+  --ifm-navbar-shadow: 0 1px 0 var(--ifm-toc-border-color);
+  --ifm-footer-background-color: var(--weh-surface);
 }
 
-/* For readability concerns, you should choose a lighter palette in dark mode. */
-[data-theme='dark'] {
-  --ifm-color-primary: #25c2a0;
-  --ifm-color-primary-dark: #21af90;
-  --ifm-color-primary-darker: #1fa588;
-  --ifm-color-primary-darkest: #1a8870;
-  --ifm-color-primary-light: #29d5b0;
-  --ifm-color-primary-lighter: #32d8b4;
-  --ifm-color-primary-lightest: #4fddbf;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+html[data-theme='dark'] {
+  --ifm-color-primary: #ff9b63;
+  --ifm-color-primary-dark: #ff8440;
+  --ifm-color-primary-darker: #ff792e;
+  --ifm-color-primary-darkest: #f56108;
+  --ifm-color-primary-light: #ffb286;
+  --ifm-color-primary-lighter: #ffbd98;
+  --ifm-color-primary-lightest: #ffdfcd;
+  --ifm-background-color: #191918;
+  --ifm-background-surface-color: #20201f;
+  --ifm-color-content: #e5e2dd;
+  --ifm-color-content-secondary: #bbb6ad;
+  --ifm-heading-color: #faf8f3;
+  --ifm-toc-border-color: #403e3a;
+  --ifm-menu-color-background-active: #442b1e;
+  --ifm-code-background: #34322f;
+  --weh-surface: var(--ifm-background-surface-color);
+  /* Thicken strokes slightly without changing glyph widths. */
+  --weh-font-grade: 15;
+}
+
+body {
+  /* Google Sans Text is the smaller optical size of Google Sans. */
+  font-variation-settings: 'opsz' 17, 'GRAD' var(--weh-font-grade, 0);
+}
+
+.navbar__title {
+  font-size: 1.0625rem;
+  letter-spacing: -0.025em;
+}
+
+/* Echo the three stripes on the reel logo. */
+.navbar__link--active {
+  align-self: stretch;
+  align-content: center;
+  background: linear-gradient(to right, #f51b07 33%, #fe8009 33% 67%, #fec810 67%)
+    center bottom / calc(100% - 2 * var(--ifm-navbar-item-padding-horizontal)) 3px no-repeat;
+}
+
+.theme-layout-main {
+  --doc-sidebar-width: clamp(16.25rem, 25vw - 5rem, 18rem);
+}
+
+.theme-doc-sidebar-container {
+  background: var(--weh-surface);
+}
+
+.theme-doc-sidebar-container .menu {
+  padding: 2rem 0.875rem;
+  font-size: 0.95rem;
+}
+
+.theme-doc-sidebar-menu .menu__list {
+  margin-inline-start: 0.75rem;
+  border-inline-start: 1px solid var(--ifm-toc-border-color);
+}
+
+.menu__link--active,
+.table-of-contents__link--active {
+  font-weight: 600;
+}
+
+.table-of-contents {
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.docs-wrapper main {
+  container-type: inline-size;
+}
+
+.docs-wrapper main > .container {
+  --weh-doc-width: 68rem;
+  /* Split the extra space equally between the two sides of the article. */
+  --weh-doc-offset: clamp(0px, (100cqi - var(--weh-doc-width)) / 2, 4.5rem);
+  max-width: var(--weh-doc-width);
+  padding-inline: clamp(1.25rem, 7vw - 3rem, 2rem);
+  margin-block-start: 1.25rem;
+  margin-inline-start: var(--weh-doc-offset);
+}
+
+.theme-doc-toc-desktop {
+  width: 100%;
+  margin-inline-start: var(--weh-doc-offset);
+}
+
+.theme-doc-card-container .theme-doc-card-description {
+  font-size: 1rem;
+  white-space: normal;
+}
+
+.theme-doc-markdown {
+  --ifm-leading: 1rem;
+  --ifm-paragraph-margin-bottom: var(--ifm-leading);
+  --ifm-heading-vertical-rhythm-bottom: 0.75;
+  --ifm-h1-vertical-rhythm-bottom: 1;
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+.theme-doc-markdown :is(h1, h2, h3) {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.docs-wrapper main h1 {
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+}
+
+.theme-doc-markdown h2 {
+  font-size: clamp(1.375rem, 3vw, 1.625rem);
+}
+
+.theme-doc-markdown h3 {
+  font-size: 1.25rem;
+}
+
+.theme-doc-markdown a:not(.hash-link) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+  text-underline-offset: 0.16em;
+  text-decoration-thickness: 1px;
+}
+
+.theme-doc-markdown a:not(.hash-link):hover {
+  text-decoration-thickness: 2px;
+}
+
+.theme-doc-markdown :not(pre) > code {
+  border: 0;
+  vertical-align: baseline;
+}
+
+.theme-doc-markdown .theme-code-block {
+  --ifm-code-font-size: 0.8rem;
+  --ifm-code-border-radius: 0.625rem;
+  box-shadow: 0 0 0 1px var(--ifm-toc-border-color);
+}
+
+.theme-code-block pre code {
+  letter-spacing: -0.01em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Indent visual continuations and allow long import paths to wrap at dots. */
+.theme-code-block .token-line {
+  padding-inline-start: 2ch;
+  text-indent: -2ch;
+}
+
+.theme-code-block .token.punctuation {
+  display: inline-block;
+  text-indent: 0;
+}
+
+.theme-doc-markdown details {
+  --ifm-alert-background-color: var(--weh-surface);
+  --ifm-alert-background-color-highlight: var(--ifm-menu-color-background-active);
+  --ifm-alert-foreground-color: var(--ifm-color-content);
+  --ifm-alert-border-color: var(--ifm-toc-border-color);
+  --docusaurus-details-decoration-color: var(--ifm-color-primary);
+}
+
+@media (max-width: 996px) {
+  .docs-wrapper main > .container {
+    max-width: 50rem;
+    margin-block-start: 0.5rem;
+    margin-inline-start: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .theme-doc-markdown table {
+    --ifm-table-cell-padding: 0.5rem 0.25rem;
+    font-size: 0.875rem;
+  }
+
+  .theme-doc-markdown .theme-code-block {
+    --ifm-pre-padding: 0.75rem;
+  }
 }

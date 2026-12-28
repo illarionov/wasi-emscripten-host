@@ -58,7 +58,7 @@ const config: Config = {
         content: "kotlin, wasm, emscripten, graalvm, graalwasm, chicory, endive, chasm"
       }],
     navbar: {
-      title: 'Wasi-emscripten-host',
+      title: 'WASI-Emscripten-Host',
       logo: {
         src: 'img/logo.svg',
       },
@@ -87,8 +87,18 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} Wasi-emscripten-host authors. Built with Docusaurus.`,
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: {
+        plain: {color: '#322f2c', backgroundColor: '#f8f7f4'},
+        styles: [
+          {types: ['comment', 'prolog', 'cdata'], style: {color: '#68645d'}},
+          {types: ['keyword', 'tag', 'deleted'], style: {color: '#a82e14'}},
+          {types: ['class-name', 'builtin', 'attr-name'], style: {color: '#80490c'}},
+          {types: ['function', 'property', 'selector'], style: {color: '#195b87'}},
+          {types: ['string', 'char', 'attr-value', 'inserted'], style: {color: '#226451'}},
+          {types: ['number', 'constant', 'boolean'], style: {color: '#834976'}},
+        ],
+      },
+      darkTheme: prismThemes.gruvboxMaterialDark,
       additionalLanguages: ['java', 'kotlin'],
     },
   } satisfies Preset.ThemeConfig,

@@ -82,7 +82,8 @@ import kotlin.system.exitProcess
 
 fun main() {
     // Load WebAssembly binary
-    val wasmModule = Thread.currentThread().contextClassLoader.getResourceAsStream("helloworld_wasi.wasm")
+    val wasmModule = Thread.currentThread().contextClassLoader
+        .getResourceAsStream("helloworld_wasi.wasm")
         .use(Parser::parse)
 
     // Create Host and run code
@@ -140,7 +141,8 @@ public class App {
     public static void main(String[] args) throws Exception {
         // Load WebAssembly binary
         final WasmModule wasmModule;
-        try (var str = Thread.currentThread().getContextClassLoader().getResourceAsStream("helloworld_wasi.wasm")) {
+        var loader = Thread.currentThread().getContextClassLoader();
+        try (var str = loader.getResourceAsStream("helloworld_wasi.wasm")) {
             wasmModule = Parser.parse(str);
         }
 
@@ -153,11 +155,18 @@ public class App {
         }
     }
 
-    private static void executeWasmCode(EmbedderHost embedderHost, WasmModule wasmModule) {
+    private static void executeWasmCode(
+            EmbedderHost embedderHost,
+            WasmModule wasmModule
+    ) {
         // Prepare WASI host imports
-        Collection<HostFunction> wasiImports = new EndiveWasiPreview1Builder().setHost(embedderHost).build();
+        Collection<HostFunction> wasiImports = new EndiveWasiPreview1Builder()
+                .setHost(embedderHost)
+                .build();
 
-        var hostImports = ImportValues.builder().withFunctions(List.copyOf(wasiImports)).build();
+        var hostImports = ImportValues.builder()
+                .withFunctions(List.copyOf(wasiImports))
+                .build();
 
         // Instantiate the WebAssembly module
         var instance = Instance.builder(wasmModule)
@@ -246,9 +255,7 @@ Use this setting only with trusted modules.
 
 ```kotlin
 import at.released.weh.bindings.endive.EndiveEmscriptenHostInstaller
-import at.released.weh.bindings.endive.EndiveEmscriptenHostInstaller.EndiveEmscriptenSetupFinalizer
 import at.released.weh.host.EmbedderHost
-import run.endive.runtime.HostFunction
 import run.endive.runtime.ImportValues
 import run.endive.runtime.Instance
 import run.endive.wasm.Parser
@@ -268,15 +275,16 @@ private fun executeCode(embedderHost: EmbedderHost) {
         host = embedderHost
     }
 
-    val wasiFunctions: List<HostFunction> = installer.setupWasiPreview1HostFunctions()
-    val emscriptenFinalizer: EndiveEmscriptenSetupFinalizer = installer.setupEmscriptenFunctions()
+    val wasiFunctions = installer.setupWasiPreview1HostFunctions()
+    val emscriptenFinalizer = installer.setupEmscriptenFunctions()
 
     val hostImports = ImportValues.builder()
         .withFunctions(emscriptenFinalizer.emscriptenFunctions + wasiFunctions)
         .build()
 
     // Load WebAssembly binary
-    val wasmModule = Thread.currentThread().contextClassLoader.getResourceAsStream("helloworld.wasm")
+    val wasmModule = Thread.currentThread().contextClassLoader
+        .getResourceAsStream("helloworld.wasm")
         .use(Parser::parse)
 
     // Instantiate the WebAssembly module
@@ -325,21 +333,26 @@ public class App {
         }
     }
 
-    private static void executeWasmCode(EmbedderHost embedderHost) throws Exception {
+    private static void executeWasmCode(EmbedderHost embedderHost)
+            throws Exception {
         // Prepare WASI and Emscripten host imports
         var installer = new EndiveEmscriptenHostInstaller.Builder()
                 .setHost(embedderHost)
                 .build();
 
-        ArrayList<ImportFunction> hostFunctions = new ArrayList<>(installer.setupWasiPreview1HostFunctions());
+        ArrayList<ImportFunction> hostFunctions =
+                new ArrayList<>(installer.setupWasiPreview1HostFunctions());
         var emscriptenFinalizer = installer.setupEmscriptenFunctions();
         hostFunctions.addAll(emscriptenFinalizer.getEmscriptenFunctions());
 
-        var hostImports = ImportValues.builder().withFunctions(hostFunctions).build();
+        var hostImports = ImportValues.builder()
+                .withFunctions(hostFunctions)
+                .build();
 
         // Load WebAssembly binary
         final WasmModule wasmModule;
-        try (var str = Thread.currentThread().getContextClassLoader().getResourceAsStream("helloworld.wasm")) {
+        var loader = Thread.currentThread().getContextClassLoader();
+        try (var str = loader.getResourceAsStream("helloworld.wasm")) {
             wasmModule = Parser.parse(str);
         }
 

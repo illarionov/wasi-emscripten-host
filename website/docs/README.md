@@ -18,7 +18,7 @@ and mostly passes the [WASI Testsuite].
 The library also implements enough of the Emscripten environment to run a single-threaded
 version of SQLite compiled with Emscripten.
 
-Supported Kotlin targets: _JVM_, _macosArm64_, macosX64_, _iosArm64_, _iosX64_, _iosSimulatorArm64_, _linuxX64_, _linuxArm64_, _mingwX64_.
+Supported Kotlin targets: _JVM_, _macosArm64_, _macosX64_, _iosArm64_, _iosX64_, _iosSimulatorArm64_, _linuxX64_, _linuxArm64_, _mingwX64_.
 
 ## Usage
 

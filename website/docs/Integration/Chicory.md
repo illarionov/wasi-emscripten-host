@@ -142,12 +142,17 @@ public class App {
 
     private static void executeWasmCode(EmbedderHost embedderHost) {
         // Prepare WASI host imports
-        Collection<HostFunction> wasiImports = new ChicoryWasiPreview1Builder().setHost(embedderHost).build();
+        Collection<HostFunction> wasiImports = new ChicoryWasiPreview1Builder()
+                .setHost(embedderHost)
+                .build();
 
-        var hostImports = ImportValues.builder().withFunctions(List.copyOf(wasiImports)).build();
+        var hostImports = ImportValues.builder()
+                .withFunctions(List.copyOf(wasiImports))
+                .build();
 
         // Instantiate the WebAssembly module
-        var instance = Instance.builder(Parser.parse(new File("helloworld_wasi.wasm")))
+        var instance = Instance
+                .builder(Parser.parse(new File("helloworld_wasi.wasm")))
                 .withImportValues(hostImports)
                 .withInitialize(true)
                 .withStart(false)
@@ -229,9 +234,7 @@ in the "[Emscripten Example](../Emscripten#example)".
 
 ```kotlin
 import at.released.weh.bindings.chicory.ChicoryEmscriptenHostInstaller
-import at.released.weh.bindings.chicory.ChicoryEmscriptenHostInstaller.ChicoryEmscriptenSetupFinalizer
 import at.released.weh.host.EmbedderHost
-import com.dylibso.chicory.runtime.HostFunction
 import com.dylibso.chicory.runtime.ImportValues
 import com.dylibso.chicory.runtime.Instance
 import com.dylibso.chicory.wasm.Parser
@@ -252,8 +255,8 @@ private fun executeCode(embedderHost: EmbedderHost) {
         host = embedderHost
     }
 
-    val wasiFunctions: List<HostFunction> = installer.setupWasiPreview1HostFunctions()
-    val emscriptenFinalizer: ChicoryEmscriptenSetupFinalizer = installer.setupEmscriptenFunctions()
+    val wasiFunctions = installer.setupWasiPreview1HostFunctions()
+    val emscriptenFinalizer = installer.setupEmscriptenFunctions()
 
     val hostImports = ImportValues.builder()
         .withFunctions(emscriptenFinalizer.emscriptenFunctions + wasiFunctions)
@@ -306,20 +309,25 @@ public class App {
         }
     }
 
-    private static void executeWasmCode(EmbedderHost embedderHost) throws Exception {
+    private static void executeWasmCode(EmbedderHost embedderHost)
+            throws Exception {
         // Prepare WASI and Emscripten host imports
         var installer = new ChicoryEmscriptenHostInstaller.Builder()
                 .setHost(embedderHost)
                 .build();
 
-        ArrayList<ImportFunction> hostFunctions = new ArrayList<>(installer.setupWasiPreview1HostFunctions());
+        ArrayList<ImportFunction> hostFunctions =
+                new ArrayList<>(installer.setupWasiPreview1HostFunctions());
         var emscriptenFinalizer = installer.setupEmscriptenFunctions();
         hostFunctions.addAll(emscriptenFinalizer.getEmscriptenFunctions());
 
-        var hostImports = ImportValues.builder().withFunctions(hostFunctions).build();
+        var hostImports = ImportValues.builder()
+                .withFunctions(hostFunctions)
+                .build();
 
         // Instantiate the WebAssembly module
-        var instance = Instance.builder(Parser.parse(new File("helloworld.wasm")))
+        var instance = Instance
+                .builder(Parser.parse(new File("helloworld.wasm")))
                 .withImportValues(hostImports)
                 .withInitialize(true)
                 .withStart(false)

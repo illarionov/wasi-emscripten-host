@@ -112,7 +112,8 @@ fun main() {
 
 private fun executeCode(embedderHost: EmbedderHost) {
     // Load the Wasm file from the application resources.
-    val source = Source.newBuilder("wasm", App::class.java.getResource("helloworld_wasi.wasm"))
+    val resource = App::class.java.getResource("helloworld_wasi.wasm")
+    val source = Source.newBuilder("wasm", resource)
         .name(HELLO_WORLD_MODULE_NAME)
         .build()
 
@@ -120,7 +121,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
     val wasi = GraalvmWasiPreview1Builder(embedderHost)
 
     try {
-        // Compile the source, then create an instance with the WASI imports.
+        // Compile the source and instantiate it with WASI imports.
         Context.create("wasm").use { context ->
             val module = context.eval(source)
             val instance = wasi.instantiate(context, module)
@@ -158,7 +159,8 @@ public class App {
 
     public void start() throws Exception {
         // Load the Wasm file from the application resources.
-        var source = Source.newBuilder("wasm", App.class.getResource("helloworld_wasi.wasm"))
+        var resource = App.class.getResource("helloworld_wasi.wasm");
+        var source = Source.newBuilder("wasm", resource)
                 .name(HELLO_WORLD_MODULE_NAME)
                 .build();
 
@@ -173,7 +175,7 @@ public class App {
     private void executeWasmCode(EmbedderHost embedderHost, Source wasmSource) {
         // Close the context before closing the host.
         try (var context = Context.newBuilder("wasm").build()) {
-            // Compile the source, then create an instance with the WASI imports.
+            // Compile the source and instantiate it with WASI imports.
             var module = context.eval(wasmSource);
             var wasi = new GraalvmWasiPreview1Builder(embedderHost);
             var instance = wasi.instantiate(context, module);
@@ -345,7 +347,8 @@ fun main() {
 
 private fun executeCode(embedderHost: EmbedderHost) {
     // Load the Wasm file from the application resources.
-    val source = Source.newBuilder("wasm", App::class.java.getResource("helloworld.wasm"))
+    val resource = App::class.java.getResource("helloworld.wasm")
+    val source = Source.newBuilder("wasm", resource)
         .name(HELLO_WORLD_MODULE_NAME)
         .build()
 
@@ -356,7 +359,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
         // Compile the module and link its imports to the host functions.
         val module = context.eval(source)
         installer.instantiate(module).use { environment ->
-            // Initialize the Emscripten runtime and run the guest's constructors before main.
+            // Initialize Emscripten and run the guest's constructors.
             environment.emscriptenRuntime.initMainThread()
             run(environment.instance)
         }
@@ -364,7 +367,7 @@ private fun executeCode(embedderHost: EmbedderHost) {
 }
 
 private fun run(instance: Value) {
-    // argc counts the arguments. With no arguments, argv is a null pointer.
+    // With no arguments, argc is zero and argv is null.
     val mainFunction = instance.getMember("exports").getMember("main")
     val argc = 0
     val argv = 0
@@ -391,7 +394,8 @@ public class App {
 
     public void start() throws Exception {
         // Load the Wasm file from the application resources.
-        var source = Source.newBuilder("wasm", App.class.getResource("helloworld.wasm"))
+        var resource = App.class.getResource("helloworld.wasm");
+        var source = Source.newBuilder("wasm", resource)
                 .name(HELLO_WORLD_MODULE_NAME)
                 .build();
 
@@ -407,16 +411,20 @@ public class App {
         // Close the context before closing the host.
         try (var context = Context.newBuilder("wasm").build()) {
             // Set up the host functions for env and WASI.
-            var installer = new GraalvmHostFunctionInstaller.Builder(context, embedderHost).build();
+            var installer = new GraalvmHostFunctionInstaller.Builder(
+                    context, embedderHost
+            ).build();
 
             // Compile the module and link its imports to the host functions.
             var module = context.eval(wasmSource);
             try (var environment = installer.instantiate(module)) {
-                // Initialize the Emscripten runtime and run the guest's constructors before main.
+                // Initialize Emscripten and run the guest's constructors.
                 environment.getEmscriptenRuntime().initMainThread();
 
-                // argc counts the arguments. With no arguments, argv is a null pointer.
-                var main = environment.getInstance().getMember("exports").getMember("main");
+                // With no arguments, argc is zero and argv is null.
+                var main = environment.getInstance()
+                        .getMember("exports")
+                        .getMember("main");
                 main.execute(/* argc */ 0, /* argv */ 0).asInt();
             }
         }
@@ -442,7 +450,8 @@ you pass the memory itself to the installer.
 import at.released.weh.bindings.graalvm255.memory.MemorySource
 
 val buffer = provider.getMember("exports").getMember("buffer")
-installer.instantiate(module, memorySource = MemorySource.ExistingMemory(buffer)).use { environment ->
+val memorySource = MemorySource.ExistingMemory(buffer)
+installer.instantiate(module, memorySource = memorySource).use { environment ->
     environment.emscriptenRuntime.initMainThread()
     run(environment.instance)
 }
@@ -536,10 +545,12 @@ public class Counter {
             });
         });
 
-        var source = Source.newBuilder("wasm", new File("counter.wasm")).build();
+        var source = Source.newBuilder("wasm", new File("counter.wasm"))
+                .build();
         try (var embedderHost = new EmbedderHostBuilder().build();
              var context = Context.create("wasm")) {
-            var wasi = new GraalvmWasiPreview1Builder(embedderHost).imports("app", app);
+            var wasi = new GraalvmWasiPreview1Builder(embedderHost)
+                    .imports("app", app);
             var instance = wasi.instantiate(context, context.eval(source));
             var exports = instance.getMember("exports");
             System.out.println(exports.invokeMember("next").asInt()); // 1

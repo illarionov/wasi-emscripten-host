@@ -48,8 +48,9 @@ import io.github.charlietap.chasm.embedding.store
 
 fun main() {
     // Load the WebAssembly binary from the application resources.
-    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld_wasi.wasm"))
-        .readBytes()
+    val resource = Thread.currentThread().contextClassLoader
+        .getResource("helloworld_wasi.wasm")
+    val wasmBinary = checkNotNull(resource).readBytes()
 
     // Create the host and run the code.
     EmbedderHost {
@@ -62,13 +63,17 @@ fun main() {
         try {
             executeCode(embedderHost, store, wasmBinary)
         } finally {
-            // Release the store and its WebAssembly memory, even if execution fails.
+            // Release the store and its memory even if execution fails.
             dropStore(store)
         }
     }
 }
 
-private fun executeCode(embedderHost: EmbedderHost, store: Store, wasmBinary: ByteArray) {
+private fun executeCode(
+    embedderHost: EmbedderHost,
+    store: Store,
+    wasmBinary: ByteArray,
+) {
     val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
 
     // Prepare only the WASI imports requested by this module.
@@ -77,12 +82,15 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store, wasmBinary: By
     }.buildRequired(moduleInfo(module))
 
     // Instantiate the WebAssembly module with the WASI imports.
-    val instance = instance(store, module, wasiImports).expect("Cannot instantiate WebAssembly module")
+    val instance = instance(store, module, wasiImports)
+        .expect("Cannot instantiate WebAssembly module")
 
     // Execute the WASI entry point.
     invoke(store, instance, "_start").onError { failure ->
-        // Chasm also reports a normal WASI proc_exit(0) as a host function error.
-        check(failure.error == "HostFunctionError(error=0)") { "_start failed: $failure" }
+        // Chasm reports proc_exit(0) as a host function error.
+        check(failure.error == "HostFunctionError(error=0)") {
+            "_start failed: $failure"
+        }
     }
 }
 ```
@@ -151,7 +159,7 @@ fun main() {
     // Create the host and run the code.
     EmbedderHost {
         fileSystem {
-            // This example gives the guest unrestricted access to the host file system.
+            // Give the guest unrestricted access to the host file system.
             unrestricted = true
         }
     }.use { embedderHost ->
@@ -159,7 +167,7 @@ fun main() {
         try {
             executeCode(embedderHost, store)
         } finally {
-            // Release the store and its WebAssembly memory, even if execution fails.
+            // Release the store and its memory even if execution fails.
             dropStore(store)
         }
     }
@@ -167,8 +175,9 @@ fun main() {
 
 private fun executeCode(embedderHost: EmbedderHost, store: Store) {
     // Load and decode the WebAssembly binary from the application resources.
-    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
-        .readBytes()
+    val resource = Thread.currentThread().contextClassLoader
+        .getResource("helloworld.wasm")
+    val wasmBinary = checkNotNull(resource).readBytes()
     val module = module(wasmBinary).expect("Cannot decode WebAssembly binary")
     val info = moduleInfo(module)
 
@@ -181,7 +190,8 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store) {
     val hostImports = installer.emscriptenFunctions + wasiImports
 
     // Instantiate the WebAssembly module with both sets of imports.
-    val instance = instance(store, module, hostImports).expect("Cannot instantiate WebAssembly module")
+    val instance = instance(store, module, hostImports)
+        .expect("Cannot instantiate WebAssembly module")
 
     // Finalize the Emscripten setup once the module's exports are available.
     val emscriptenRuntime = installer.finalize(instance)
@@ -189,14 +199,14 @@ private fun executeCode(embedderHost: EmbedderHost, store: Store) {
     // Initialize the Emscripten runtime on the main thread.
     emscriptenRuntime.initMainThread()
 
-    // Execute the program's main(argc, argv) function without command-line arguments.
+    // Run main without command-line arguments.
     invoke(
         store = store,
         instance = instance,
         name = "main",
         args = listOf(
             I32(0), // argc is the number of arguments.
-            I32(0), // argv is a null pointer because there is no argument array.
+            I32(0), // argv is null when there are no arguments.
         ),
     ).expect("main failed")
 }
