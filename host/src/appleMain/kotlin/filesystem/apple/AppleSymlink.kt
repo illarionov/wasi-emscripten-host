@@ -25,12 +25,11 @@ internal class AppleSymlink(
         return validateSymlinkTarget(input.oldPath, input.allowAbsoluteOldPath)
             .flatMap {
                 val oldRealPath = PosixPathConverter.toRealPath(input.oldPath)
-                fsExecutor.executeWithPath(
+                fsExecutor.executeWithEntry(
                     input.newPath,
                     input.newPathBaseDirectory,
-                    false,
                     ResolvePathError::toResolveRelativePathErrors,
-                ) { newRealPath, directoryFd, _ ->
+                ) { newRealPath, directoryFd ->
                     appleSymlink(oldRealPath, newRealPath, directoryFd.nativeFd)
                 }
             }

@@ -21,19 +21,46 @@ import at.released.weh.filesystem.path.virtual.VirtualPath
  * path or just the basename relative to an open parent directory.
  */
 internal interface FileSystemActionExecutor {
+    /**
+     * Runs [block] on the object identified by [path] relative to [baseDirectory].
+     * [followSymlinks] selects the target of a final symlink when true and the link itself when false.
+     * A trailing slash makes the preceding name an intermediate component, so `link/` always
+     * requires traversal of the link to a directory.
+     *
+     * [block] receives the follow flag for the native call. It is false after manual resolution.
+     */
     fun <E : FileSystemOperationError, R : Any> executeWithPath(
         path: VirtualPath,
         baseDirectory: BaseDirectory,
-        followBaseSymlink: Boolean = true,
+        followSymlinks: Boolean = true,
         errorMapper: (ResolvePathError) -> E,
-        block: ExecutionBlock<E, R>,
+        block: PathBlock<E, R>,
     ): Either<E, R>
 
-    fun interface ExecutionBlock<E : FileSystemOperationError, R : Any> {
+    /**
+     * Runs [block] on a directory entry for operations such as mkdir, rename and unlink.
+     * The parent path may contain symlinks. The final name is preserved without following it.
+     * For `name/`, the entry may be missing, but an existing entry must itself be a directory.
+     */
+    fun <E : FileSystemOperationError, R : Any> executeWithEntry(
+        path: VirtualPath,
+        baseDirectory: BaseDirectory,
+        errorMapper: (ResolvePathError) -> E,
+        block: EntryBlock<E, R>,
+    ): Either<E, R>
+
+    fun interface PathBlock<E : FileSystemOperationError, R : Any> {
         operator fun invoke(
             path: PosixRealPath,
             baseDirectory: PosixDirectoryChannel,
-            nativeFollowBaselink: Boolean,
+            nativeFollowSymlinks: Boolean,
+        ): Either<E, R>
+    }
+
+    fun interface EntryBlock<E : FileSystemOperationError, R : Any> {
+        operator fun invoke(
+            path: PosixRealPath,
+            baseDirectory: PosixDirectoryChannel,
         ): Either<E, R>
     }
 }

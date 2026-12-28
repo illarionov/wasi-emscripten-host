@@ -138,10 +138,12 @@ internal class NioFileSystemState private constructor(
     inline fun <E : FileSystemOperationError, R : Any> executeWithPath(
         baseDirectory: BaseDirectory,
         path: VirtualPath,
-        followSymlinks: Boolean = false,
-        crossinline block: (path: Either<ResolvePathError, NioRealPath>) -> Either<E, R>,
+        followSymlinks: Boolean,
+        crossinline block: (path: Either<ResolvePathError, NioRealPath>, nativeFollowSymlinks: Boolean) -> Either<E, R>,
     ): Either<E, R> {
-        return block(pathResolver.resolve(path, baseDirectory, followSymlinks))
+        // In restricted mode the resolver has already expanded all requested links.
+        val resolved = pathResolver.resolve(path, baseDirectory, followSymlinks)
+        return block(resolved, isRootAccessAllowed && followSymlinks)
     }
 
     override fun close() {

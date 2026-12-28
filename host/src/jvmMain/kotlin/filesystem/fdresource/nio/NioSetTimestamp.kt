@@ -39,7 +39,14 @@ internal fun nioSetTimestamp(
     val newAtime = atimeNanoseconds?.let { FileTime.from(it, NANOSECONDS) }
     val newMtime = mtimeNanoseconds?.let { FileTime.from(it, NANOSECONDS) }
     return Either.catch {
-        path.fileAttributesView<BasicFileAttributeView>(options = options).setTimes(newMtime, newAtime, null)
+        val view = path.fileAttributesView<BasicFileAttributeView>(options = options)
+        if (newAtime == null && newMtime == null) {
+            // NIO skips the lookup when all three timestamps are null.
+            view.readAttributes()
+            Unit
+        } else {
+            view.setTimes(newMtime, newAtime, null)
+        }
     }.mapLeft {
         when (it) {
             is NoSuchFileException -> NoEntry("No such file `$path`")

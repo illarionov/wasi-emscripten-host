@@ -23,7 +23,6 @@ import at.released.weh.filesystem.testutil.createTestFile
 import at.released.weh.filesystem.testutil.createTestSymlink
 import at.released.weh.filesystem.testutil.restrictedFileSystem
 import at.released.weh.filesystem.testutil.tempFolderDirectoryFd
-import at.released.weh.test.ignore.annotations.IgnoreApple
 import at.released.weh.test.ignore.annotations.IgnoreMingw
 import at.released.weh.test.ignore.annotations.dynamic.DynamicIgnoreTarget.JVM_ON_WINDOWS
 import at.released.weh.test.ignore.annotations.dynamic.checkIfShouldBeIgnored
@@ -67,7 +66,6 @@ class CheckAccessTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreApple // TODO
     fun checking_a_dangling_link_without_following_it_succeeds() {
         restrictedFileSystem {
             createTestSymlink("../missing", "root/dangling", SYMLINK_TO_FILE)

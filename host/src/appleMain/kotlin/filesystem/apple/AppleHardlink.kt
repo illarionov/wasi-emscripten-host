@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -24,13 +24,12 @@ internal class AppleHardlink(
             input.oldBaseDirectory,
             input.followSymlinks,
             ResolvePathError::toResolveRelativePathErrors,
-        ) { oldRealPath, oldBaseDirectory, _ ->
-            fsExecutor.executeWithPath(
+        ) { oldRealPath, oldBaseDirectory, nativeFollowSymlinks ->
+            fsExecutor.executeWithEntry(
                 input.newPath,
                 input.newBaseDirectory,
-                false,
                 ResolvePathError::toResolveRelativePathErrors,
-            ) { newRealPath, newBaseDirectory, nativeFollowSymlinks ->
+            ) { newRealPath, newBaseDirectory ->
                 appleHardlink(
                     oldBaseDirectory.nativeFd,
                     oldRealPath,

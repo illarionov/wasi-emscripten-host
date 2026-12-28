@@ -18,11 +18,9 @@ internal class NioSetTimestamp(
     private val fsState: NioFileSystemState,
 ) : FileSystemOperationHandler<SetTimestamp, SetTimestampError, Unit> {
     override fun invoke(input: SetTimestamp): Either<SetTimestampError, Unit> =
-        fsState.executeWithPath(input.baseDirectory, input.path) { resolvePathResult ->
-            resolvePathResult
-                .withResolvePathErrorAsCommonError()
-                .flatMap {
-                    nioSetTimestamp(it.nio, input.followSymlinks, input.atimeNanoseconds, input.mtimeNanoseconds)
-                }
+        fsState.executeWithPath(input.baseDirectory, input.path, input.followSymlinks) { result, nativeFollowSymlinks ->
+            result.withResolvePathErrorAsCommonError().flatMap { path ->
+                nioSetTimestamp(path.nio, nativeFollowSymlinks, input.atimeNanoseconds, input.mtimeNanoseconds)
+            }
         }
 }

@@ -63,12 +63,14 @@ class UnlinkDirectoryTest : BaseFileSystemIntegrationTest() {
         val testDirectory = tempFolder.createTestDirectory()
         val testSymlink = tempFolder.createTestSymlink(testDirectory.name, "testSymlink", SYMLINK_TO_DIRECTORY)
 
-        val unlinkError: UnlinkError? = createTestFileSystem().use { fs ->
-            val request = UnlinkDirectory(testSymlink.name.toVirtualPath(), tempFolderDirectoryFd)
-            fs.execute(UnlinkDirectory, request).leftOrNull()
+        createTestFileSystem().use { fs ->
+            for (name in listOf(testSymlink.name, "${testSymlink.name}/")) {
+                val request = UnlinkDirectory(name.toVirtualPath(), tempFolderDirectoryFd)
+                // Removing a directory entry must never follow the link to its target.
+                assertThat(fs.execute(UnlinkDirectory, request).leftOrNull()?.errno).isIn(NOENT, NOTDIR)
+            }
         }
 
-        assertThat(unlinkError?.errno).isIn(NOENT, NOTDIR)
         assertThat(testDirectory).isExists()
         assertThat(testSymlink).isExists()
     }

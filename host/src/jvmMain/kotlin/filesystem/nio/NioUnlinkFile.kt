@@ -32,10 +32,9 @@ internal class NioUnlinkFile(
     private val pathResolver: JvmPathResolver,
 ) : FileSystemOperationHandler<UnlinkFile, UnlinkError, Unit> {
     override fun invoke(input: UnlinkFile): Either<UnlinkError, Unit> = either {
-        val path: NioRealPath = pathResolver.resolve(
+        val path: NioRealPath = pathResolver.resolveEntry(
             input.path,
             input.baseDirectory,
-            followSymlinks = false,
         )
             .withResolvePathErrorAsCommonError()
             .bind()

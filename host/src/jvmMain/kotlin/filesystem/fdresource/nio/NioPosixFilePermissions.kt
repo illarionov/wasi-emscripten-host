@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -13,6 +13,7 @@ import at.released.weh.filesystem.error.ChownError
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NotSupported
+import at.released.weh.filesystem.ext.asLinkOptions
 import at.released.weh.filesystem.ext.fileModeToPosixFilePermissions
 import at.released.weh.filesystem.model.FileMode
 import java.io.IOException
@@ -20,14 +21,14 @@ import java.nio.file.Path
 import java.nio.file.attribute.PosixFileAttributeView
 import java.nio.file.attribute.UserPrincipalNotFoundException
 import kotlin.io.path.fileAttributesView
-import kotlin.io.path.setPosixFilePermissions
 
 internal fun nioSetPosixFilePermissions(
     path: Path,
     @FileMode mode: Int,
+    followSymlinks: Boolean = true,
 ): Either<ChmodError, Unit> = Either.catch {
-    path.setPosixFilePermissions(mode.fileModeToPosixFilePermissions())
-    Unit
+    path.fileAttributesView<PosixFileAttributeView>(options = asLinkOptions(followSymlinks))
+        .setPermissions(mode.fileModeToPosixFilePermissions())
 }.mapLeft {
     when (it) {
         is UnsupportedOperationException -> NotSupported("Operation not supported: ${it.message}")
@@ -42,11 +43,12 @@ internal fun nioSetPosixUserGroup(
     path: Path,
     owner: Int,
     group: Int,
+    followSymlinks: Boolean = true,
 ): Either<ChownError, Unit> = Either.catch {
     val lookupService = path.fileSystem.userPrincipalLookupService
     val ownerPrincipal = lookupService.lookupPrincipalByName(owner.toString())
     val groupPrincipal = lookupService.lookupPrincipalByGroupName(group.toString())
-    path.fileAttributesView<PosixFileAttributeView>().run {
+    path.fileAttributesView<PosixFileAttributeView>(options = asLinkOptions(followSymlinks)).run {
         setOwner(ownerPrincipal)
         setGroup(groupPrincipal)
     }

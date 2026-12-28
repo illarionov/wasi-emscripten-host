@@ -47,11 +47,18 @@ private const val MAX_SYMLINKS_EXPANSIONS = 128
  *
  * It is intended for use on systems without intra-directory path restriction mechanisms such as RESOLVE_BENEATH,
  * and symbolic links can be used for path traversal attacks to escape the sandbox.
+ *
+ * [followBasenameSymlink] controls whether the resolver follows a symlink in the final component.
+ * By default, a trailing slash in [path] makes the preceding name a directory to traverse, even
+ * for a no-follow lookup. When [preserveBasename] is true, [openFunction] receives the trailing
+ * slash as part of the final component. This lets entry operations such as `mkdir` and `rename`
+ * distinguish `name` from `name/` when their behavior depends on whether the slash is present.
  */
 internal class SymlinkResolver<H>(
     private val base: Directory<H>,
     private val path: VirtualPath,
     private val followBasenameSymlink: Boolean,
+    private val preserveBasename: Boolean = false,
     private val openFunction: (
         base: Directory<H>,
         component: String,
@@ -63,9 +70,16 @@ internal class SymlinkResolver<H>(
     val paths: ArrayDeque<ArrayDeque<String>> = ArrayDeque()
     var symlinkExpansions: Int = 0
 
+    /**
+     * Resolves [path] one component at a time relative to [base] and returns the final [Subcomponent].
+     * Rejects absolute paths and attempts to traverse above [base], including through symlinks.
+     * Always follows intermediate symlinks.
+     *
+     * Closes intermediate handles and leaves [base] open. The caller owns the returned handle.
+     */
     fun resolve(): Either<ResolvePathError, Subcomponent<H>> {
         openedComponents.addLast(base)
-        path.splitToComponents().flatMap(::pushSymlink).onLeft { return it.left() }
+        path.splitToComponents(preserveBasename).flatMap(::pushSymlink).onLeft { return it.left() }
 
         return try {
             resolveInternal()
@@ -126,22 +140,30 @@ internal class SymlinkResolver<H>(
                 addHandle(componentHandle).bind()
             } else {
                 closeFunction(componentHandle).mapLeft(CloseError::toResolvePathError).bind()
-                componentHandle.target.splitToComponents()
+                componentHandle.target.splitToComponents(preserveBasename = false)
                     .flatMap(::pushSymlink)
                     .bind()
             }
 
-            is Other<H> -> addHandle(componentHandle).bind()
+            is Other<H> -> {
+                addHandle(componentHandle).bind()
+                if (!isBasename) {
+                    raise(NotDirectory("A component in path is not a directory"))
+                }
+            }
         }
     }
 
-    private fun VirtualPath.splitToComponents(): Either<ResolvePathError, ArrayDeque<String>> {
+    private fun VirtualPath.splitToComponents(
+        preserveBasename: Boolean,
+    ): Either<ResolvePathError, ArrayDeque<String>> {
         if (this.isAbsolute()) {
             return AbsolutePath("Absolute path").left()
         }
 
         val components = ArrayDeque(this.toString().split("/"))
-        if (components.last().isNotEmpty()) {
+        // Keep the empty component after '/' so the preceding name is opened as a directory.
+        if (!preserveBasename || components.last().isNotEmpty()) {
             return components.right()
         }
         while (components.isNotEmpty()) {
@@ -174,6 +196,7 @@ internal class SymlinkResolver<H>(
         handle: Subcomponent<H>,
     ): Either<NameTooLong, Unit> {
         if (openedComponents.size == MAX_OPEN_DIRECTORY_HANDLES) {
+            closeFunction(handle)
             return NameTooLong("Too many handles opened").left()
         }
         openedComponents.addLast(handle)

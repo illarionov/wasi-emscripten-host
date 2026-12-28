@@ -11,6 +11,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import at.released.weh.filesystem.model.BaseDirectory.DirectoryFd
 import at.released.weh.filesystem.model.FileModeFlag.S_IRWXU
+import at.released.weh.filesystem.model.Filetype.DIRECTORY
 import at.released.weh.filesystem.op.checkaccess.CheckAccess
 import at.released.weh.filesystem.op.chmod.Chmod
 import at.released.weh.filesystem.op.chown.Chown
@@ -18,6 +19,7 @@ import at.released.weh.filesystem.op.hardlink.Hardlink
 import at.released.weh.filesystem.op.mkdir.Mkdir
 import at.released.weh.filesystem.op.opencreate.Open
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_DIRECTORY
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_NOFOLLOW
 import at.released.weh.filesystem.op.readlink.ReadLink
 import at.released.weh.filesystem.op.rename.Rename
 import at.released.weh.filesystem.op.settimestamp.SetTimestamp
@@ -42,8 +44,6 @@ import at.released.weh.filesystem.testutil.restrictedFileSystem
 import at.released.weh.filesystem.testutil.tempFolderDirectoryFd
 import at.released.weh.test.filesystem.assertions.isDirectory
 import at.released.weh.test.filesystem.assertions.isNotExists
-import at.released.weh.test.ignore.annotations.IgnoreApple
-import at.released.weh.test.ignore.annotations.IgnoreJvm
 import at.released.weh.test.ignore.annotations.IgnoreMingw
 import kotlin.test.Test
 import kotlin.test.fail
@@ -122,7 +122,6 @@ class PathTraversalTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreJvm // NIO skips the final symlink check before changing permissions or ownership.
     @IgnoreMingw // WindowsChmod and WindowsChown return NOTSUP.
     fun chmod_and_chown_reject_a_link_outside_the_root() {
         restrictedFileSystem().use { fs ->
@@ -133,7 +132,6 @@ class PathTraversalTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreJvm // NIO follows the final link only after path validation.
     fun setting_timestamps_rejects_a_link_outside_the_root() {
         restrictedFileSystem().use { fs ->
             val update = SetTimestamp(
@@ -146,16 +144,29 @@ class PathTraversalTest : BaseFileSystemIntegrationTest() {
         }
     }
 
-    // The manual resolvers skip the final symlink check for no-follow operations even with a trailing slash.
     @Test
-    @IgnoreJvm
-    @IgnoreApple
-    @IgnoreMingw
+    @IgnoreMingw // Windows still skips the final symlink check with a trailing slash.
     fun trailing_slash_must_not_bypass_the_root_boundary() {
-        restrictedFileSystem().use { fs ->
-            val path = "outside-dir-link/"
-            fs.execute(Stat, Stat(path.toVirtualPath(), followSymlinks = false)).assertNotCapable()
-            fs.assertHardlinkDenied(path, "new")
+        restrictedFileSystem {
+            createTestDirectory("root/dir")
+            createTestSymlink("dir", "root/inside-dir-link", SYMLINK_TO_DIRECTORY)
+            createTestSymlink("outside-dir-link", "root/indirect", SYMLINK_TO_DIRECTORY)
+        }.use { fs ->
+            // A link inside the root resolves to its directory when followed by '/'.
+            val inside = Stat("inside-dir-link/".toVirtualPath(), followSymlinks = false)
+            assertThat(fs.execute(Stat, inside).getOrElse { fail(it.message) }.type).isEqualTo(DIRECTORY)
+
+            // A trailing slash requires traversal of every link in the chain, even with no-follow flags.
+            listOf(
+                "outside-dir-link/",
+                "indirect//",
+                "indirect/./",
+            ).forEach { name ->
+                val path = name.toVirtualPath()
+                fs.execute(Stat, Stat(path, followSymlinks = false)).assertNotCapable()
+                fs.execute(Open, Open(path, openFlags = O_NOFOLLOW, fdFlags = 0)).assertNotCapable()
+                fs.assertHardlinkDenied(name, "new")
+            }
         }
     }
 

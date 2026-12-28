@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -27,10 +27,9 @@ internal class NioMkdir(
     private val fsState: NioFileSystemState,
 ) : FileSystemOperationHandler<Mkdir, MkdirError, Unit> {
     override fun invoke(input: Mkdir): Either<MkdirError, Unit> =
-        fsState.executeWithPath(input.baseDirectory, input.path) { resolvePathResult ->
-            resolvePathResult.withResolvePathErrorAsCommonError()
-                .flatMap { mkdir(it.nio, input.mode, input.failIfExists) }
-        }
+        fsState.pathResolver.resolveEntry(input.path, input.baseDirectory)
+            .withResolvePathErrorAsCommonError()
+            .flatMap { mkdir(it.nio, input.mode, input.failIfExists) }
 
     private fun mkdir(
         path: Path,

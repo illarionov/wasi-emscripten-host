@@ -151,11 +151,16 @@ class SymlinkResolverTest {
                 mkFile("testfile1")
                 mkDir("dir2")
             }
+            mkSymlink("fileLink", "dir1/testfile1")
             mkSymlink("link1", "dir1/testfile1/")
             mkSymlink("link2", "dir1/testfile1/dir2")
         }
 
         tableOf("path")
+            .row("dir1/testfile1/")
+            .row("dir1/testfile1/.")
+            .row("dir1/testfile1/..")
+            .row("fileLink/")
             .row("link1")
             .row("link1/.")
             .row("link1/file2.txt")
@@ -229,7 +234,6 @@ class SymlinkResolverTest {
 
         tableOf("path", "expectedType", "expectedPath")
             .row("dir1/testfile2", FILE, "dir1/dir2/testfile2.txt")
-            .row("dir1/testfile2/", FILE, "dir1/dir2/testfile2.txt") // should this success ?
             .row("dir2link", DIRECTORY, "dir1/dir2")
             .row("dir2link/", DIRECTORY, "dir1/dir2")
             .row("testfile3", FILE, "dir1/dir2/dir3/testfile3.txt")
@@ -268,15 +272,17 @@ class SymlinkResolverTest {
                 mkSymlink("testfile2", "dir2/testfile2.txt")
                 mkSymlink("testfile3", "dir2/testfile3")
             }
+            mkSymlink("indirect", "dir2link")
             mkSymlink("dir2link", "dir1/dir2")
             mkSymlink("testfile3", "dir1/testfile3")
         }
 
         tableOf("path", "expectedType", "expectedPath")
             .row("dir1/testfile2", SYMLINK, "dir1/testfile2")
-            .row("dir1/testfile2/", SYMLINK, "dir1/testfile2")
             .row("dir2link", SYMLINK, "dir2link")
-            .row("dir2link/", SYMLINK, "dir2link")
+            .row("dir2link/", DIRECTORY, "dir1/dir2")
+            .row("dir2link//", DIRECTORY, "dir1/dir2")
+            .row("indirect/", DIRECTORY, "dir1/dir2")
             .row("testfile3", SYMLINK, "testfile3")
             .forAll { pathString: String, expectedType: HandleType, expectedPath: String ->
                 val resolver: SymlinkResolver<TestFs.Handle> = SymlinkResolver(

@@ -18,8 +18,9 @@ internal class NioChmod(
     private val fsState: NioFileSystemState,
 ) : FileSystemOperationHandler<Chmod, ChmodError, Unit> {
     override fun invoke(input: Chmod): Either<ChmodError, Unit> =
-        fsState.executeWithPath(input.baseDirectory, input.path) { resolvePathResult ->
-            resolvePathResult.withResolvePathErrorAsCommonError()
-                .flatMap { path -> nioSetPosixFilePermissions(path.nio, input.mode) }
+        fsState.executeWithPath(input.baseDirectory, input.path, input.followSymlinks) { result, nativeFollowSymlinks ->
+            result.withResolvePathErrorAsCommonError().flatMap { path ->
+                nioSetPosixFilePermissions(path.nio, input.mode, nativeFollowSymlinks)
+            }
         }
 }
