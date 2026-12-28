@@ -118,8 +118,9 @@ import io.heapy.kwasm.binary.Module
 
 suspend fun main() {
     // Load the WebAssembly binary from the application resources.
-    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld_wasi.wasm"))
-        .readBytes()
+    val resource = Thread.currentThread().contextClassLoader
+        .getResource("helloworld_wasi.wasm")
+    val wasmBinary = checkNotNull(resource).readBytes()
 
     // Create the host and run the code.
     EmbedderHost {
@@ -202,13 +203,14 @@ import io.heapy.kwasm.binary.Module
 
 suspend fun main() {
     // Load the WebAssembly binary from the application resources.
-    val wasmBinary = checkNotNull(Thread.currentThread().contextClassLoader.getResource("helloworld.wasm"))
-        .readBytes()
+    val resource = Thread.currentThread().contextClassLoader
+        .getResource("helloworld.wasm")
+    val wasmBinary = checkNotNull(resource).readBytes()
 
     // Create the host and run the code.
     EmbedderHost {
         fileSystem {
-            // Only give trusted modules unrestricted access to the host file system.
+            // Only trusted modules should have unrestricted file access.
             unrestricted = true
         }
     }.use { embedderHost ->
@@ -243,7 +245,7 @@ private suspend fun executeCode(
     // Run main without command-line arguments.
     val arguments = listOf(
         Value.I32(0), // argc is the number of arguments.
-        Value.I32(0), // argv is a null pointer because there is no argument array.
+        Value.I32(0), // argv is null when there are no arguments.
     )
     val exitCode = instance.invoke("main", arguments).single().asI32()
     check(exitCode == 0) { "main returned $exitCode" }
