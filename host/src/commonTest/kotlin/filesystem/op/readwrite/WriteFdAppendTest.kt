@@ -99,16 +99,21 @@ class WriteFdAppendTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreJvm // NIO seeks to EOF before the write fails on a read-only channel.
     fun failed_append_preserves_the_current_position() {
         withOpenFile(FD_APPEND, O_RDONLY) { fs, fd ->
-            val result = fs.execute(WriteFd, WriteFd(fd, buffers("!")))
+            fs.execute(SeekFd, SeekFd(fd, 1, SET)).getOrElse { fail(it.message) }
+            listOf(
+                buffers("!"),
+                buffers("!", "?"),
+            ).forEach { data ->
+                val result = fs.execute(WriteFd, WriteFd(fd, data))
 
-            // Windows reports NOTCAPABLE for a write to a read-only descriptor.
-            assertThat(result.leftOrNull()?.errno).isIn(BADF, NOTCAPABLE)
+                // Windows reports NOTCAPABLE for a write to a read-only descriptor.
+                assertThat(result.leftOrNull()?.errno).isIn(BADF, NOTCAPABLE)
 
-            // A failed write must not move the cursor to EOF.
-            assertThat(fs.execute(SeekFd, SeekFd(fd, 0, CUR))).isEqualTo(0L.right())
+                // Both single-buffer and vectored writes must leave the cursor at the selected offset.
+                assertThat(fs.execute(SeekFd, SeekFd(fd, 0, CUR))).isEqualTo(1L.right())
+            }
         }
     }
 

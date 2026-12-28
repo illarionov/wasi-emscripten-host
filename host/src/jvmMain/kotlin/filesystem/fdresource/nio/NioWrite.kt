@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -40,14 +40,9 @@ internal fun NioFileChannel.nioWrite(
 public fun NioFileChannel.nioWrite(
     buffer: ByteBuffer,
     strategy: ReadWriteStrategy,
-): Either<WriteError, ULong> = either {
-    when (strategy) {
-        CurrentPosition -> {
-            seekForAppend().bind()
-            writeCatching { channel.write(buffer) }.bind().toULong()
-        }
-        is Position -> writeCatching { channel.write(buffer, strategy.position) }.bind().toULong()
-    }
+): Either<WriteError, ULong> = when (strategy) {
+    CurrentPosition -> writeChangePosition { channel.write(buffer).toULong() }
+    is Position -> writeCatching { channel.write(buffer, strategy.position).toULong() }
 }
 
 @InternalWasiEmscriptenHostApi
@@ -55,7 +50,7 @@ public fun NioFileChannel.nioWrite(
     cIovecs: Array<ByteBuffer>,
     strategy: ReadWriteStrategy,
 ): Either<WriteError, ULong> = when (strategy) {
-    CurrentPosition -> writeChangePosition(cIovecs)
+    CurrentPosition -> writeChangePosition { channel.write(cIovecs).toULong() }
     is Position -> writeDoNotChangePosition(strategy.position, cIovecs)
 }
 
@@ -81,20 +76,26 @@ private fun NioFileChannel.writeDoNotChangePosition(
     totalBytesWritten
 }
 
-private fun NioFileChannel.writeChangePosition(cIovecs: Array<ByteBuffer>): Either<WriteError, ULong> {
-    return either {
-        seekForAppend().bind()
-        writeCatching {
-            channel.write(cIovecs).toULong()
-        }.bind()
+private inline fun NioFileChannel.writeChangePosition(
+    write: () -> ULong,
+): Either<WriteError, ULong> = either {
+    if (!isInAppendMode()) {
+        return writeCatching(write)
     }
-}
 
-private fun NioFileChannel.seekForAppend(): Either<WriteError, Unit> = either {
-    if (isInAppendMode()) {
-        // XXX change position and write should be atomic
-        setPosition(0, END).mapLeft(::toWriteError).bind()
+    // NIO emulates append with a separate seek so positional writes can still use explicit offsets.
+    val originalPosition = getPosition().mapLeft(::toWriteError).bind()
+    val end = resolveWhencePosition(0, END).mapLeft(::toWriteError).bind()
+    if (originalPosition == end) {
+        return writeCatching(write)
     }
+
+    setPosition(end).mapLeft(::toWriteError).bind()
+    writeCatching(write)
+        .onLeft {
+            // Keep the write error even if the channel closed before the position could be restored.
+            setPosition(originalPosition)
+        }.bind()
 }
 
 @InternalWasiEmscriptenHostApi
