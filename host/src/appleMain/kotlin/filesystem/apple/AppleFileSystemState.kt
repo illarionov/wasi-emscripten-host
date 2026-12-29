@@ -11,15 +11,13 @@ import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.apple.fdresource.AppleDirectoryFdResource
-import at.released.weh.filesystem.apple.fdresource.AppleFileFdResource
-import at.released.weh.filesystem.apple.fdresource.AppleFileFdResource.NativeFileChannel
 import at.released.weh.filesystem.apple.nativefunc.appleOpenRaw
 import at.released.weh.filesystem.apple.nativefunc.appleReadLink
 import at.released.weh.filesystem.apple.nativefunc.appleStat
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FileSystemOperationError
-import at.released.weh.filesystem.error.Nfile
+import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.internal.FileDescriptorTable
 import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_FIRST_PREOPEN_FD
 import at.released.weh.filesystem.internal.fdresource.FdResource
@@ -35,7 +33,6 @@ import at.released.weh.filesystem.posix.fdresource.FileSystemActionExecutor
 import at.released.weh.filesystem.posix.fdresource.NativeStdioFileFdResource.Companion.toFileDescriptorMapWithNativeFd
 import at.released.weh.filesystem.posix.fdresource.NonSystemFileSystemActionExecutor
 import at.released.weh.filesystem.posix.fdresource.PosixBaseDirectoryResolver
-import at.released.weh.filesystem.posix.fdresource.PosixDirectoryChannel
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryFdResource
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryPreopener
 import at.released.weh.filesystem.preopened.PreopenedDirectory
@@ -75,21 +72,9 @@ internal class AppleFileSystemState private constructor(
         fileDescriptors[fd]
     }
 
-    fun addFile(
-        channel: NativeFileChannel,
-    ): Either<Nfile, Pair<FileDescriptor, AppleFileFdResource>> = fdsLock.withLock {
-        fileDescriptors.allocate { _ ->
-            AppleFileFdResource(channel).right()
-        }
-    }
-
-    fun addDirectory(
-        channel: PosixDirectoryChannel,
-    ): Either<Nfile, Pair<FileDescriptor, PosixDirectoryFdResource>> = fdsLock.withLock {
-        fileDescriptors.allocate { _ ->
-            AppleDirectoryFdResource(channel).right()
-        }
-    }
+    inline fun openResource(
+        factory: () -> Either<OpenError, FdResource>,
+    ): Either<OpenError, FileDescriptor> = fileDescriptors.open(fdsLock, factory)
 
     fun remove(
         @IntFileDescriptor fd: FileDescriptor,
