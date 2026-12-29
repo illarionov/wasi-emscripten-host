@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,34 +7,36 @@
 package at.released.weh.filesystem.fdresource.nio
 
 import arrow.core.Either
+import arrow.core.flatten
+import arrow.core.right
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.TruncateError
 import java.io.IOException
 import java.nio.channels.ClosedChannelException
-import java.nio.channels.NonReadableChannelException
+import java.nio.channels.NonWritableChannelException
 
 internal fun NioFileChannel.truncate(length: Long): Either<TruncateError, Unit> = Either.catch {
-    // XXX this operation should be atomic
-    val appendBytes = length - this.channel.size()
-    if (appendBytes < 0) {
+    val size = channel.size()
+    if (length < size) {
         val filePosition = channel.position()
         channel.truncate(length)
+        // FileChannel.truncate moves a cursor past the new end back to EOF.
         if (filePosition > length) {
             channel.position(filePosition)
         }
-    } else if (appendBytes > 0) {
-        extendPreTouch(appendBytes)
+        Unit.right()
+    } else {
+        extendWithZeros(size, length)
     }
-    Unit
 }.mapLeft { error ->
     toTruncateError(error)
-}
+}.flatten()
 
 private fun NioFileChannel.toTruncateError(error: Throwable): TruncateError =
     when (error) {
-        is NonReadableChannelException -> InvalidArgument("Read-only channel")
+        is NonWritableChannelException -> BadFileDescriptor("Read-only channel")
         is ClosedChannelException -> BadFileDescriptor("File `$path` is not open")
         is IllegalArgumentException -> InvalidArgument("Negative length")
         is IOException -> IoError("I/O Error: ${error.message}")

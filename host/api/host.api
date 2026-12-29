@@ -706,7 +706,9 @@ public final class at/released/weh/filesystem/nio/NioFileSystem : at/released/we
 }
 
 public final class at/released/weh/filesystem/nio/NioFileSystemConfig : at/released/weh/filesystem/dsl/FileSystemEngineConfig {
+	public final fun getMaxZeroFillBytesPerOperation ()J
 	public final fun getNioFileSystem ()Ljava/nio/file/FileSystem;
+	public final fun setMaxZeroFillBytesPerOperation (J)V
 	public final fun setNioFileSystem (Ljava/nio/file/FileSystem;)V
 }
 

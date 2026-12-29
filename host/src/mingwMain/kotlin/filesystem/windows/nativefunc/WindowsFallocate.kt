@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -21,6 +21,7 @@ import at.released.weh.filesystem.error.NotCapable
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.TooManySymbolicLinks
+import at.released.weh.filesystem.error.WriteError
 import at.released.weh.filesystem.op.fallocate.fallocateEndPosition
 import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.windows.nativefunc.readwrite.writeDoNotChangePosition
@@ -39,12 +40,22 @@ internal fun HANDLE.fallocate(offset: Long, length: Long): Either<FallocateError
         if (newFileSize > standardInfo.allocationSize) {
             setFileAllocationSize(newFileSize).bind()
         }
-        // write last byte to change file size without changing file position
-        writeDoNotChangePosition(
+        // Reserving space does not extend the file. Write the last byte to set the new size
+        // without changing the current file position.
+        val written = writeDoNotChangePosition(
             (newFileSize - 1).toULong(),
             listOf(FileSystemByteBuffer(ByteArray(1))),
-        )
+        ).mapLeft(WriteError::toFallocateError).bind()
+        if (written == 0UL) {
+            raise(IoError("Could not write the last byte of the file"))
+        }
     }
+}
+
+private fun WriteError.toFallocateError(): FallocateError = when (this) {
+    is FallocateError -> this
+    is NotCapable -> BadFileDescriptor(message)
+    else -> IoError(message)
 }
 
 private fun StatError.toFallocateError(): FallocateError = when (this) {

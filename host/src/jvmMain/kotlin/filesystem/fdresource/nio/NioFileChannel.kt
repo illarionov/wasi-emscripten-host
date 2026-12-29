@@ -23,6 +23,7 @@ public class NioFileChannel internal constructor(
     fdFlags: Fdflags,
     public val rights: FdRightsBlock,
     internal val fdresourceLock: Lock,
+    internal val maxZeroFillBytesPerOperation: Long = Long.MAX_VALUE,
 ) {
     @Volatile
     internal var path: NioRealPath? = path

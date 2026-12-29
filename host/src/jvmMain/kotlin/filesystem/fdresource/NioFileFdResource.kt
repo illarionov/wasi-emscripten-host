@@ -61,10 +61,11 @@ internal class NioFileFdResource(
     override val rights: FdRightsBlock,
     override val fileType: Filetype,
     override val fileKey: Any?,
+    maxZeroFillBytesPerOperation: Long,
 ) : NioFdResource {
     val lock: Lock = ReentrantLock()
     val fileLocks: MutableMap<FileLockKey, FileLock> = mutableMapOf()
-    val channel = NioFileChannel(path, channel, fdflags, rights, lock)
+    val channel = NioFileChannel(path, channel, fdflags, rights, lock, maxZeroFillBytesPerOperation)
     override var path: NioRealPath? by this.channel::path
     override val fdFlags: Fdflags get() = channel.fdFlags
 
