@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -52,12 +52,10 @@ import at.released.weh.filesystem.op.unlink.UnlinkFile
 import at.released.weh.filesystem.path.real.nio.NioPathConverter
 import at.released.weh.filesystem.preopened.PreopenedDirectory
 import at.released.weh.filesystem.stdio.StandardInputOutput
-import java.nio.file.FileSystems
 import kotlin.concurrent.withLock
-import java.nio.file.FileSystem as nioFileSystem
 
 internal class NioFileSystemImpl(
-    javaFs: nioFileSystem = FileSystems.getDefault(),
+    config: NioFileSystemConfig,
     interceptors: List<FileSystemInterceptor>,
     stdio: StandardInputOutput,
     isRootAccessAllowed: Boolean,
@@ -69,10 +67,10 @@ internal class NioFileSystemImpl(
         isRootAccessAllowed,
         currentWorkingDirectory,
         preopenedDirectories,
-        javaFs,
+        config.nioFileSystem,
     )
     private val operations: Map<FileSystemOperation<*, *, *>, FileSystemOperationHandler<*, *, *>> = mapOf(
-        Open to NioOpen(fsState).withPathLock(),
+        Open to NioOpen(fsState, config.maxZeroFillBytesPerOperation).withPathLock(),
         CloseFd to NioCloseFd(fsState),
         AddAdvisoryLockFd to NioAddAdvisoryLockFd(fsState),
         RemoveAdvisoryLockFd to NioRemoveAdvisoryLockFd(fsState),
@@ -85,7 +83,10 @@ internal class NioFileSystemImpl(
         FallocateFd to NioFallocate(fsState),
         FdAttributes to NioFdAttributes(fsState),
         Fdrenumber to NioFdrenumber(fsState),
-        GetCurrentWorkingDirectory to NioGetCurrentWorkingDirectory(fsState.pathResolver, NioPathConverter(javaFs)),
+        GetCurrentWorkingDirectory to NioGetCurrentWorkingDirectory(
+            fsState.pathResolver,
+            NioPathConverter(config.nioFileSystem),
+        ),
         Hardlink to NioHardlink(fsState),
         Mkdir to NioMkdir(fsState),
         Poll to NioPoll(fsState),

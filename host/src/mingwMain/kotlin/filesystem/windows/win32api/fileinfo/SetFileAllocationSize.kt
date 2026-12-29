@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -17,6 +17,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
+import platform.windows.ERROR_ACCESS_DENIED
 import platform.windows.ERROR_INVALID_HANDLE
 import platform.windows.ERROR_INVALID_PARAMETER
 import platform.windows.FILE_ALLOCATION_INFO
@@ -43,6 +44,7 @@ internal fun HANDLE.setFileAllocationSize(size: Long): Either<FallocateError, Un
 }
 
 private fun Win32ErrorCode.toFallocateError(): FallocateError = when (this.code.toInt()) {
+    ERROR_ACCESS_DENIED -> BadFileDescriptor("File handle does not allow allocation")
     ERROR_INVALID_HANDLE -> BadFileDescriptor("Bad file handle")
     ERROR_INVALID_PARAMETER -> InvalidArgument("Incorrect file pointer position")
     // X: find error codes for ENOSPC, EFBIG.

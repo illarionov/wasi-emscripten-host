@@ -48,6 +48,7 @@ import java.nio.file.attribute.FileAttribute
 
 internal class NioOpen(
     private val fsState: NioFileSystemState,
+    private val maxZeroFillBytesPerOperation: Long,
 ) : FileSystemOperationHandler<Open, OpenError, FileDescriptor> {
     override fun invoke(input: Open): Either<OpenError, FileDescriptor> = either {
         val followSymlinks = input.openFlags and OpenFileFlag.O_NOFOLLOW != OpenFileFlag.O_NOFOLLOW
@@ -109,6 +110,7 @@ internal class NioOpen(
                     rights = baseDirectoryRights.getChildFileRights(input.rights),
                     fileType = opened?.filetype ?: Filetype.REGULAR_FILE,
                     fileKey = opened?.fileKey(),
+                    maxZeroFillBytesPerOperation = maxZeroFillBytesPerOperation,
                 )
             }
         }

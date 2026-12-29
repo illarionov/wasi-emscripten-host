@@ -194,10 +194,9 @@ for the file are closed.
   timestamp updates on symbolic links. Some older Unix JDKs truncated
   timestamps to microseconds when updating the link itself (JDK-8343417,
   fixed in JDK 24).
-* **File allocation.** `fd_allocate` can take time proportional to the number
-  of bytes added. It does not guarantee physical space for an existing sparse
-  range. Use a writable descriptor for allocation and resizing. A read-only
-  descriptor can cause a JVM exception.
+* **File allocation and resizing.** Extending a file can be slow because NIO
+  writes zeros. Use `maxZeroFillBytesPerOperation` to limit this work per call.
+  `fd_allocate` does not guarantee physical space for an existing sparse range.
 * **File flags.** On regular files, `fd_fdstat_set_flags` changes only `APPEND`.
   A request to change other flags can succeed without changing them.
 

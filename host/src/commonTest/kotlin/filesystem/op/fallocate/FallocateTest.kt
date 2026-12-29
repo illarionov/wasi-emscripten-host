@@ -10,10 +10,13 @@ import arrow.core.getOrElse
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
+import at.released.weh.filesystem.model.FileSystemErrno.BADF
 import at.released.weh.filesystem.model.FileSystemErrno.FBIG
 import at.released.weh.filesystem.model.Whence.CUR
 import at.released.weh.filesystem.model.Whence.SET
+import at.released.weh.filesystem.op.close.CloseFd
 import at.released.weh.filesystem.op.opencreate.Open
+import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_RDONLY
 import at.released.weh.filesystem.op.seek.SeekFd
 import at.released.weh.filesystem.testutil.BaseFileSystemIntegrationTest
 import at.released.weh.filesystem.testutil.TEST_CONTENT
@@ -93,6 +96,32 @@ class FallocateTest : BaseFileSystemIntegrationTest() {
         }
 
         assertThat(testFile).fileSize().isEqualTo(200)
+    }
+
+    @Test
+    fun extending_a_read_only_file_should_fail_without_changing_its_contents() {
+        val file = tempFolder.createTestFile()
+        createTestFileSystem().use { fs ->
+            val fd = fs.execute(Open, Open.createForTestFile(file, O_RDONLY)).getOrElse { fail(it.message) }
+
+            // Even a small extension requires write access to the file.
+            val result = fs.execute(FallocateFd, FallocateFd(fd, 0, 20))
+            assertThat(result.leftOrNull()?.errno).isEqualTo(BADF)
+        }
+        assertThat(tempFolder.readFileContentToString()).isEqualTo(TEST_CONTENT)
+    }
+
+    @Test
+    fun allocating_on_a_closed_descriptor_should_return_badf() {
+        val file = tempFolder.createTestFile()
+        createTestFileSystem().use { fs ->
+            val fd = fs.execute(Open, Open.createForTestFile(file)).getOrElse { fail(it.message) }
+            fs.execute(CloseFd, CloseFd(fd)).getOrElse { fail(it.message) }
+
+            val result = fs.execute(FallocateFd, FallocateFd(fd, 0, 20))
+            assertThat(result.leftOrNull()?.errno).isEqualTo(BADF)
+        }
+        assertThat(tempFolder.readFileContentToString()).isEqualTo(TEST_CONTENT)
     }
 
     @Test
