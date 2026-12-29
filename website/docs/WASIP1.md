@@ -1,81 +1,308 @@
 ---
 sidebar_label: 'WASI Preview 1'
 sidebar_position: 3
+toc_max_heading_level: 4
 ---
 
 # WASI Preview 1
 
-The library implements all non-deprecated functions of the [WASI Preview 1] specification for Kotlin targets: _JVM_ (based on NIO), _macosArm64_, _macosX64_, _iosArm64_, _iosX64_, _iosSimulatorArm64_, _linuxX64_, _linuxArm64_ and _mingwX64_.
+[WASI Preview 1] lets a WebAssembly program (the guest) use services provided by
+your application (the host). WEH provides these services on the JVM, Android
+and Kotlin/Native. They include file access, standard input and output, clocks
+and random bytes.
 
-The implementation passes the [WASI Testsuite] with some exceptions that should not affect the overall functionality.
+To compile a C or C++ program that uses WASI, see
+[Emscripten Standalone Mode](Emscripten.md#emscripten-standalone-mode).
 
-To compile C++ applications, you can use Emscripten with the `STANDALONE_WASM` flag.
-See [Emscripten Standalone Mode](Emscripten.md#emscripten-standalone-mode) for more details.
+## File system access
+
+Your application's Kotlin target selects one of four
+[file system implementations](#implementation-specifics). You configure
+which directories the guest can access in the same way on all four.
+
+### Choosing which directories the guest can access
+
+By default, the guest can access files only in directories you share with it.
+WASI calls these *preopened directories*. You choose the name the guest sees
+for each directory. At startup, the guest receives an open descriptor for
+each one.
+
+This example makes an existing directory called `work` available to the guest
+as `/data`. Here, `runGuest` is your application's function for running the program.
+
+```kotlin
+EmbedderHost {
+    fileSystem {
+        addPreopenedDirectory("work", "/data")
+    }
+}.use { host -> runGuest(host) }
+```
+
+When the guest opens `report.txt` relative to the directory descriptor for
+`/data`, it opens `work/report.txt` on the host. WEH rejects paths such as
+`../private.txt` that lead outside the shared directory. The same rule
+applies when following symbolic links.
+
+On [Java NIO](#nio-shared-directories), the host must also prevent other
+programs from changing the shared directory or the path to it while the
+guest runs.
+
+For a trusted [Emscripten](Emscripten.md) program that needs access beyond these
+directories, you can set `unrestricted = true` inside `fileSystem { ... }`.
+This allows the guest to access other paths available to the host process.
+The setting applies to every guest that shares that file system.
+
+### File names and paths
+
+WASI and Emscripten guests pass paths as UTF-8. Malformed UTF-8 results in
+`INVAL`. Directory listings skip names that cannot be decoded as valid Unicode.
+A literal `�` (U+FFFD) is valid and remains visible.
+
+WEH preserves case and Unicode normalization. It passes `Café` and `café` to
+the host as distinct names. The same applies to `é` written as a single character
+(NFC) or as `e` followed by a combining accent (NFD). The host file system decides
+whether the names refer to the same file and which spelling appears in a listing.
+
+## Known limitations {#current-known-limitations-of-the-wasi-preview-1-implementation}
+
+WEH is tested against the [WASI Testsuite] with some platform-specific exceptions.
+
+* **File system support.** The host file system determines which characters
+  and name lengths it accepts, how it compares names and whether it supports
+  hard links and symbolic links. For example, Windows restricts `?` and `:`
+  in file names. Some Android storage providers limit a name to 255 UTF-8 bytes.
+  The host also determines directory listing order. Sort entries in the guest
+  if their order matters.
+* **Host fingerprinting.** A guest can often identify the host operating system
+  and file system from their behavior, even with access to a single directory.
+  Clues include which characters file names can contain, length limits, case
+  and Unicode handling, directory order, timestamp precision, error codes
+  and how symbolic links and hard links behave.
+* **Path isolation.** How WEH enforces [WASI path sandboxing] depends on the
+  target. [Linux Native](#linux-shared-directories) uses kernel checks during
+  path resolution. On platforms where WEH resolves symbolic links in several
+  steps, use a private working directory if you need to prevent interference
+  from other processes.
+* **Atomicity.** A single WASI call can require several steps on the host.
+  For example, [concurrent appends on NIO](#nio-shared-directories) can
+  overwrite each other's data.
+* **Directory pagination.** The guest can miss entries or see them twice
+  if a directory changes while it is [reading the listing](#reading-a-directory)
+  in several calls.
+* **Descriptor rights.** WEH does not support the Preview 1 descriptor rights
+  model. Use host permissions and share only the directories the guest needs.
+* **Clocks.** The `process_cputime_id` and `thread_cputime_id` clocks are
+  unavailable on some targets, including the JVM. Precision varies on targets
+  that support them.
+* **Network sockets.** WASI Preview 1 provides no function for creating
+  sockets. WEH returns `NOTSUP` for `sock_accept`, `sock_recv` and `sock_send`.
+  `sock_shutdown` returns `BADF` for an invalid descriptor, `NOTSOCK` for a
+  descriptor that is not a socket and `NOTSUP` for a socket.
+
+## File system implementations {#implementation-specifics}
+
+WASI gives the guest a common set of file operations. WEH implements them
+with Java NIO on the JVM and Android. Kotlin/Native applications can use
+the operating system's own APIs for opening files and resolving paths.
+These APIs differ across Linux, Apple platforms and Windows, so WEH has
+a separate native implementation for each.
+
+For example, on the same Linux computer, a JVM application uses Java NIO
+and a `linuxX64` application uses the native Linux implementation.
+
+* [**Java NIO**](#java-nio) runs on the JVM and Android.
+* [**Linux Native**](#linux-native) supports `linuxX64` and `linuxArm64` on Linux 5.8 or later.
+* **Apple Native** supports `macosArm64`, `macosX64`, `iosArm64`, `iosX64` and `iosSimulatorArm64`.
+* **Windows Native** supports `mingwX64`.
+
+On all targets, the default `EmbedderHost` runs most operations on a given
+file system one at a time. Directory iteration can overlap other calls.
+Separate hosts have no shared lock, even if they use the same directory.
+
+### WEH's NIO implementation {#java-nio}
+
+On the JVM and Android, WEH gives the guest direct access to files in the
+directories you share. Your application can prepare inputs and read results
+using the standard Java file APIs. Changes the guest makes persist after it
+exits. Where the file system supports symbolic links, the guest can follow
+relative links within a shared directory.
+
+#### Multiple threads in one runtime {#nio-threads}
+
+**Run file operations one at a time.** WEH's NIO implementation does not
+support concurrent file operations from multiple threads. If your runtime
+uses several threads, coordinate access across the entire operation,
+including any directory reads. Keep descriptors open until all calls
+using them finish.
+
+#### Shared directories and external changes {#nio-shared-directories}
+
+**Give each guest a private working directory.** The host must prevent
+other runtimes, application threads and processes from modifying the
+guest's files or directories. For example, two runtimes appending to the
+same file can both find the same end position before either writes.
+One write can overwrite the other even if both report success.
+
+Keep the path to the working directory stable too. WEH checks each path
+component and follows relative symbolic links before passing the resulting
+absolute path to NIO. If another process replaces a directory between these
+steps, the same path can lead to a different file, possibly outside the
+shared directory. An external rename can also make an open directory
+inaccessible to the guest.
+
+For a batch job, copy inputs into the working directory before starting
+the guest and collect outputs after closing the host.
+
+<details>
+<summary>Would Java's SecureDirectoryStream allow external changes?</summary>
+
+[`SecureDirectoryStream`] can keep an open directory usable after a rename.
+Only some Java file systems support it. Even there, it cannot create directories
+or links or read a symbolic link's target relative to the open directory.
+WEH would still need a stable path for these operations.
+
+</details>
+
+#### Renaming and deleting open files
+
+A successful `path_rename` moves the file atomically. On file systems that
+support replacement, you can write a temporary file in the same directory,
+close both files and rename the temporary file over the output. Readers
+opening the output see either the old file or the new one.
+
+WEH requests [`ATOMIC_MOVE`]. If the file system cannot move the file
+atomically, for example across volumes, WEH returns `NOTSUP`. It never
+retries by copying and deleting the source. If the destination is already
+open in the same WEH file system, `path_rename` returns `PERM`. On Windows,
+replacing an existing empty directory can also return `NOTSUP`.
+
+**Finish metadata operations before deleting an open file.** After a
+successful `path_unlink_file`, the guest can still read and write through
+descriptors opened under the removed name. Unlike POSIX, WEH's NIO
+implementation returns `NOENT` for `fd_filestat_get` and
+`fd_filestat_set_times` on those descriptors, even if another hard link
+to the file exists.
+
+On Windows, deleting an open file can fail. Even if deletion succeeds,
+the name may remain unavailable for reuse until all open descriptors
+for the file are closed.
+
+#### Other NIO limitations
+
+* **Timestamp precision.** Precision varies by operating system and file
+  system, even on the same JDK. If you support JDKs earlier than 26, test
+  timestamp updates on symbolic links. Some older Unix JDKs truncated
+  timestamps to microseconds when updating the link itself (JDK-8343417,
+  fixed in JDK 24).
+* **File allocation.** `fd_allocate` can take time proportional to the number
+  of bytes added. It does not guarantee physical space for an existing sparse
+  range. Use a writable descriptor for allocation and resizing. A read-only
+  descriptor can cause a JVM exception.
+* **File flags.** On regular files, `fd_fdstat_set_flags` changes only `APPEND`.
+  A request to change other flags can succeed without changing them.
+
+#### Android storage and app permissions
+
+For writable files, give the guest a subdirectory of [`Context.filesDir`].
+If the user selects a document through the [Storage Access Framework], the
+app receives a URI. WEH needs a file system path, so copy the document into
+the guest directory and export the result through the document provider.
+
+* **Hard links.** Android's [app sandbox policy] prevents ordinary apps from
+  creating hard links to regular files, even in their own data directories.
+* **Timestamps.** Android NIO can round access and modification times to
+  microseconds. Updating one can also reduce the precision of the other.
+  Setting a symbolic link's own timestamps can return `NOTSUP`.
+* **Shared and external storage.** File visibility, name limits and link
+  support depend on the volume and the app's permissions. An overly long
+  name can produce `IO` instead of `NAMETOOLONG`.
+
+### WEH's Linux Native implementation {#linux-native}
+
+On Linux Native, guests can work with files that other applications also use.
+Open descriptors keep referring to the original files after a rename or unlink.
+
+#### Multiple threads in one runtime {#linux-threads}
+
+Multiple threads can issue file operations. Keep descriptors open and avoid
+renumbering them while they are in use. Read from a given directory descriptor
+on one thread at a time. If threads share a file position, coordinate calls
+that depend on that position, such as a seek followed by a read.
+
+#### Shared directories and external changes {#linux-shared-directories}
+
+Other runtimes and processes can modify the same directory. By default,
+WEH uses the kernel's [`RESOLVE_BENEATH`] check to keep path resolution
+within the starting directory. A lookup can still fail if another process
+moves or removes the entry. If an update depends on a file's current
+contents, coordinate the entire read-modify-write sequence with other writers.
+
+## Reading a directory
+
+A guest calls `fd_readdir` with a buffer for directory entries. If the listing
+does not fit, the guest can read it in several calls. A *cookie* tells WEH
+where to resume.
+
+Start with cookie `0`. Each entry's `d_next` field holds the cookie for the
+following entry. To continue, pass the `d_next` value from the last **complete**
+entry. If the buffer contains no complete entry, retry with the same cookie
+and a larger buffer. A call that fills less than the available space marks
+the end of the listing.
+
+Linux Native uses the directory position supplied by the operating system.
+Java NIO, Apple Native and Windows Native emulate cookies by counting
+entries. To resume a listing, WEH starts at the beginning and skips the
+entries already returned. Larger buffers reduce this repeated work.
+If the directory changes between calls, the guest can miss entries or
+see them twice.
+
+[WASI Preview 2] uses a stream of directory entries instead.
+
+## Error codes across implementations
+
+Java can report several file system errors as a generic I/O exception.
+The guest can then receive `IO` where a native implementation would return
+a more specific error. Even specific codes can differ between targets.
+
+* **Seeking past the largest signed 64-bit offset.** A relative `fd_seek`
+  returns `OVERFLOW` on NIO and `INVAL` on Windows Native.
+* **Writing to a read-only descriptor.** `fd_write` returns `BADF` on NIO.
+  Windows Native can return `NOTCAPABLE`.
+
+### Migrating from Node.js
+
+These differences apply to all four WEH implementations. The comparison
+uses [`node:wasi`] in Node.js 26.5.0 with uvwasi 0.0.23 on Linux.
+
+* **Reading a symbolic link.** For a four-byte target, `path_readlink`
+  succeeds with a four-byte buffer in WEH. Node.js needs an extra byte
+  for a terminator and returns `NOBUFS` without it.
+* **Renumbering a descriptor.** For an unused descriptor number,
+  `fd_renumber(fd, fd)` returns `BADF` in WEH and succeeds in Node.js.
 
 ## Guest memory
 
-WASI functions exchange data with the guest through its linear memory. For example, `fd_write`
-reads the bytes to print from guest memory and writes the byte count back into it.
-The WASI module imports memory, while the guest can define its own memory or import one.
+WASI functions exchange data with the guest through its linear memory. For example,
+`fd_write` reads data from guest memory, writes it to a file descriptor and
+stores the byte count back in guest memory. The guest can define its own
+memory or import one.
 
-See [WebAssembly memory](Memory.md#how-wasi-preview-1-accesses-memory) for a complete `fd_write`
-example and [the defaults for each binding](Memory.md#wasi-binding-setup).
+See [WebAssembly memory](Memory.md#how-wasi-preview-1-accesses-memory) for a complete
+`fd_write` example and [the defaults for each binding](Memory.md#wasi-binding-setup).
 
-## File names and paths
+## Random bytes
 
-WASI and Emscripten guests pass paths as UTF-8. If a path contains malformed UTF-8, the operation
-fails with `INVAL`. When reading a directory, the virtual file system skips names that cannot be
-decoded as valid Unicode. Guests can still see the other entries. A literal `�` (U+FFFD) is valid
-and remains visible.
-
-The virtual file system preserves case and Unicode normalization. For example, `Café` and `café`
-are distinct virtual paths. The same applies to `é` written as a single character (NFC) or as
-`e` followed by a combining accent (NFD). The host file system decides whether these paths
-resolve to the same file and which spelling it returns in a directory listing.
-
-## Implementation Specifics
-
-In fact, there are 4 different implementations of file system access functions.
-
-* **JVM target**  
-  Implementation based on the NIO2 Path API with manual resolution of symbolic links in paths.
-* **Apple targets**  
-  Implementation based on POSIX *at functions (`openat2`, `fstatat`, …) with manual resolution of symbolic links in paths. 
-* **Linux targets**  
-  Implementation based on POSIX *at functions and some Linux-specific calls using the [RESOLVE_BENEATH](https://man7.org/linux/man-pages/man2/openat2.2.html#:~:text=is%20as%20follows%3A-,RESOLVE_BENEATH,-Do%20not%20permit) flag.
-  Requires Linux 5.8 or later.
-* **Mingw target**  
-  Implementation based on the Windows API using `NtCreateFile` from *ntdll.dll* and manual resolution of symbolic links 
-  in paths.
-
-Since the implementations differ significantly, the behavior on different systems may also vary.
-
-Current known limitations of the WASI Preview 1 implementation:
-
-* Network sockets are not implemented.  
-  The WASI Preview 1 specification does not define any functions for creating sockets. 
-  `sock_accept`, `sock_recv` and `sock_send` return `NOTSUP`.
-  `sock_shutdown` returns `BADF` for an invalid descriptor, `NOTSOCK` for a descriptor
-  that is not a socket and `NOTSUP` for a socket.
-* File system operations depend heavily on the limitations of the actual file system being used.  
-  For example, on Windows, file names cannot contain the characters `:` and `?`, while on Android, the maximum 
-  file name length on external storage can be limited to around 255 characters.  
-  The actual file system may be case-sensitive or case-insensitive and may not support symlinks or hard links.
-* The implementation of [WASI filesystem path sandboxing] has not been thoroughly tested and may contain errors.  
-  Do not use it if strict sandboxing is required. The JVM NIO-based filesystem implementation is based on using
-  absolute paths, making it nearly impossible to guarantee path isolation.
-* External changes to the file system are not tracked.  
-  For example, if a directory opened inside the WebAssembly runtime is renamed outside the virtual environment,
-  it will no longer be accessible when using the NIO implementation of the file system.
-* Some file system operations that should be atomic may not be atomic.
-* File inodes and other unique identifiers are not mangled. File system calls returns real values.
-* Pagination in the `fd_readdir` function, based on the `cookie` parameter, is partially implemented.  
-  Most file systems do not provide an API to implement it correctly. The Cookie-based approach was removed 
-  in WASI Preview 2.
-* The deprecated `fd_fdstat_set_rights` function returns `NOTSUP`.
-* The `process_cputime_id` and `thread_cputime_id` clocks are not implemented on some targets (e.g., JVM) or may have low precision.
-* The `poll_oneoff` implementation on JVM uses a non-optimal variant based on periodic polling, which may affect interactive applications.
+The default JVM host uses `java.security.SecureRandom` for `random_get`.
+You can supply your own entropy source.
 
 [WASI Preview 1]: https://wasi.dev/
 [WASI Testsuite]: https://github.com/WebAssembly/wasi-testsuite
-[WASI filesystem path sandboxing]: https://github.com/WebAssembly/wasi-filesystem/blob/main/path-resolution.md
+[WASI Preview 2]: https://github.com/WebAssembly/wasi-filesystem/blob/main/wit/types.wit
+[`RESOLVE_BENEATH`]: https://man7.org/linux/man-pages/man2/openat2.2.html
+[WASI path sandboxing]: https://github.com/WebAssembly/wasi-filesystem/blob/main/path-resolution.md
+[`SecureDirectoryStream`]: https://docs.oracle.com/en/java/javase/24/docs/api/java.base/java/nio/file/SecureDirectoryStream.html
+[`ATOMIC_MOVE`]: https://docs.oracle.com/en/java/javase/24/docs/api/java.base/java/nio/file/Files.html#move(java.nio.file.Path,java.nio.file.Path,java.nio.file.CopyOption...)
+[`Context.filesDir`]: https://developer.android.com/training/data-storage/app-specific
+[Storage Access Framework]: https://developer.android.com/training/data-storage/shared/documents
+[app sandbox policy]: https://android.googlesource.com/platform/system/sepolicy/+/804d99ac76541521336b9dff38514f3e887ea963/private/app_neverallows.te
+[`node:wasi`]: https://nodejs.org/docs/latest-v26.x/api/wasi.html
