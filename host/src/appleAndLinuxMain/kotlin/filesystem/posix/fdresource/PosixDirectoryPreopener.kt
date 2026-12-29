@@ -29,18 +29,18 @@ internal class PosixDirectoryPreopener(
 ) : BatchDirectoryOpener<PosixRealPath, PosixDirectoryChannel>(
     pathFactory = PosixRealPath,
 ) {
+    override fun preopenCurrentWorkingDirectory(path: PosixRealPath): Either<OpenError, PosixDirectoryChannel> =
+        super.preopenCurrentWorkingDirectory(path).map { channel ->
+            // Emscripten getcwd needs the configured path. WASI exposes this preopen as ".".
+            channel.copy(workingDirectoryPath = PosixPathConverter.toVirtualPath(path))
+        }
+
     override fun preopenDirectory(
         path: PosixRealPath,
         virtualPath: VirtualPath,
         baseDirectoryFd: PosixDirectoryChannel?,
     ): Either<OpenError, PosixDirectoryChannel> {
         val cwdFd = baseDirectoryFd?.nativeFd ?: CURRENT_WORKING_DIRECTORY
-        val absoluteVirtualPath: VirtualPath = if (virtualPath != CURRENT_DIRECTORY_VIRTUAL_PATH) {
-            virtualPath
-        } else {
-            PosixPathConverter.toVirtualPath(path)
-        }
-
         return posixOpen(
             baseDirectoryFd = cwdFd,
             path = path,
@@ -51,7 +51,7 @@ internal class PosixDirectoryPreopener(
             PosixDirectoryChannel(
                 nativeFd = NativeDirectoryFd(nativeFd),
                 isPreopened = true,
-                virtualPath = absoluteVirtualPath,
+                virtualPath = virtualPath,
                 rights = FdRightsBlock.DIRECTORY_BASE_RIGHTS_BLOCK,
             )
         }

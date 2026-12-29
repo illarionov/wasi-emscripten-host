@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -30,13 +30,7 @@ internal abstract class BatchDirectoryOpener<P : RealPath, D : Any>(
             if (currentWorkingDirectoryPath != null) {
                 pathFactory.create(currentWorkingDirectoryPath)
                     .mapLeft { it.toResolveRelativePathErrors() }
-                    .flatMap { cwdRealPath ->
-                        preopenDirectory(
-                            path = cwdRealPath,
-                            virtualPath = CURRENT_DIRECTORY_VIRTUAL_PATH,
-                            baseDirectoryFd = null,
-                        )
-                    }
+                    .flatMap(::preopenCurrentWorkingDirectory)
             } else {
                 NoEntry("Current working directory not set").left()
             }
@@ -59,6 +53,9 @@ internal abstract class BatchDirectoryOpener<P : RealPath, D : Any>(
         .mapLeft(PathError::toResolveRelativePathErrors)
         .flatMap { realPath -> preopenDirectory(realPath, virtualPath, cwd) }
         .mapLeft { DirectoryOpenError(this, it) }
+
+    protected open fun preopenCurrentWorkingDirectory(path: P): Either<OpenError, D> =
+        preopenDirectory(path, CURRENT_DIRECTORY_VIRTUAL_PATH, baseDirectoryFd = null)
 
     abstract fun preopenDirectory(
         path: P,

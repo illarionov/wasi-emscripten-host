@@ -22,6 +22,6 @@ internal class LinuxGetCurrentWorkingDirectory(
     override fun invoke(input: Unit): Either<GetCurrentWorkingDirectoryError, VirtualPath> {
         return baseDirectoryResolver.getBaseDirectory(CurrentWorkingDirectory)
             .mapLeft<GetCurrentWorkingDirectoryError>(ResolvePathError::toGetCwdError)
-            .map { cwdFd: PosixDirectoryChannel -> cwdFd.virtualPath }
+            .map { cwdFd: PosixDirectoryChannel -> cwdFd.workingDirectoryPath }
     }
 }
