@@ -1,11 +1,12 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package at.released.weh.filesystem.posix.readdir
 
+import at.released.weh.filesystem.internal.op.readdir.DirectoryParent
 import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.op.readdir.DirEntrySequence
 import at.released.weh.filesystem.op.readdir.ReadDirFd.DirSequenceStartPosition
@@ -26,6 +27,7 @@ internal class PosixDirEntrySequence(
     private val virtualPath: VirtualPath,
     private val dir: CPointer<DIR>,
     private val startPosition: DirSequenceStartPosition,
+    private val directoryParent: DirectoryParent,
 ) : DirEntrySequence {
     private val isClosed: AtomicBoolean = atomic(false)
     private var instance: Iterator<DirEntry>? = null
@@ -37,9 +39,9 @@ internal class PosixDirEntrySequence(
                 // This works only on Linux. On other OSes location returned by the telldir is valid only within
                 // the same opened descriptor DIR.
                 seekdir(dir, startPosition.cookie)
-                val cookiedEntry: ReadDirResult = posixReadDir(dir)
+                val cookiedEntry: ReadDirResult = posixReadDir(dir, directoryParent)
                 if (cookiedEntry is ReadDirResult.Entry && cookiedEntry.entry.cookie == startPosition.cookie) {
-                    posixReadDir(dir)
+                    posixReadDir(dir, directoryParent)
                 } else {
                     cookiedEntry
                 }
@@ -47,11 +49,11 @@ internal class PosixDirEntrySequence(
 
             else -> {
                 rewinddir(dir)
-                posixReadDir(dir)
+                posixReadDir(dir, directoryParent)
             }
         }
         val iterator = PosixDirectoryIterator(firstEntry, isClosed::value) {
-            posixReadDir(dir)
+            posixReadDir(dir, directoryParent)
         }
         instance = iterator
         return iterator

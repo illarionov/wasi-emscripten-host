@@ -112,7 +112,7 @@ internal class LinuxFileSystemState private constructor(
             preopenedDirectories: List<PreopenedDirectory>,
             isRootAccessAllowed: Boolean,
         ): LinuxFileSystemState {
-            val (cwdResult, directories) = PosixDirectoryPreopener(::linuxOpenRaw).preopen(
+            val (cwdResult, directories) = PosixDirectoryPreopener(::linuxOpenRaw, isRootAccessAllowed).preopen(
                 currentWorkingDirectory.getDefaultPath(isRootAccessAllowed),
                 preopenedDirectories,
             ).getOrElse { openError ->

@@ -45,7 +45,12 @@ internal class NioReadDirFd(
                 is Cookie -> position.cookie
             }
 
-            NioDirEntrySequence(rootPath.nio, stream, cookie).right()
+            NioDirEntrySequence(
+                rootPath = rootPath.nio,
+                stream = stream,
+                cookie = cookie,
+                isOwnParent = !fsState.isRootAccessAllowed && resource.isMappingRoot,
+            ).right()
         }
     }
 

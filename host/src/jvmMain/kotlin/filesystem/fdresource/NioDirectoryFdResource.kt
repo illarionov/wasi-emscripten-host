@@ -44,6 +44,8 @@ internal class NioDirectoryFdResource(
     realPath: NioRealPath,
     val virtualPath: VirtualPath,
     val isPreopened: Boolean,
+    // Opening the root again creates an ordinary descriptor with the same parent boundary.
+    val isMappingRoot: Boolean = isPreopened,
     override val rights: FdRightsBlock,
     override val fileKey: Any?,
 ) : NioFdResource {

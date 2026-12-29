@@ -9,7 +9,6 @@ package at.released.weh.filesystem.linux
 import arrow.core.Either
 import arrow.core.left
 import at.released.weh.filesystem.error.OpenError
-import at.released.weh.filesystem.fdrights.FdRightsBlock
 import at.released.weh.filesystem.fdrights.getChildDirectoryRights
 import at.released.weh.filesystem.fdrights.getChildFileRights
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
@@ -45,12 +44,12 @@ internal class LinuxOpen(
                 fdFlags = input.fdFlags,
                 mode = input.mode,
                 resolveFlags = resolveFlags,
-            ).map { opened -> opened.toResource(base.rights, input) }
+            ).map { opened -> opened.toResource(base, input) }
         }
     }
 
     private fun FileDirectoryFd.toResource(
-        baseRights: FdRightsBlock,
+        base: PosixDirectoryChannel,
         input: Open,
     ): FdResource = when (this) {
         is File -> LinuxFileFdResource(
@@ -58,16 +57,17 @@ internal class LinuxOpen(
                 fd = this.fd,
                 cachedType = type,
                 isInAppendMode = this.isInAppendMode,
-                rights = baseRights.getChildFileRights(input.rights),
+                rights = base.rights.getChildFileRights(input.rights),
             ),
         )
 
         is Directory -> LinuxDirectoryFdResource(
             PosixDirectoryChannel(
                 nativeFd = this.fd,
+                mapping = base.mapping,
                 isPreopened = false,
                 virtualPath = input.path,
-                rights = baseRights.getChildDirectoryRights(input.rights),
+                rights = base.rights.getChildDirectoryRights(input.rights),
             ),
         )
     }

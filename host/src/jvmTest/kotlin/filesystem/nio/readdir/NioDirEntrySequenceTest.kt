@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -33,8 +33,13 @@ class NioDirEntrySequenceTest {
         rootPath.resolve("file1").createFile()
 
         val directoryStream = Files.newDirectoryStream(rootPath)
-        NioDirEntrySequence(rootPath, directoryStream, 1L).use { dirSequence: NioDirEntrySequence ->
-            val files = dirSequence.asSequence().toList()
+        NioDirEntrySequence(
+            rootPath = rootPath,
+            stream = directoryStream,
+            cookie = 1L,
+            isOwnParent = false,
+        ).use { dirSequence ->
+            val files = dirSequence.toList()
             assertThat(files)
                 .extracting { it.name to it.type }
                 .containsExactlyInAnyOrder(
@@ -57,7 +62,12 @@ class NioDirEntrySequenceTest {
                 innerDirectoryStream.close()
             }
         }
-        val sequence = NioDirEntrySequence(rootPath, directoryStream, 0)
+        val sequence = NioDirEntrySequence(
+            rootPath = rootPath,
+            stream = directoryStream,
+            cookie = 0,
+            isOwnParent = false,
+        )
         sequence.use {
             it.toList()
         }

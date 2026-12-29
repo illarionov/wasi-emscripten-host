@@ -7,8 +7,10 @@
 package at.released.weh.filesystem.posix.fdresource
 
 import at.released.weh.filesystem.fdrights.FdRightsBlock
+import at.released.weh.filesystem.internal.op.readdir.DirectoryMapping
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.posix.NativeDirectoryFd
+import at.released.weh.filesystem.posix.PosixDirectoryId
 
 internal data class PosixDirectoryChannel(
     val nativeFd: NativeDirectoryFd,
@@ -16,4 +18,6 @@ internal data class PosixDirectoryChannel(
     val virtualPath: VirtualPath,
     val rights: FdRightsBlock,
     val workingDirectoryPath: VirtualPath = virtualPath,
+    /** The mapping inherited by directories opened relative to this descriptor. */
+    val mapping: DirectoryMapping<PosixDirectoryId>,
 )

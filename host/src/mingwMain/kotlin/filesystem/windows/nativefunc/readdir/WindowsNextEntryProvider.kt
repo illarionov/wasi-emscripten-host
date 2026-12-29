@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.windows.nativefunc.readdir
 
 import arrow.core.getOrElse
+import at.released.weh.filesystem.internal.op.readdir.DirectoryParent
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.path.real.windows.normalizeWindowsPath
 import at.released.weh.filesystem.posix.readdir.ReadDirResult
@@ -37,6 +38,7 @@ internal interface WindowsNextEntryProvider : AutoCloseable {
         @Suppress("ReturnCount")
         fun create(
             rootHandle: HANDLE,
+            directoryParent: DirectoryParent,
         ): FirstFileResult {
             val dirHandle: HANDLE = windowsNtOpenDirectory(NtPath.Relative(rootHandle)).getOrElse { openError ->
                 val readDirError = openError.toReadDirError()
@@ -68,7 +70,7 @@ internal interface WindowsNextEntryProvider : AutoCloseable {
                     return FirstFileResult.error(error)
                 }
 
-                val provider = RealWindowsNextFileProvider(dirHandle, rootPath, childItemsHandle)
+                val provider = RealWindowsNextFileProvider(dirHandle, rootPath, childItemsHandle, directoryParent)
                 val first = provider.readEntry(firstItemData) ?: provider.readNextDir()
                 FirstFileResult(first, provider)
             }
@@ -85,6 +87,7 @@ private class RealWindowsNextFileProvider(
     private val rootPath: HANDLE,
     private val rootAbsolutePath: WindowsRealPath,
     private val childItemsHandle: HANDLE,
+    private val directoryParent: DirectoryParent,
 ) : WindowsNextEntryProvider {
     private var isClosed: Boolean = false
     private val findData: WIN32_FIND_DATAW = nativeHeap.alloc()
@@ -106,7 +109,7 @@ private class RealWindowsNextFileProvider(
     }
 
     fun readEntry(data: WIN32_FIND_DATAW): ReadDirResult? {
-        val entry = readDirEntry(rootPath, rootAbsolutePath, data).getOrElse {
+        val entry = readDirEntry(rootPath, rootAbsolutePath, data, directoryParent).getOrElse {
             close()
             return it.readDirResult()
         }

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -16,6 +16,7 @@ import at.released.weh.filesystem.fdrights.getChildDirectoryRights
 import at.released.weh.filesystem.fdrights.getChildFileRights
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.internal.op.checkOpenFlags
+import at.released.weh.filesystem.internal.op.readdir.DirectoryMapping
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.op.opencreate.Open
 import at.released.weh.filesystem.path.toResolveRelativePathErrors
@@ -60,14 +61,23 @@ internal class WindowsOpen(
                     ),
                 )
 
-                is Directory -> fsState.addDirectory(
-                    WindowsDirectoryChannel(
-                        handle = nativeChannel.handle,
-                        isPreopened = false,
-                        rights = baseDirectoryRights.getChildDirectoryRights(input.rights),
-                        virtualPath = input.path,
-                    ),
-                )
+                is Directory -> {
+                    // Resolve the mapping while the base handle is still open.
+                    val mapping = when {
+                        directoryChannel != null -> directoryChannel.mapping
+                        pathResolver.withRootAccess -> DirectoryMapping.Unrestricted
+                        else -> DirectoryMapping.UnknownRoot
+                    }
+                    fsState.addDirectory(
+                        WindowsDirectoryChannel(
+                            handle = nativeChannel.handle,
+                            isPreopened = false,
+                            mapping = lazyOf(mapping),
+                            rights = baseDirectoryRights.getChildDirectoryRights(input.rights),
+                            virtualPath = input.path,
+                        ),
+                    )
+                }
             }
         }.map { (fd: FileDescriptor, _) -> fd }
     }

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,6 +12,7 @@ import arrow.core.left
 import at.released.weh.filesystem.error.CloseError
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.fdrights.FdRightsBlock
+import at.released.weh.filesystem.internal.op.readdir.DirectoryMapping
 import at.released.weh.filesystem.path.real.windows.WindowsPathType
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.path.real.windows.nt.WindowsNtRelativePath
@@ -22,13 +23,16 @@ import at.released.weh.filesystem.windows.fdresource.WindowsDirectoryFdResource.
 import at.released.weh.filesystem.windows.win32api.close
 import at.released.weh.filesystem.windows.win32api.createfile.NtPath
 import at.released.weh.filesystem.windows.win32api.createfile.windowsNtOpenDirectory
+import at.released.weh.filesystem.windows.win32api.fileinfo.getFileIdInfo
 import at.released.weh.filesystem.windows.win32api.windowsDosPathNameToNtPathName
 import platform.windows.FILE_LIST_DIRECTORY
 import platform.windows.FILE_READ_ATTRIBUTES
 import platform.windows.FILE_TRAVERSE
 import platform.windows.FILE_WRITE_ATTRIBUTES
 
-internal object WindowsBatchDirectoryOpener : BatchDirectoryOpener<WindowsRealPath, WindowsDirectoryChannel>(
+internal class WindowsBatchDirectoryOpener(
+    private val isRootAccessAllowed: Boolean,
+) : BatchDirectoryOpener<WindowsRealPath, WindowsDirectoryChannel>(
     WindowsRealPath,
 ) {
     override fun preopenDirectory(
@@ -60,6 +64,9 @@ internal object WindowsBatchDirectoryOpener : BatchDirectoryOpener<WindowsRealPa
                 isPreopened = true,
                 rights = FdRightsBlock.DIRECTORY_BASE_RIGHTS_BLOCK,
                 virtualPath = virtualPath,
+                mapping = lazy {
+                    DirectoryMapping.forPreopen(isRootAccessAllowed) { newHandle.getFileIdInfo().getOrNull() }
+                },
             )
         }
     }
