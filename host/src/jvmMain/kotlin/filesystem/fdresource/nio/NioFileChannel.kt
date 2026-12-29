@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -24,11 +24,11 @@ public class NioFileChannel internal constructor(
     public val rights: FdRightsBlock,
     internal val fdresourceLock: Lock,
 ) {
-    private var _path: NioRealPath = path
-    internal val path: NioRealPath
-        get() = fdresourceLock.withLock { _path }
+    @Volatile
+    internal var path: NioRealPath? = path
 
-    public val nioPath: NioPath get() = path.nio
+    /** The current path, or null if the file was unlinked while the channel was open. */
+    public val nioPath: NioPath? get() = path?.nio
 
     private var _fdFlags: Fdflags = fdFlags
     public val fdFlags: Fdflags
@@ -36,10 +36,6 @@ public class NioFileChannel internal constructor(
 
     internal inline fun updateFdFlags(valueFactory: (Fdflags) -> Fdflags): Unit = fdresourceLock.withLock {
         _fdFlags = valueFactory(_fdFlags)
-    }
-
-    internal inline fun updatePath(valueFactory: (NioRealPath) -> NioRealPath): Unit = fdresourceLock.withLock {
-        _path = valueFactory(path)
     }
 }
 

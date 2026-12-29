@@ -7,7 +7,6 @@
 package at.released.weh.filesystem.nio
 
 import arrow.core.Either
-import arrow.core.left
 import arrow.core.raise.Raise
 import arrow.core.raise.either
 import arrow.core.right
@@ -17,11 +16,12 @@ import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.error.PathIsDirectory
-import at.released.weh.filesystem.ext.asLinkOptions
 import at.released.weh.filesystem.ext.fileModeAsFileAttributesIfSupported
+import at.released.weh.filesystem.ext.filetype
 import at.released.weh.filesystem.fdresource.NioDirectoryFdResource
+import at.released.weh.filesystem.fdresource.NioFileFdResource
 import at.released.weh.filesystem.fdresource.nio.nioOpenFile
-import at.released.weh.filesystem.fdrights.FdRightsBlock
+import at.released.weh.filesystem.fdresource.nio.readBasicAttributes
 import at.released.weh.filesystem.fdrights.FdRightsBlock.Companion.DIRECTORY_BASE_RIGHTS_BLOCK
 import at.released.weh.filesystem.fdrights.getChildDirectoryRights
 import at.released.weh.filesystem.fdrights.getChildFileRights
@@ -33,20 +33,18 @@ import at.released.weh.filesystem.model.FdFlag
 import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FdflagsType
 import at.released.weh.filesystem.model.FileDescriptor
+import at.released.weh.filesystem.model.Filetype
 import at.released.weh.filesystem.op.opencreate.Open
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag
 import at.released.weh.filesystem.op.opencreate.OpenFileFlags
 import at.released.weh.filesystem.op.opencreate.OpenFileFlagsType
 import at.released.weh.filesystem.path.real.nio.NioRealPath
 import at.released.weh.filesystem.path.toOpenError
-import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import java.nio.file.LinkOption
 import java.nio.file.OpenOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.FileAttribute
-import kotlin.io.path.exists
-import kotlin.io.path.isDirectory
 
 internal class NioOpen(
     private val fsState: NioFileSystemState,
@@ -63,11 +61,8 @@ internal class NioOpen(
         val nativeFlags = openFileFlagsWithFollowSymlinks(input.openFlags, nativeFollowSymlinks)
         val openOptionsResult = getOpenOptions(nativeFlags, input.fdFlags)
         if (openOptionsResult.notImplementedFlags != 0U) {
-            raise(
-                InvalidArgument(
-                    "Flags 0x${openOptionsResult.notImplementedFlags.toString(16)} not implemented",
-                ),
-            )
+            val unsupported = openOptionsResult.notImplementedFlags.toString(16)
+            raise(InvalidArgument("Flags 0x$unsupported not implemented"))
         }
         val fileModeAttributes: Array<FileAttribute<*>> = input.mode?.let {
             path.nio.fileSystem.fileModeAsFileAttributesIfSupported(it)
@@ -82,48 +77,43 @@ internal class NioOpen(
             null
         } ?: DIRECTORY_BASE_RIGHTS_BLOCK
 
-        if (path.nio.isDirectory(options = asLinkOptions(nativeFollowSymlinks))) {
+        // The file type belongs to the descriptor and remains available after unlink.
+        val attributes = path.nio.readBasicAttributes(nativeFollowSymlinks).getOrNull()
+        if (attributes?.isDirectory == true) {
             checkDirectoryOpenFlags(input.openFlags)
-            return openDirectory(
-                fsState = fsState,
-                path = path,
-                virtualPath = input.path,
-                followSymlinks = nativeFollowSymlinks,
-                rights = baseDirectoryRights.getChildDirectoryRights(input.rights),
-            )
-        }
-
-        if (isDirectoryRequested || input.openFlags and OpenFileFlag.O_DIRECTORY == OpenFileFlag.O_DIRECTORY) {
-            if (path.nio.exists(options = asLinkOptions(nativeFollowSymlinks))) {
-                raise(NotDirectory("Path is not a directory"))
-            } else {
-                raise(NoEntry("Path not exists"))
+            return fsState.addResource {
+                NioDirectoryFdResource(
+                    realPath = fsState.descriptorPath(path),
+                    virtualPath = input.path,
+                    isPreopened = false,
+                    rights = baseDirectoryRights.getChildDirectoryRights(input.rights),
+                    fileKey = attributes.fileKey(),
+                ).right()
             }
         }
 
-        return openCreateFile(
-            fsState,
-            path,
-            openOptionsResult.options,
-            fileModeAttributes,
-            input.fdFlags,
-            rights = baseDirectoryRights.getChildFileRights(input.rights),
-        )
+        if (isDirectoryRequested || input.openFlags and OpenFileFlag.O_DIRECTORY == OpenFileFlag.O_DIRECTORY) {
+            if (attributes == null) raise(NoEntry("Path does not exist"))
+            raise(NotDirectory("Path is not a directory"))
+        }
+
+        return fsState.addResource {
+            nioOpenFile(path.nio, openOptionsResult.options, fileModeAttributes).map { channel ->
+                val realPath = fsState.descriptorPath(path)
+                // A new file has no attributes until the channel has been opened.
+                val opened = attributes ?: realPath.nio.readBasicAttributes(followSymlinks = false).getOrNull()
+                NioFileFdResource(
+                    path = realPath,
+                    channel = channel,
+                    fdflags = input.fdFlags,
+                    rights = baseDirectoryRights.getChildFileRights(input.rights),
+                    fileType = opened?.filetype ?: Filetype.REGULAR_FILE,
+                    fileKey = opened?.fileKey(),
+                )
+            }
+        }
     }
 }
-
-private fun openCreateFile(
-    fsState: NioFileSystemState,
-    path: NioRealPath,
-    options: Set<OpenOption>,
-    fileAttributes: Array<FileAttribute<*>>,
-    @FdflagsType originalFdflags: Fdflags,
-    rights: FdRightsBlock,
-): Either<OpenError, FileDescriptor> = fsState.addFile(
-    path,
-    fdflags = originalFdflags,
-    rights = rights,
-) { _ -> nioOpenFile(path.nio, options, fileAttributes) }.map { it.first }
 
 private fun Raise<OpenError>.checkDirectoryOpenFlags(@OpenFileFlagsType flags: OpenFileFlags) {
     val exclusiveCreate = OpenFileFlag.O_CREAT or OpenFileFlag.O_EXCL
@@ -135,22 +125,6 @@ private fun Raise<OpenError>.checkDirectoryOpenFlags(@OpenFileFlagsType flags: O
         raise(PathIsDirectory("Cannot open a directory for writing or creation"))
     }
 }
-
-private fun openDirectory(
-    fsState: NioFileSystemState,
-    path: NioRealPath,
-    virtualPath: VirtualPath,
-    rights: FdRightsBlock,
-    followSymlinks: Boolean,
-): Either<OpenError, FileDescriptor> = fsState.addDirectory(virtualPath, rights) { _ ->
-    val linkOptions: Array<LinkOption> = asLinkOptions(followSymlinks)
-    @Suppress("SpreadOperator")
-    if (path.nio.isDirectory(*linkOptions)) {
-        path.right()
-    } else {
-        NotDirectory("$virtualPath is not a directory").left()
-    }
-}.map { it.first }
 
 @Suppress("CyclomaticComplexMethod", "LOCAL_VARIABLE_EARLY_DECLARATION", "LongMethod")
 private fun getOpenOptions(

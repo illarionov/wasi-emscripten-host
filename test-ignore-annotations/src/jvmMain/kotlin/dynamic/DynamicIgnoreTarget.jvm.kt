@@ -13,5 +13,6 @@ public actual fun DynamicIgnoreTarget.isCurrentSystem(): Boolean {
         DynamicIgnoreTarget.JVM_ON_LINUX -> os.findAnyOf(listOf("nix", "aix", "nux")) != null
         DynamicIgnoreTarget.JVM_ON_MACOS -> os.contains("mac", true)
         DynamicIgnoreTarget.JVM_ON_WINDOWS -> os.contains("win", true)
+        DynamicIgnoreTarget.MINGW -> false
     }
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -116,6 +116,11 @@ internal class WindowsRename(
     ): Either<RenameError, Unit> {
         var dstHandleClosed = false
         return either<RenameError, Unit> {
+            // Check identity before changing attributes or replacing a hard link to the same file.
+            val sourceId = handle.getFileIdInfo().getOrNull()
+            if (sourceId != null && sourceId == dstHandle?.getFileIdInfo()?.getOrNull()) {
+                return@either Unit
+            }
             val sourceType = handle.getFileAttributeTagInfo()
                 .mapLeft(::statErrorToRenameError)
                 .bind()
@@ -139,10 +144,6 @@ internal class WindowsRename(
                 is Directory -> {
                     if (!sourceType.fileAttributes.isDirectory || sourceType.isSymlink) {
                         raise(PathIsDirectory("Can not rename non-directory to directory"))
-                    }
-                    val sourceId = handle.getFileIdInfo().getOrNull()
-                    if (sourceId != null && sourceId == dstHandle?.getFileIdInfo()?.getOrNull()) {
-                        return@either Unit
                     }
                     if (!destinationType.isEmpty) {
                         raise(DirectoryNotEmpty("Can not overwrite non-empty directory"))

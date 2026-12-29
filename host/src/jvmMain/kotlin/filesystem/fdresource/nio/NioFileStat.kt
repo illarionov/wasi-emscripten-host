@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -22,6 +22,8 @@ import at.released.weh.filesystem.model.FileModeFlag.S_IRWXU
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.filesystem.op.stat.StructTimespec
 import at.released.weh.filesystem.path.real.nio.NioRealPath
+import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
@@ -51,16 +53,19 @@ internal object NioFileStat {
         path: NioRealPath,
         followSymlinks: Boolean,
         blockSize: Long = 512L,
+        fileKey: Any? = null,
+        channel: FileChannel? = null,
     ): Either<StatError, StructStat> = either {
         val linkOptions: Array<LinkOption> = asLinkOptions(followSymlinks)
 
-        if (!path.nio.exists(options = linkOptions)) {
-            raise(NoEntry("No such file: `$path`"))
-        }
-
         val basicFileAttrs: BasicFileAttributes = path.nio.readBasicAttributes(followSymlinks)
-            .mapLeft<StatError>(::toStatError)
+            .mapLeft<StatError> {
+                if (path.nio.exists(options = linkOptions)) toStatError(it) else NoEntry("No such file: $path")
+            }
             .bind()
+        if (fileKey != null && basicFileAttrs.fileKey() != fileKey) {
+            raise(NoEntry("The path no longer refers to the open file"))
+        }
         val unixAttrs: Map<String, Any?> = path.nio.readAttributeMapIfSupported(
             UNIX_REQUESTED_ATTRIBUTES,
             followSymlinks,
@@ -73,7 +78,12 @@ internal object NioFileStat {
         val uid: Long = (unixAttrs[ATTR_UNI_UID] as? Int)?.toLong() ?: 0L
         val gid: Long = (unixAttrs[ATTR_UNI_GID] as? Int)?.toLong() ?: 0L
         val rdev: Long = (unixAttrs[ATTR_UNI_RDEV] as? Long) ?: 1L
-        val size: Long = basicFileAttrs.size()
+        val size = try {
+            // The channel reports the size of the original file even if another file now occupies its old path.
+            channel?.size() ?: basicFileAttrs.size()
+        } catch (error: IOException) {
+            raise(IoError("Can not read file size: $error"))
+        }
         val blksize: Long = blockSize
         val blocks: Long = (size + blksize - 1L) / blksize
         val cTimeFileTime = unixAttrs[ATTR_UNI_CTIME] ?: basicFileAttrs.creationTime()

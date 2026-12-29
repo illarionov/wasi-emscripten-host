@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -13,18 +13,16 @@ import arrow.core.right
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FileSystemOperationError
+import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.fdresource.NioDirectoryFdResource
 import at.released.weh.filesystem.fdresource.NioDirectoryOpener
 import at.released.weh.filesystem.fdresource.NioFdResource
-import at.released.weh.filesystem.fdresource.NioFileFdResource
-import at.released.weh.filesystem.fdrights.FdRightsBlock
 import at.released.weh.filesystem.internal.FileDescriptorTable
 import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_FIRST_PREOPEN_FD
 import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.internal.fdresource.StdioFileFdResource.Companion.toFileDescriptorMap
 import at.released.weh.filesystem.internal.getDefaultPath
 import at.released.weh.filesystem.model.BaseDirectory
-import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.IntFileDescriptor
 import at.released.weh.filesystem.op.Messages.fileDescriptorNotOpenMessage
@@ -34,7 +32,6 @@ import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.preopened.PreopenedDirectory
 import at.released.weh.filesystem.stdio.StandardInputOutput
 import java.io.IOException
-import java.nio.channels.FileChannel
 import java.nio.file.FileSystems
 import java.util.concurrent.locks.Lock
 import java.util.concurrent.locks.ReentrantLock
@@ -51,39 +48,13 @@ internal class NioFileSystemState private constructor(
     private val fileDescriptors: FileDescriptorTable<FdResource> = FileDescriptorTable(preopenedDescriptors)
     val pathResolver: JvmPathResolver = JvmPathResolver(javaFs, currentDirectoryFd, this)
 
-    fun <E : FileSystemOperationError> addFile(
-        path: NioRealPath,
-        fdflags: Fdflags,
-        rights: FdRightsBlock,
-        channelFactory: (FileDescriptor) -> Either<E, FileChannel>,
-    ): Either<E, Pair<FileDescriptor, NioFileFdResource>> = fdsLock.withLock {
-        fileDescriptors.allocate { fd: FileDescriptor ->
-            channelFactory(fd).map {
-                NioFileFdResource(
-                    path = path,
-                    channel = it,
-                    fdflags = fdflags,
-                    rights = rights,
-                )
-            }
-        }
-    }
+    // Restricted mode already resolves symbolic links while walking the path.
+    fun descriptorPath(path: NioRealPath): NioRealPath = if (isRootAccessAllowed) path.canonicalPath() else path
 
-    fun <E : FileSystemOperationError> addDirectory(
-        virtualPath: VirtualPath,
-        rights: FdRightsBlock,
-        directoryFactory: (FileDescriptor) -> Either<E, NioRealPath>,
-    ): Either<E, Pair<FileDescriptor, NioDirectoryFdResource>> = fdsLock.withLock {
-        fileDescriptors.allocate { fd: FileDescriptor ->
-            directoryFactory(fd).map { realPath ->
-                NioDirectoryFdResource(
-                    realPath = realPath,
-                    virtualPath = virtualPath,
-                    isPreopened = false,
-                    rights = rights,
-                )
-            }
-        }
+    fun addResource(
+        factory: () -> Either<OpenError, NioFdResource>,
+    ): Either<OpenError, FileDescriptor> = fdsLock.withLock {
+        fileDescriptors.allocate { factory() }.map { it.first }
     }
 
     fun remove(
@@ -98,11 +69,27 @@ internal class NioFileSystemState private constructor(
         fileDescriptors[fd]
     }
 
-    fun findUnsafe(
-        path: NioRealPath,
-    ): NioFdResource? {
-        val resource = fileDescriptors.firstOrNull { it is NioFdResource && it.path == path }
-        return resource?.let { it as NioFdResource }
+    // Rename and unlink scan only open descriptors. For small tables this is cheap and avoids maintaining
+    // a separate path index on every open and close. Revisit this if workloads frequently rename or
+    // delete files while keeping hundreds of descriptors open.
+    fun isOpen(path: NioRealPath): Boolean = fileDescriptors.any { it is NioFdResource && it.path == path }
+
+    /** Updates every open descriptor under the moved directory, including independent opens of the same file. */
+    fun onRename(source: NioRealPath, target: NioRealPath) {
+        for (resource in fileDescriptors) {
+            val path = (resource as? NioFdResource)?.path ?: continue
+            if (path.nio.startsWith(source.nio)) {
+                resource.path = path.moveTo(source, target)
+            }
+        }
+    }
+
+    fun onUnlink(path: NioRealPath) {
+        for (resource in fileDescriptors) {
+            if (resource is NioFdResource && resource.path == path) {
+                resource.path = null
+            }
+        }
     }
 
     @Suppress("ReturnCount")
