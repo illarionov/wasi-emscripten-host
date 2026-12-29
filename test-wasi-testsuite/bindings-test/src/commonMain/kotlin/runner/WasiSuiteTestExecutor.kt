@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,6 +10,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.test.fixtures.stdio.TestSinkProvider
+import at.released.weh.filesystem.test.fixtures.stdio.TestSourceProvider
 import at.released.weh.host.CommandArgsProvider
 import at.released.weh.host.EmbedderHost
 import at.released.weh.host.SystemEnvProvider
@@ -93,6 +94,8 @@ public class WasiSuiteTestExecutor(
         logger = this@WasiSuiteTestExecutor.logger
         commandArgs = CommandArgsProvider { listOf("testproc") + arguments.args }
         systemEnv = SystemEnvProvider(arguments::env)
+        // Give each guest its own stdin so closing one host cannot close System.in for later JVM tests.
+        stdin = TestSourceProvider()
         stdout = testStdout
         stderr = testStderr
         fileSystem {

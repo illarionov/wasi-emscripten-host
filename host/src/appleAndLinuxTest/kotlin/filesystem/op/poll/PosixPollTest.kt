@@ -7,64 +7,69 @@
 package at.released.weh.filesystem.op.poll
 
 import arrow.core.getOrElse
-import assertk.all
 import assertk.assertThat
 import assertk.assertions.isEqualTo
-import assertk.assertions.isInstanceOf
-import assertk.assertions.prop
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.dsl.FileSystemEngineConfig
 import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_STDIN_FD
-import at.released.weh.filesystem.model.FileSystemErrno.SUCCESS
-import at.released.weh.filesystem.op.poll.Event.FileDescriptorEvent
 import at.released.weh.filesystem.op.poll.FileDescriptorEventType.READ
 import at.released.weh.filesystem.op.poll.Subscription.FileDescriptorSubscription
 import at.released.weh.filesystem.posix.NativeFileFd
 import at.released.weh.filesystem.posix.stdio.PosixFdSource
 import at.released.weh.filesystem.stdio.StdioSource
 import at.released.weh.filesystem.testutil.DefaultTestFileSystem
-import platform.posix.O_RDONLY
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.cValuesOf
+import kotlinx.cinterop.get
+import kotlinx.cinterop.memScoped
 import platform.posix.close
-import platform.posix.open
+import platform.posix.pipe
+import platform.posix.write
 import kotlin.test.Test
 import kotlin.test.fail
 
 class PosixPollTest {
+    private val read = FileDescriptorSubscription(userdata = 17, fileDescriptor = WASI_STDIN_FD, type = READ)
+
     @Test
-    fun poll_returns_native_readiness_without_a_timer() {
-        // Reading /dev/null reaches EOF immediately, so native poll can report readiness without input.
-        val fd = open("/dev/null", O_RDONLY)
-        check(fd >= 0) { "Cannot open /dev/null" }
+    fun poll_returns_native_readiness_without_a_timer() = memScoped {
+        // Darwin can report POLLNVAL for /dev/null. A pipe with buffered data is readable on both platforms.
+        val fds = allocArray<IntVar>(2)
+        check(pipe(fds) == 0) { "Cannot create pipe" }
         try {
-            DefaultTestFileSystem<FileSystemEngineConfig> {
-                currentWorkingDirectory = CurrentWorkingDirectoryConfig.Inactive
-                // Give guest stdin a native descriptor so the backend uses POSIX poll.
-                stdio {
-                    stdinProvider = StdioSource.Provider { PosixFdSource.create(NativeFileFd(fd)) }
-                }
-            }.use { fs ->
-                val read = FileDescriptorSubscription(
-                    userdata = 17,
-                    fileDescriptor = WASI_STDIN_FD,
-                    type = READ,
-                )
-
-                // A single read subscription exercises the wait path without a clock deadline.
-                val events = fs.execute(
-                    Poll,
-                    Poll(listOf(read)),
-                ).getOrElse { fail("Poll failed: $it") }
-
-                assertThat(events.single())
-                    .isInstanceOf<FileDescriptorEvent>()
-                    .all {
-                        prop(FileDescriptorEvent::userdata).isEqualTo(read.userdata)
-                        prop(FileDescriptorEvent::errno).isEqualTo(SUCCESS)
-                        prop(FileDescriptorEvent::type).isEqualTo(READ)
-                    }
-            }
+            // The writer stays open, so only read readiness should be reported.
+            check(write(fds[1], cValuesOf(1.toByte(), 2.toByte()), 2uL) == 2L)
+            assertThat(pollStdin(fds[0])).isEqualTo(read.toEvent(bytesAvailable = 2))
         } finally {
-            close(fd)
+            close(fds[0])
+            close(fds[1])
+        }
+    }
+
+    @Test
+    fun polling_an_empty_pipe_after_the_writer_closes_should_report_hangup() = memScoped {
+        val fds = allocArray<IntVar>(2)
+        check(pipe(fds) == 0) { "Cannot create pipe" }
+        try {
+            // With no writer and no buffered data, the next read will return EOF immediately.
+            check(close(fds[1]) == 0) { "Cannot close pipe writer" }
+            assertThat(pollStdin(fds[0])).isEqualTo(read.toEvent(isHangup = true))
+        } finally {
+            close(fds[0])
+        }
+    }
+
+    private fun pollStdin(fd: Int): Event {
+        return DefaultTestFileSystem<FileSystemEngineConfig> {
+            currentWorkingDirectory = CurrentWorkingDirectoryConfig.Inactive
+            // Give guest stdin a native descriptor so the backend uses POSIX poll.
+            stdio {
+                stdinProvider = StdioSource.Provider { PosixFdSource.create(NativeFileFd(fd)) }
+            }
+        }.use { fs ->
+            // A single read subscription exercises the wait path without a clock deadline.
+            fs.execute(Poll, Poll(listOf(read))).getOrElse { fail("Poll failed: $it") }.single()
         }
     }
 }
