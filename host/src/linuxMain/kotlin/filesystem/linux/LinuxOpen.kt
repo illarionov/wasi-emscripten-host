@@ -7,14 +7,16 @@
 package at.released.weh.filesystem.linux
 
 import arrow.core.Either
-import arrow.core.flatMap
 import arrow.core.left
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.fdrights.FdRightsBlock
 import at.released.weh.filesystem.fdrights.getChildDirectoryRights
 import at.released.weh.filesystem.fdrights.getChildFileRights
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
+import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.internal.op.checkOpenFlags
+import at.released.weh.filesystem.linux.fdresource.LinuxDirectoryFdResource
+import at.released.weh.filesystem.linux.fdresource.LinuxFileFdResource
 import at.released.weh.filesystem.linux.fdresource.LinuxFileFdResource.NativeFileChannel
 import at.released.weh.filesystem.linux.fdresource.LinuxFileSystemState
 import at.released.weh.filesystem.linux.native.FileDirectoryFd
@@ -31,7 +33,10 @@ internal class LinuxOpen(
 ) : FileSystemOperationHandler<Open, OpenError, FileDescriptor> {
     override fun invoke(input: Open): Either<OpenError, FileDescriptor> {
         checkOpenFlags(input.openFlags, input.rights, input.path.isDirectoryRequest()).onLeft { return it.left() }
+        return fsState.openResource { open(input) }
+    }
 
+    private fun open(input: Open): Either<OpenError, FdResource> {
         return fsState.pathResolver.withOpenPath(input.path, input.baseDirectory) { base, path, resolveFlags ->
             linuxOpenFileOrDirectory(
                 baseDirectoryFd = base.nativeFd,
@@ -40,31 +45,30 @@ internal class LinuxOpen(
                 fdFlags = input.fdFlags,
                 mode = input.mode,
                 resolveFlags = resolveFlags,
-            ).flatMap { opened -> register(opened, base.rights, input) }
+            ).map { opened -> opened.toResource(base.rights, input) }
         }
     }
 
-    private fun register(
-        opened: FileDirectoryFd,
+    private fun FileDirectoryFd.toResource(
         baseRights: FdRightsBlock,
         input: Open,
-    ): Either<OpenError, FileDescriptor> = when (opened) {
-        is File -> fsState.addFile(
+    ): FdResource = when (this) {
+        is File -> LinuxFileFdResource(
             NativeFileChannel(
-                fd = opened.fd,
-                cachedType = opened.type,
-                isInAppendMode = opened.isInAppendMode,
+                fd = this.fd,
+                cachedType = type,
+                isInAppendMode = this.isInAppendMode,
                 rights = baseRights.getChildFileRights(input.rights),
             ),
         )
 
-        is Directory -> fsState.addDirectory(
+        is Directory -> LinuxDirectoryFdResource(
             PosixDirectoryChannel(
-                nativeFd = opened.fd,
+                nativeFd = this.fd,
                 isPreopened = false,
                 virtualPath = input.path,
                 rights = baseRights.getChildDirectoryRights(input.rights),
             ),
         )
-    }.map { (fd, _) -> fd }
+    }
 }

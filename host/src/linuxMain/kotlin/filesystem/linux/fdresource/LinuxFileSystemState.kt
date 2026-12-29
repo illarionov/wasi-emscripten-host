@@ -13,19 +13,17 @@ import arrow.core.right
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FileSystemOperationError
-import at.released.weh.filesystem.error.Nfile
+import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.internal.FileDescriptorTable
 import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_FIRST_PREOPEN_FD
 import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.internal.getDefaultPath
-import at.released.weh.filesystem.linux.fdresource.LinuxFileFdResource.NativeFileChannel
 import at.released.weh.filesystem.linux.native.linuxOpenRaw
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.IntFileDescriptor
 import at.released.weh.filesystem.op.Messages.fileDescriptorNotOpenMessage
 import at.released.weh.filesystem.posix.fdresource.NativeStdioFileFdResource.Companion.toFileDescriptorMapWithNativeFd
 import at.released.weh.filesystem.posix.fdresource.PosixBaseDirectoryResolver
-import at.released.weh.filesystem.posix.fdresource.PosixDirectoryChannel
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryFdResource
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryPreopener
 import at.released.weh.filesystem.preopened.PreopenedDirectory
@@ -57,21 +55,9 @@ internal class LinuxFileSystemState private constructor(
         fileDescriptors[fd]
     }
 
-    fun addFile(
-        channel: NativeFileChannel,
-    ): Either<Nfile, Pair<FileDescriptor, LinuxFileFdResource>> = fdsLock.withLock {
-        fileDescriptors.allocate { _ ->
-            LinuxFileFdResource(channel).right()
-        }
-    }
-
-    fun addDirectory(
-        channel: PosixDirectoryChannel,
-    ): Either<Nfile, Pair<FileDescriptor, PosixDirectoryFdResource>> = fdsLock.withLock {
-        fileDescriptors.allocate { _ ->
-            LinuxDirectoryFdResource(channel).right()
-        }
-    }
+    inline fun openResource(
+        factory: () -> Either<OpenError, FdResource>,
+    ): Either<OpenError, FileDescriptor> = fileDescriptors.open(fdsLock, factory)
 
     fun remove(
         @IntFileDescriptor fd: FileDescriptor,

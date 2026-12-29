@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -8,27 +8,58 @@ package at.released.weh.filesystem.internal
 
 import arrow.core.Either
 import arrow.core.flatMap
+import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FileSystemOperationError
 import at.released.weh.filesystem.error.Nfile
+import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.IntFileDescriptor
+import kotlinx.atomicfu.locks.ReentrantLock
+import kotlinx.atomicfu.locks.withLock
 
 internal class FileDescriptorTable<V : Any>(
     initial: Map<FileDescriptor, V> = emptyMap(),
 ) : Iterable<V> {
     private val fds: MutableMap<FileDescriptor, V> = LinkedHashMap(initial)
+    private val reserved = hashSetOf<FileDescriptor>()
 
     operator fun set(
         descriptor: FileDescriptor,
         handle: V,
     ) {
-        require(!fds.containsKey(descriptor)) {
+        require(descriptor !in fds && descriptor !in reserved) {
             "$descriptor already set"
         }
         fds[descriptor] = handle
+    }
+
+    /**
+     * Reserves a guest descriptor before [openResource] can create or truncate a file.
+     * A pending open runs outside [lock] and remains invisible to lookup, close and renumber.
+     * On failure the number becomes available again, even if [openResource] throws.
+     */
+    inline fun open(
+        lock: ReentrantLock,
+        openResource: () -> Either<OpenError, V>,
+    ): Either<OpenError, FileDescriptor> {
+        val fd = lock.withLock {
+            getFreeFd().onRight { reserved.add(it) }
+        }.getOrElse { return it.left() }
+        var resource: V? = null
+        try {
+            resource = openResource().getOrElse { return it.left() }
+        } finally {
+            lock.withLock {
+                reserved.remove(fd)
+                if (resource != null) {
+                    fds[fd] = resource
+                }
+            }
+        }
+        return fd.right()
     }
 
     fun <E : FileSystemOperationError, R : V> allocate(
@@ -62,7 +93,7 @@ internal class FileDescriptorTable<V : Any>(
 
     private fun getFreeFd(): Either<Nfile, FileDescriptor> {
         for (no in MIN_FD..MAX_FD) {
-            if (!fds.containsKey(no)) {
+            if (no !in fds && no !in reserved) {
                 return no.right()
             }
         }
