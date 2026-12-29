@@ -89,7 +89,7 @@ public final class at/released/weh/filesystem/error/AccessDenied : at/released/w
 public abstract interface class at/released/weh/filesystem/error/AdvisoryLockError : at/released/weh/filesystem/error/FileSystemOperationError {
 }
 
-public final class at/released/weh/filesystem/error/Again : at/released/weh/filesystem/error/AdvisoryLockError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/NonblockingPollError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/ResolveRelativePathErrors, at/released/weh/filesystem/error/WriteError {
+public final class at/released/weh/filesystem/error/Again : at/released/weh/filesystem/error/AdvisoryLockError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/NonblockingPollError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/ReadError, at/released/weh/filesystem/error/ResolveRelativePathErrors, at/released/weh/filesystem/error/WriteError {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrno ()Lat/released/weh/filesystem/model/FileSystemErrno;
@@ -126,6 +126,15 @@ public abstract interface class at/released/weh/filesystem/error/ChownError : at
 }
 
 public abstract interface class at/released/weh/filesystem/error/CloseError : at/released/weh/filesystem/error/FileSystemOperationError {
+}
+
+public final class at/released/weh/filesystem/error/CrossDeviceLink : at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/HardlinkError, at/released/weh/filesystem/error/RenameError {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getErrno ()Lat/released/weh/filesystem/model/FileSystemErrno;
+	public fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class at/released/weh/filesystem/error/DirectoryNotEmpty : at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/RenameError, at/released/weh/filesystem/error/UnlinkError {
@@ -226,7 +235,7 @@ public final class at/released/weh/filesystem/error/Mfile : at/released/weh/file
 public abstract interface class at/released/weh/filesystem/error/MkdirError : at/released/weh/filesystem/error/FileSystemOperationError {
 }
 
-public final class at/released/weh/filesystem/error/Mlink : at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/MkdirError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/RenameError {
+public final class at/released/weh/filesystem/error/Mlink : at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/HardlinkError, at/released/weh/filesystem/error/MkdirError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/RenameError {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrno ()Lat/released/weh/filesystem/model/FileSystemErrno;
@@ -328,7 +337,7 @@ public final class at/released/weh/filesystem/error/NotImplemented : at/released
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class at/released/weh/filesystem/error/NotSupported : at/released/weh/filesystem/error/AdvisoryLockError, at/released/weh/filesystem/error/ChmodError, at/released/weh/filesystem/error/ChownError, at/released/weh/filesystem/error/FallocateError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/HardlinkError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/PollError, at/released/weh/filesystem/error/ReadError, at/released/weh/filesystem/error/RenameError, at/released/weh/filesystem/error/SetTimestampError, at/released/weh/filesystem/error/WriteError {
+public final class at/released/weh/filesystem/error/NotSupported : at/released/weh/filesystem/error/AdvisoryLockError, at/released/weh/filesystem/error/ChmodError, at/released/weh/filesystem/error/ChownError, at/released/weh/filesystem/error/FallocateError, at/released/weh/filesystem/error/FileSystemOperationError, at/released/weh/filesystem/error/HardlinkError, at/released/weh/filesystem/error/OpenError, at/released/weh/filesystem/error/PollError, at/released/weh/filesystem/error/ReadError, at/released/weh/filesystem/error/RenameError, at/released/weh/filesystem/error/SetFdFlagsError, at/released/weh/filesystem/error/SetTimestampError, at/released/weh/filesystem/error/WriteError {
 	public fun <init> (Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrno ()Lat/released/weh/filesystem/model/FileSystemErrno;
@@ -661,6 +670,7 @@ public final class at/released/weh/filesystem/model/FileSystemErrno : java/lang/
 	public static final field SUCCESS Lat/released/weh/filesystem/model/FileSystemErrno;
 	public static final field TOO_BIG Lat/released/weh/filesystem/model/FileSystemErrno;
 	public static final field TXTBSY Lat/released/weh/filesystem/model/FileSystemErrno;
+	public static final field XDEV Lat/released/weh/filesystem/model/FileSystemErrno;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lat/released/weh/filesystem/model/FileSystemErrno;
 	public static fun values ()[Lat/released/weh/filesystem/model/FileSystemErrno;

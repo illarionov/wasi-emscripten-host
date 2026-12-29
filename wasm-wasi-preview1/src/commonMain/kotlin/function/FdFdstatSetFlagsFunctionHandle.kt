@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -23,6 +23,9 @@ public class FdFdstatSetFlagsFunctionHandle(
         @IntFileDescriptor fd: FileDescriptor,
         fdflags: Fdflags,
     ): Errno {
+        if (WasiFdFlagsMapper.hasUnknownFlags(fdflags)) {
+            return Errno.INVAL
+        }
         val fsFlags = WasiFdFlagsMapper.getFsFlags(fdflags)
         return host.fileSystem.execute(SetFdFlags, SetFdFlags(fd, fsFlags)).foldToErrno()
     }
