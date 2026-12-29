@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -201,6 +201,11 @@ public enum class FileSystemErrno {
     TXTBSY,
 
     /**
+     * Cross-device link.
+     */
+    XDEV,
+
+    /**
      * Extension: Capabilities insufficient.
      */
     NOTCAPABLE,
@@ -248,6 +253,7 @@ public enum class FileSystemErrno {
                 PIPE -> 64
                 ROFS -> 69
                 TXTBSY -> 74
+                XDEV -> 75
                 NOTCAPABLE -> 76
             }
     }

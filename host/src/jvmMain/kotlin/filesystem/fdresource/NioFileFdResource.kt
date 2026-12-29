@@ -16,6 +16,7 @@ import at.released.weh.filesystem.error.FallocateError
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NonblockingPollError
+import at.released.weh.filesystem.error.NotSupported
 import at.released.weh.filesystem.error.ReadError
 import at.released.weh.filesystem.error.SeekError
 import at.released.weh.filesystem.error.SetFdFlagsError
@@ -101,9 +102,12 @@ internal class NioFileFdResource(
     override fun truncate(length: Long): Either<TruncateError, Unit> = channel.truncate(length)
 
     override fun setFdFlags(flags: Fdflags): Either<SetFdFlagsError, Unit> {
-        // Only APPEND flag is changeable
         channel.updateFdFlags { oldFlags ->
-            (oldFlags and FD_APPEND.inv()) or (flags and FD_APPEND)
+            // NIO fixes the other modes when the channel is opened.
+            if ((oldFlags xor flags) and FD_APPEND.inv() != 0) {
+                return NotSupported("Only APPEND can be changed on an open NIO channel").left()
+            }
+            flags
         }
         return Unit.right()
     }
