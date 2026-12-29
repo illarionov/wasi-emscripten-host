@@ -32,8 +32,9 @@ import kotlin.test.fail
 
 class FallocateTest : BaseFileSystemIntegrationTest() {
     @Test
-    public fun fallocate_success_case_from_middle_of_file_with_extend() {
-        val testFile = tempFolder.createTestFile(size = 100)
+    fun extending_a_file_should_preserve_its_contents_and_position() {
+        val content = "a".repeat(100)
+        val testFile = tempFolder.createTestFile(content = content)
 
         createTestFileSystem().use { fs ->
             val fd = fs.execute(Open, Open.createForTestFile(testFile))
@@ -43,19 +44,15 @@ class FallocateTest : BaseFileSystemIntegrationTest() {
 
             fs.execute(FallocateFd, FallocateFd(fd, 90, 110)).onLeft { fail("Can not fallocate") }
 
+            // Extending the file must leave the cursor at the selected offset.
             val position = fs.execute(SeekFd, SeekFd(fd, 0, CUR))
                 .getOrElse { fail("Can not get current position") }
 
             assertThat(position).isEqualTo(50)
         }
 
-        assertThat(testFile).fileSize().isEqualTo(200)
-
-        val oldContent: ByteArray = SystemFileSystem.source(testFile).buffered().use {
-            it.readByteArray(100)
-        }
-
-        assertThat(oldContent.all { it == 0xdd.toByte() }).isTrue()
+        // Only the newly allocated part should read as zeros, including the final byte.
+        assertThat(tempFolder.readFileContentToString()).isEqualTo(content + "\u0000".repeat(100))
     }
 
     @Test
@@ -103,10 +100,15 @@ class FallocateTest : BaseFileSystemIntegrationTest() {
         val file = tempFolder.createTestFile()
         createTestFileSystem().use { fs ->
             val fd = fs.execute(Open, Open.createForTestFile(file, O_RDONLY)).getOrElse { fail(it.message) }
+            fs.execute(SeekFd, SeekFd(fd, 5, SET)).getOrElse { fail(it.message) }
 
             // Even a small extension requires write access to the file.
             val result = fs.execute(FallocateFd, FallocateFd(fd, 0, 20))
             assertThat(result.leftOrNull()?.errno).isEqualTo(BADF)
+
+            // The failed extension must leave the cursor in place.
+            val position = fs.execute(SeekFd, SeekFd(fd, 0, CUR)).getOrElse { fail(it.message) }
+            assertThat(position).isEqualTo(5L)
         }
         assertThat(tempFolder.readFileContentToString()).isEqualTo(TEST_CONTENT)
     }
