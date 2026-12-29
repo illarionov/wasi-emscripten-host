@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -13,9 +13,9 @@ import arrow.core.right
 import at.released.weh.filesystem.error.CloseError
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.OpenError
+import at.released.weh.filesystem.fdresource.nio.readBasicAttributes
 import at.released.weh.filesystem.fdrights.FdRightsBlock.Companion.DIRECTORY_BASE_RIGHTS_BLOCK
 import at.released.weh.filesystem.path.real.nio.NioRealPath
-import at.released.weh.filesystem.path.real.nio.NioRealPath.Companion.isDirectory
 import at.released.weh.filesystem.path.real.nio.NioRealPath.Companion.resolveAbsolutePath
 import at.released.weh.filesystem.path.real.nio.NioRealPath.NioRealPathFactory
 import at.released.weh.filesystem.path.toResolveRelativePathErrors
@@ -36,10 +36,11 @@ internal class NioDirectoryOpener(
             baseDirectoryFd?.let(NioDirectoryFdResource::path) ?: pathFactory.create(fileSystem.getPath("."))
 
         return NioRealPath.resolve(path, baseCwdPath)
-            .map { it.resolveAbsolutePath() }
+            .map { it.resolveAbsolutePath().canonicalPath() }
             .mapLeft { it.toResolveRelativePathErrors() }
             .flatMap { absolutePath: NioRealPath ->
-                if (!absolutePath.isDirectory()) {
+                val attributes = absolutePath.nio.readBasicAttributes(followSymlinks = true).getOrNull()
+                if (attributes?.isDirectory != true) {
                     NotDirectory("`$absolutePath` is not a directory").left()
                 } else {
                     NioDirectoryFdResource(
@@ -47,6 +48,7 @@ internal class NioDirectoryOpener(
                         virtualPath = virtualPath,
                         isPreopened = true,
                         rights = DIRECTORY_BASE_RIGHTS_BLOCK,
+                        fileKey = attributes.fileKey(),
                     ).right()
                 }
             }

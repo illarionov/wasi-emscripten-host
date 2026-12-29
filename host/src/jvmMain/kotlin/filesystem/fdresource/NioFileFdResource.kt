@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,32 +10,25 @@ import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.error.AdvisoryLockError
-import at.released.weh.filesystem.error.ChmodError
-import at.released.weh.filesystem.error.ChownError
 import at.released.weh.filesystem.error.CloseError
 import at.released.weh.filesystem.error.FadviseError
 import at.released.weh.filesystem.error.FallocateError
-import at.released.weh.filesystem.error.FdAttributesError
 import at.released.weh.filesystem.error.IoError
+import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NonblockingPollError
 import at.released.weh.filesystem.error.ReadError
 import at.released.weh.filesystem.error.SeekError
 import at.released.weh.filesystem.error.SetFdFlagsError
-import at.released.weh.filesystem.error.SetTimestampError
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.SyncError
 import at.released.weh.filesystem.error.TruncateError
 import at.released.weh.filesystem.error.WriteError
-import at.released.weh.filesystem.fdresource.nio.NioFdAttributes
 import at.released.weh.filesystem.fdresource.nio.NioFileChannel
 import at.released.weh.filesystem.fdresource.nio.NioFileStat
 import at.released.weh.filesystem.fdresource.nio.nioAddAdvisoryLock
 import at.released.weh.filesystem.fdresource.nio.nioFallocate
 import at.released.weh.filesystem.fdresource.nio.nioRead
 import at.released.weh.filesystem.fdresource.nio.nioRemoveAdvisoryLock
-import at.released.weh.filesystem.fdresource.nio.nioSetPosixFilePermissions
-import at.released.weh.filesystem.fdresource.nio.nioSetPosixUserGroup
-import at.released.weh.filesystem.fdresource.nio.nioSetTimestamp
 import at.released.weh.filesystem.fdresource.nio.nioWrite
 import at.released.weh.filesystem.fdresource.nio.setPosition
 import at.released.weh.filesystem.fdresource.nio.sync
@@ -44,10 +37,10 @@ import at.released.weh.filesystem.fdrights.FdRightsBlock
 import at.released.weh.filesystem.model.FdFlag.FD_APPEND
 import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FileSystemErrno
+import at.released.weh.filesystem.model.Filetype
 import at.released.weh.filesystem.model.Whence
 import at.released.weh.filesystem.nio.NioSeekFd.Companion.toSeekError
 import at.released.weh.filesystem.op.fadvise.Advice
-import at.released.weh.filesystem.op.fdattributes.FdAttributesResult
 import at.released.weh.filesystem.op.lock.Advisorylock
 import at.released.weh.filesystem.op.poll.Event.FileDescriptorEvent
 import at.released.weh.filesystem.op.poll.Subscription.FileDescriptorSubscription
@@ -55,7 +48,6 @@ import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.filesystem.path.real.nio.NioRealPath
-import at.released.weh.filesystem.path.virtual.VirtualPath
 import kotlinx.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
@@ -66,23 +58,19 @@ internal class NioFileFdResource(
     path: NioRealPath,
     channel: FileChannel,
     fdflags: Fdflags,
-    rights: FdRightsBlock,
+    override val rights: FdRightsBlock,
+    override val fileType: Filetype,
+    override val fileKey: Any?,
 ) : NioFdResource {
-    override val lock: Lock = ReentrantLock()
+    val lock: Lock = ReentrantLock()
     val fileLocks: MutableMap<FileLockKey, FileLock> = mutableMapOf()
     val channel = NioFileChannel(path, channel, fdflags, rights, lock)
-    override val path: NioRealPath get() = channel.path
-
-    override fun updatePath(realPath: NioRealPath, virtualPath: VirtualPath) {
-        channel.updatePath { realPath }
-    }
-
-    override fun fdAttributes(): Either<FdAttributesError, FdAttributesResult> {
-        return NioFdAttributes.getFileFdAttributes(channel)
-    }
+    override var path: NioRealPath? by this.channel::path
+    override val fdFlags: Fdflags get() = channel.fdFlags
 
     override fun stat(): Either<StatError, StructStat> {
-        return NioFileStat.getStat(channel.path, false)
+        val current = path ?: return NoEntry("The file has been unlinked").left()
+        return NioFileStat.getStat(current, followSymlinks = false, fileKey = fileKey, channel = channel.channel)
     }
 
     override fun seek(fileDelta: Long, whence: Whence): Either<SeekError, Long> {
@@ -110,18 +98,6 @@ internal class NioFileFdResource(
     }
 
     override fun truncate(length: Long): Either<TruncateError, Unit> = channel.truncate(length)
-
-    override fun chmod(mode: Int): Either<ChmodError, Unit> {
-        return nioSetPosixFilePermissions(channel.path.nio, mode)
-    }
-
-    override fun chown(owner: Int, group: Int): Either<ChownError, Unit> {
-        return nioSetPosixUserGroup(channel.path.nio, owner, group)
-    }
-
-    override fun setTimestamp(atimeNanoseconds: Long?, mtimeNanoseconds: Long?): Either<SetTimestampError, Unit> {
-        return nioSetTimestamp(channel.path.nio, false, atimeNanoseconds, mtimeNanoseconds)
-    }
 
     override fun setFdFlags(flags: Fdflags): Either<SetFdFlagsError, Unit> {
         // Only APPEND flag is changeable

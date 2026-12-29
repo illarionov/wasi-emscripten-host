@@ -10,6 +10,7 @@ import arrow.core.right
 import assertk.assertThat
 import assertk.assertions.bytes
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNotNull
 import assertk.assertions.isZero
 import at.released.weh.filesystem.fdresource.nio.NioFileChannel
 import at.released.weh.filesystem.fdresource.nio.nioRead
@@ -41,7 +42,7 @@ class NioPositionedIoTest {
             val bytesWritten = file.nioWrite(slices, Position(1))
 
             assertThat(bytesWritten).isEqualTo(4uL.right())
-            assertThat(file.nioPath).bytes().isEqualTo(".abcd.".encodeToByteArray())
+            assertThat(file.nioPath).isNotNull().bytes().isEqualTo(".abcd.".encodeToByteArray())
             assertThat(file.channel.position()).isZero()
         }
     }

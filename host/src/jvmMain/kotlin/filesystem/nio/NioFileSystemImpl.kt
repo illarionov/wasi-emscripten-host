@@ -53,6 +53,7 @@ import at.released.weh.filesystem.path.real.nio.NioPathConverter
 import at.released.weh.filesystem.preopened.PreopenedDirectory
 import at.released.weh.filesystem.stdio.StandardInputOutput
 import java.nio.file.FileSystems
+import kotlin.concurrent.withLock
 import java.nio.file.FileSystem as nioFileSystem
 
 internal class NioFileSystemImpl(
@@ -71,15 +72,15 @@ internal class NioFileSystemImpl(
         javaFs,
     )
     private val operations: Map<FileSystemOperation<*, *, *>, FileSystemOperationHandler<*, *, *>> = mapOf(
-        Open to NioOpen(fsState),
+        Open to NioOpen(fsState).withPathLock(),
         CloseFd to NioCloseFd(fsState),
         AddAdvisoryLockFd to NioAddAdvisoryLockFd(fsState),
         RemoveAdvisoryLockFd to NioRemoveAdvisoryLockFd(fsState),
         CheckAccess to NioCheckAccess(fsState.pathResolver),
         Chmod to NioChmod(fsState),
-        ChmodFd to NioChmodFd(fsState),
+        ChmodFd to NioChmodFd(fsState).withPathLock(),
         Chown to NioChown(fsState),
-        ChownFd to NioChownFd(fsState),
+        ChownFd to NioChownFd(fsState).withPathLock(),
         FadviseFd to NioFadviseFd(fsState),
         FallocateFd to NioFallocate(fsState),
         FdAttributes to NioFdAttributes(fsState),
@@ -90,24 +91,30 @@ internal class NioFileSystemImpl(
         Poll to NioPoll(fsState),
         PrestatFd to NioPrestatFd(fsState),
         ReadFd to NioReadFd(fsState),
-        ReadDirFd to NioReadDirFd(fsState),
+        ReadDirFd to NioReadDirFd(fsState).withPathLock(),
         ReadLink to NioReadLink(fsState),
-        Rename to NioRename(fsState),
+        Rename to NioRename(fsState).withPathLock(),
         SeekFd to NioSeekFd(fsState),
         SetFdFlags to NioSetFdFlags(fsState),
         SetTimestamp to NioSetTimestamp(fsState),
-        SetTimestampFd to NioSetTimestampFd(fsState),
+        SetTimestampFd to NioSetTimestampFd(fsState).withPathLock(),
         Stat to NioStat(fsState),
-        StatFd to NioStatFd(fsState),
+        StatFd to NioStatFd(fsState).withPathLock(),
         Symlink to NioSymlink(fsState),
         SyncFd to NioSync(fsState),
         TruncateFd to NioTruncateFd(fsState),
-        UnlinkFile to NioUnlinkFile(fsState.pathResolver),
-        UnlinkDirectory to NioUnlinkDirectory(fsState.pathResolver),
+        UnlinkFile to NioUnlinkFile(fsState).withPathLock(),
+        UnlinkDirectory to NioUnlinkDirectory(fsState).withPathLock(),
         WriteFd to NioWriteFd(fsState),
         RunWithChannelFd to NioRunWithRawChannelFd<Any>(fsState),
     )
     private val fsAdapter = DelegateOperationsFileSystem(operations, interceptors)
+
+    // Keep descriptor paths stable from lookup through use, including the updates after a move or deletion.
+    private fun <I : Any, E : FileSystemOperationError, R : Any> FileSystemOperationHandler<I, E, R>.withPathLock():
+            FileSystemOperationHandler<I, E, R> = FileSystemOperationHandler { input ->
+        fsState.fdsLock.withLock { invoke(input) }
+    }
 
     override fun close() {
         fsState.close()

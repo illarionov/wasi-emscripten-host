@@ -18,11 +18,11 @@ import at.released.weh.filesystem.path.real.RealPath
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.bytestring.encodeToByteString
 import java.io.IOError
+import java.io.IOException
 import java.nio.file.FileSystem
 import java.nio.file.FileSystems
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
-import kotlin.io.path.isDirectory
 
 internal class NioRealPath private constructor(
     val nio: Path,
@@ -36,6 +36,22 @@ internal class NioRealPath private constructor(
     val isDirectoryRequest: Boolean = kString.last().let {
         it == '\\' || it == '/'
     }
+
+    /** Resolves aliases left to the NIO provider, keeping the original path if the lookup fails. */
+    fun canonicalPath(preserveBasename: Boolean = false): NioRealPath = try {
+        val parent = nio.parent
+        if (preserveBasename && parent != null) {
+            NioRealPath(parent.toRealPath().resolve(nio.fileName))
+        } else {
+            NioRealPath(nio.toRealPath())
+        }
+    } catch (_: IOException) {
+        this
+    }
+
+    /** Maps this path from the moved subtree rooted at [source] to its new location. */
+    fun moveTo(source: NioRealPath, target: NioRealPath): NioRealPath =
+        if (this == source) target else NioRealPath(target.nio.resolve(source.nio.relativize(nio)))
 
     override fun decodeToString(): Either<PathError.InvalidPathFormat, String> {
         return nio.decodePathOrNull()?.right() ?: PathError.InvalidPathFormat("Invalid file name").left()
@@ -76,8 +92,6 @@ internal class NioRealPath private constructor(
 
     internal companion object {
         fun NioRealPath.resolveAbsolutePath(): NioRealPath = NioRealPath(nio.toAbsolutePath())
-
-        fun NioRealPath.isDirectory(): Boolean = this.nio.isDirectory()
 
         fun resolve(
             pathToResolve: NioRealPath,

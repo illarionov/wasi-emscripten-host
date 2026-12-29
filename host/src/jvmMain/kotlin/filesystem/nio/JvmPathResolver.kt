@@ -16,8 +16,8 @@ import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.OpenError
-import at.released.weh.filesystem.ext.asLinkOptions
 import at.released.weh.filesystem.fdresource.NioDirectoryFdResource
+import at.released.weh.filesystem.fdresource.nio.readBasicAttributes
 import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.model.BaseDirectory.CurrentWorkingDirectory
 import at.released.weh.filesystem.model.BaseDirectory.DirectoryFd
@@ -82,11 +82,14 @@ internal class JvmPathResolver(
             is DirectoryFd -> getDirectoryChannel(baseDirectory.fd)
         }.flatMap { directoryChannel: NioDirectoryFdResource ->
             val basePath = directoryChannel.path
-            // check existence
-            if (basePath.nio.isDirectory(options = asLinkOptions(followSymlinks))) {
-                basePath.right()
-            } else {
-                PathError.NotDirectory("Base path `$path` is not a directory").left()
+                ?: return@flatMap PathError.OtherOpenError(NoEntry("Base directory was removed")).left()
+            val attributes = basePath.nio.readBasicAttributes(followSymlinks).getOrNull()
+            when {
+                directoryChannel.fileKey != null && attributes?.fileKey() != directoryChannel.fileKey ->
+                    PathError.OtherOpenError(NoEntry("Base directory was replaced")).left()
+
+                attributes?.isDirectory != true -> PathError.NotDirectory("Base path `$path` is not a directory").left()
+                else -> basePath.right()
             }
         }
 
@@ -97,8 +100,13 @@ internal class JvmPathResolver(
                 pathConverter.toRealPath(path).withResolvePathError(),
             ) { base, subPath -> base to subPath }
                 .flatMap { (base, subPath) ->
-                    val finalPath = base.nio.resolve(subPath.nio).normalize()
-                    pathFactory.create(finalPath).right()
+                    val resolved = pathFactory.create(base.nio.resolve(subPath.nio).normalize())
+                    // Entry operations must match open descriptors even through an alias of the parent.
+                    if (preserveBasename) {
+                        resolved.canonicalPath(preserveBasename = true).right()
+                    } else {
+                        resolved.right()
+                    }
                 }
         } else {
             baseDirectoryPath.flatMap { base: NioRealPath ->

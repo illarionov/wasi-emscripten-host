@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -33,7 +33,7 @@ internal class NioReadDirFd(
             if (resource !is NioDirectoryFdResource) {
                 return@executeWithResource BadFileDescriptor("${input.fd} is not a directory").left()
             }
-            val rootPath = resource.path
+            val rootPath = resource.linkedPath().getOrElse { return@executeWithResource it.left() }
             val stream = Either.catch { Files.newDirectoryStream(rootPath.nio) }
                 .mapLeft { it.toReadDirError() }
                 .getOrElse {

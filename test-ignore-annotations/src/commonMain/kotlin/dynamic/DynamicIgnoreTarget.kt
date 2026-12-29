@@ -11,6 +11,7 @@ public enum class DynamicIgnoreTarget {
     JVM_ON_LINUX,
     JVM_ON_MACOS,
     JVM_ON_WINDOWS,
+    MINGW,
 }
 
 public expect fun DynamicIgnoreTarget.isCurrentSystem(): Boolean

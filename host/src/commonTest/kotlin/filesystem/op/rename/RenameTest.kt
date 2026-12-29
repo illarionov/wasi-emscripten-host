@@ -10,25 +10,36 @@ import arrow.core.getOrElse
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
+import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.model.BaseDirectory.DirectoryFd
 import at.released.weh.filesystem.model.FdFlag.FD_APPEND
 import at.released.weh.filesystem.model.FileSystemErrno
 import at.released.weh.filesystem.model.FileSystemErrno.ISDIR
+import at.released.weh.filesystem.op.close.CloseFd
 import at.released.weh.filesystem.op.fdattributes.FdAttributes
+import at.released.weh.filesystem.op.hardlink.Hardlink
 import at.released.weh.filesystem.op.opencreate.Open
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag
 import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.op.readwrite.ReadFd
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
+import at.released.weh.filesystem.op.settimestamp.SetTimestampFd
+import at.released.weh.filesystem.op.settimestamp.SetTimestampTestFixtures.TEST_MTIME_NS
 import at.released.weh.filesystem.op.stat.Stat
+import at.released.weh.filesystem.op.stat.StatFd
 import at.released.weh.filesystem.op.stat.StructStat
+import at.released.weh.filesystem.op.stat.timeNanos
+import at.released.weh.filesystem.op.unlink.UnlinkFile
 import at.released.weh.filesystem.test.fixtures.toVirtualPath
 import at.released.weh.filesystem.testutil.BaseFileSystemIntegrationTest
+import at.released.weh.filesystem.testutil.DefaultTestFileSystem
+import at.released.weh.filesystem.testutil.SymlinkType.SYMLINK_TO_DIRECTORY
 import at.released.weh.filesystem.testutil.TEST_CONTENT
 import at.released.weh.filesystem.testutil.TEST_FILE_NAME
 import at.released.weh.filesystem.testutil.createTestDirectory
 import at.released.weh.filesystem.testutil.createTestFile
 import at.released.weh.filesystem.testutil.createTestSymlink
+import at.released.weh.filesystem.testutil.getDefaultTestEngine
 import at.released.weh.filesystem.testutil.path
 import at.released.weh.filesystem.testutil.readFileContentToString
 import at.released.weh.filesystem.testutil.tempFolderDirectoryFd
@@ -38,6 +49,9 @@ import at.released.weh.test.filesystem.assertions.isNotExists
 import at.released.weh.test.filesystem.assertions.isRegularFile
 import at.released.weh.test.ignore.annotations.IgnoreJvm
 import at.released.weh.test.ignore.annotations.IgnoreMingw
+import at.released.weh.test.ignore.annotations.dynamic.DynamicIgnoreTarget.JVM_ON_WINDOWS
+import at.released.weh.test.ignore.annotations.dynamic.DynamicIgnoreTarget.MINGW
+import at.released.weh.test.ignore.annotations.dynamic.isCurrentSystem
 import kotlinx.io.files.Path
 import kotlin.test.Test
 import kotlin.test.fail
@@ -62,6 +76,131 @@ class RenameTest : BaseFileSystemIntegrationTest() {
 
         assertThat(newFileContent).isEqualTo(TEST_CONTENT)
         assertThat(testFilePath).isNotExists()
+    }
+
+    @Test
+    fun renaming_a_file_should_preserve_metadata_access_through_all_open_descriptors() {
+        tempFolder.createTestFile("file", "inside")
+        tempFolder.createTestFile("replacement", "new")
+        val base = tempFolderDirectoryFd
+        val name = "file".toVirtualPath()
+
+        createTestFileSystem().use { fs ->
+            val descriptors = List(2) {
+                fs.execute(Open, Open(name, base, OpenFileFlag.O_RDWR, 0)).getOrElse { fail(it.message) }
+            }
+            fs.execute(Rename, Rename(base, name, base, "moved".toVirtualPath())).getOrElse { fail(it.message) }
+            fs.execute(Rename, Rename(base, "replacement".toVirtualPath(), base, name)).getOrElse { fail(it.message) }
+
+            // A timestamp set through the second descriptor must be visible through the first and the new name.
+            val update = SetTimestampFd(descriptors.last(), null, TEST_MTIME_NS)
+            fs.execute(SetTimestampFd, update).getOrElse { fail(it.message) }
+            val first = fs.execute(StatFd, StatFd(descriptors.first())).getOrElse { fail(it.message) }
+            val moved = fs.execute(Stat, Stat("moved".toVirtualPath(), base)).getOrElse { fail(it.message) }
+            assertThat(first.modificationTime.timeNanos).isEqualTo(TEST_MTIME_NS)
+            assertThat(moved.modificationTime.timeNanos).isEqualTo(TEST_MTIME_NS)
+        }
+    }
+
+    @Test
+    fun renaming_a_parent_directory_should_keep_nested_descriptors_usable() {
+        tempFolder.createTestDirectory("parent/sub")
+        tempFolder.createTestFile("parent/sub/file", "inside")
+        val base = tempFolderDirectoryFd
+
+        createTestFileSystem().use { fs ->
+            val directory = Open("parent/sub".toVirtualPath(), base, OpenFileFlag.O_DIRECTORY, 0)
+            val dirFd = fs.execute(Open, directory).getOrElse { fail(it.message) }
+            val file = Open("file".toVirtualPath(), DirectoryFd(dirFd), OpenFileFlag.O_RDONLY, 0)
+            val fd = fs.execute(Open, file).getOrElse { fail(it.message) }
+            val move = Rename(base, "parent".toVirtualPath(), base, "moved".toVirtualPath())
+            val result = fs.execute(Rename, move)
+            if (result.isLeft() && (MINGW.isCurrentSystem() || JVM_ON_WINDOWS.isCurrentSystem())) {
+                // Windows can deny a directory rename while a file in its subtree is open.
+                assertThat(result.leftOrNull()?.errno).isEqualTo(FileSystemErrno.ACCES)
+                assertThat(tempFolder.path("parent/sub/file")).isRegularFile()
+                assertThat(tempFolder.path("moved")).isNotExists()
+            } else {
+                result.onLeft { fail(it.message) }
+            }
+
+            // Both descriptors must remain usable whether the move succeeded or was denied.
+            val relative = Stat("file".toVirtualPath(), DirectoryFd(dirFd))
+            assertThat(fs.execute(StatFd, StatFd(fd)).getOrElse { fail(it.message) }.size).isEqualTo(6L)
+            assertThat(fs.execute(Stat, relative).getOrElse { fail(it.message) }.size).isEqualTo(6L)
+
+            if (result.isLeft()) {
+                // Closing the nested handles must allow the same move to succeed.
+                fs.execute(CloseFd, CloseFd(fd)).getOrElse { fail(it.message) }
+                fs.execute(CloseFd, CloseFd(dirFd)).getOrElse { fail(it.message) }
+                fs.execute(Rename, move).getOrElse { fail(it.message) }
+            }
+            assertThat(tempFolder.path("parent")).isNotExists()
+            assertThat(tempFolder.readFileContentToString("moved/sub/file")).isEqualTo("inside")
+        }
+    }
+
+    @Test
+    fun renaming_one_hard_link_over_another_should_preserve_both_names() {
+        val original = tempFolder.createTestFile("file", "inside")
+        val base = tempFolderDirectoryFd
+        val file = original.name.toVirtualPath()
+        val other = "other".toVirtualPath()
+
+        createTestFileSystem().use { fs ->
+            val fd = fs.execute(Open, Open(file, base, OpenFileFlag.O_RDONLY, 0)).getOrElse { fail(it.message) }
+            fs.execute(Hardlink, Hardlink(base, file, base, other, false)).getOrElse { fail(it.message) }
+            fs.execute(Rename, Rename(base, file, base, other)).getOrElse { fail(it.message) }
+
+            // Both names already refer to the same file, so rename must leave both in place.
+            assertThat(original).isRegularFile()
+            assertThat(tempFolder.path("other")).isRegularFile()
+
+            // Removing the other link must leave the original name and its descriptor usable.
+            fs.execute(UnlinkFile, UnlinkFile(other, base)).getOrElse { fail(it.message) }
+            assertThat(tempFolder.readFileContentToString("file")).isEqualTo("inside")
+            assertThat(fs.execute(StatFd, StatFd(fd)).getOrElse { fail(it.message) }.size).isEqualTo(6L)
+        }
+    }
+
+    @Test
+    fun renaming_a_symlink_over_another_to_the_same_file_should_replace_the_destination() {
+        tempFolder.createTestFile("file", "inside")
+        val source = tempFolder.createTestSymlink("file", "first")
+        val target = tempFolder.createTestSymlink("file", "second")
+        val base = tempFolderDirectoryFd
+
+        createTestFileSystem().use { fs ->
+            val move = Rename(base, source.name.toVirtualPath(), base, target.name.toVirtualPath())
+            fs.execute(Rename, move).getOrElse { fail(it.message) }
+        }
+
+        // The links are distinct entries even though they resolve to the same file.
+        assertThat(source).isNotExists()
+        assertThat(tempFolder.readFileContentToString(target.name)).isEqualTo("inside")
+    }
+
+    @Test
+    fun unrestricted_rename_through_a_directory_symlink_should_preserve_the_open_descriptor() {
+        tempFolder.createTestDirectory("dir")
+        tempFolder.createTestFile("dir/file", "inside")
+        tempFolder.createTestSymlink("dir", "alias", SYMLINK_TO_DIRECTORY)
+        val base = tempFolderDirectoryFd
+
+        DefaultTestFileSystem(engine = getDefaultTestEngine()) {
+            unrestricted = true
+            currentWorkingDirectory = CurrentWorkingDirectoryConfig.Path(tempFolder.absolutePath().asString())
+        }.use { fs ->
+            val open = Open("dir/file".toVirtualPath(), base, OpenFileFlag.O_RDONLY, 0)
+            val fd = fs.execute(Open, open).getOrElse { fail(it.message) }
+            val move = Rename(base, "alias/file".toVirtualPath(), base, "moved".toVirtualPath())
+            fs.execute(Rename, move).getOrElse { fail(it.message) }
+
+            // Moving alias/file must move dir/file and preserve the open descriptor.
+            assertThat(tempFolder.path("dir/file")).isNotExists()
+            assertThat(tempFolder.readFileContentToString("moved")).isEqualTo("inside")
+            assertThat(fs.execute(StatFd, StatFd(fd)).getOrElse { fail(it.message) }.size).isEqualTo(6L)
+        }
     }
 
     @Test

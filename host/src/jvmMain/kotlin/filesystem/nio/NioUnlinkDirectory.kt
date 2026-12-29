@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -14,29 +14,22 @@ import at.released.weh.filesystem.error.UnlinkError
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.op.unlink.UnlinkDirectory
 import at.released.weh.filesystem.path.withResolvePathErrorAsCommonError
-import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.Path
 import kotlin.io.path.isDirectory
 
 internal class NioUnlinkDirectory(
-    private val pathResolver: JvmPathResolver,
+    private val fsState: NioFileSystemState,
 ) : FileSystemOperationHandler<UnlinkDirectory, UnlinkError, Unit> {
     @Suppress("ReturnCount")
     override fun invoke(input: UnlinkDirectory): Either<UnlinkError, Unit> {
-        val path: Path = pathResolver.resolveEntry(input.path, input.baseDirectory)
+        val path = fsState.pathResolver.resolveEntry(input.path, input.baseDirectory)
             .withResolvePathErrorAsCommonError()
             .getOrElse { return it.left() }
-            .nio
 
-        if (!path.isDirectory(NOFOLLOW_LINKS)) {
+        if (!path.nio.isDirectory(NOFOLLOW_LINKS)) {
             return NotDirectory("`$path` is not a directory").left()
         }
 
-        return Either.catch {
-            Files.delete(path)
-        }.mapLeft {
-            it.toUnlinkError(path)
-        }
+        return fsState.unlink(path)
     }
 }

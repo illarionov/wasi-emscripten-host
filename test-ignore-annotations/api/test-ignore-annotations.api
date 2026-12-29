@@ -26,6 +26,7 @@ public final class at/released/weh/test/ignore/annotations/dynamic/DynamicIgnore
 	public static final field JVM_ON_LINUX Lat/released/weh/test/ignore/annotations/dynamic/DynamicIgnoreTarget;
 	public static final field JVM_ON_MACOS Lat/released/weh/test/ignore/annotations/dynamic/DynamicIgnoreTarget;
 	public static final field JVM_ON_WINDOWS Lat/released/weh/test/ignore/annotations/dynamic/DynamicIgnoreTarget;
+	public static final field MINGW Lat/released/weh/test/ignore/annotations/dynamic/DynamicIgnoreTarget;
 	public static final field NIO_ON_ANDROID Lat/released/weh/test/ignore/annotations/dynamic/DynamicIgnoreTarget;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lat/released/weh/test/ignore/annotations/dynamic/DynamicIgnoreTarget;
