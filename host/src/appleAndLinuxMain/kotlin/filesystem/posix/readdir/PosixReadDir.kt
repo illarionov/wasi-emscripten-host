@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -24,7 +24,6 @@ import platform.posix.DT_FIFO
 import platform.posix.DT_LNK
 import platform.posix.DT_REG
 import platform.posix.DT_SOCK
-import platform.posix.DT_UNKNOWN
 import platform.posix.EBADF
 import platform.posix.dirent
 import platform.posix.errno
@@ -62,24 +61,12 @@ internal fun posixReadDir(
     }
 }
 
-private fun dirent.toDirEntry(name: String): DirEntry {
-    val srcType = d_type.toInt()
-    val srcIno = inode
-
-    val (fileType, inode) = if (srcType == DT_UNKNOWN || srcIno == 0L) {
-        // XXX read using lstat?
-        Filetype.UNKNOWN to 0L
-    } else {
-        dTypeToFiletype(srcType) to srcIno
-    }
-
-    return DirEntry(
-        name = name,
-        type = fileType,
-        inode = inode,
-        cookie = cookie,
-    )
-}
+internal fun dirent.toDirEntry(name: String): DirEntry = DirEntry(
+    name = name,
+    type = dTypeToFiletype(d_type.toInt()),
+    inode = inode,
+    cookie = cookie,
+)
 
 private fun Int.errnoToReadDirError(): ReadDirError {
     return when (this) {
