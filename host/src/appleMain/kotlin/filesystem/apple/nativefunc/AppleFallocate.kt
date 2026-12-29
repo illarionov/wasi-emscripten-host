@@ -28,7 +28,7 @@ import at.released.weh.filesystem.error.ReadOnlyFileSystem
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.WriteError
 import at.released.weh.filesystem.op.fallocate.fallocateEndPosition
-import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
+import at.released.weh.filesystem.op.fallocate.writeLastByteAfterPreallocation
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.filesystem.posix.NativeFileFd
@@ -71,12 +71,9 @@ internal fun appleFallocate(
                 IoError("Preallocated $preallocatedOrErrno bytes while requested $appendBytes "),
             )
         }
-        // write last byte to change file size
-        appleWrite(
-            fd,
-            listOf(FileSystemByteBuffer(ByteArray(1))),
-            ReadWriteStrategy.Position(endPosition - 1),
-        ).mapLeft { it.toFallocateError() }.bind()
+        writeLastByteAfterPreallocation(endPosition) { position, buffers ->
+            appleWrite(fd, buffers, ReadWriteStrategy.Position(position)).mapLeft(WriteError::toFallocateError)
+        }.bind()
     }
 }
 

@@ -23,7 +23,7 @@ import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.error.WriteError
 import at.released.weh.filesystem.op.fallocate.fallocateEndPosition
-import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
+import at.released.weh.filesystem.op.fallocate.writeLastByteAfterPreallocation
 import at.released.weh.filesystem.windows.nativefunc.readwrite.writeDoNotChangePosition
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileStandardInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.setFileAllocationSize
@@ -40,15 +40,9 @@ internal fun HANDLE.fallocate(offset: Long, length: Long): Either<FallocateError
         if (newFileSize > standardInfo.allocationSize) {
             setFileAllocationSize(newFileSize).bind()
         }
-        // Reserving space does not extend the file. Write the last byte to set the new size
-        // without changing the current file position.
-        val written = writeDoNotChangePosition(
-            (newFileSize - 1).toULong(),
-            listOf(FileSystemByteBuffer(ByteArray(1))),
-        ).mapLeft(WriteError::toFallocateError).bind()
-        if (written == 0UL) {
-            raise(IoError("Could not write the last byte of the file"))
-        }
+        writeLastByteAfterPreallocation(newFileSize) { position, buffers ->
+            writeDoNotChangePosition(position.toULong(), buffers).mapLeft(WriteError::toFallocateError)
+        }.bind()
     }
 }
 
