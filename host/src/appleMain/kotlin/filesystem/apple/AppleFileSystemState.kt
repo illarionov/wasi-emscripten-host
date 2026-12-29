@@ -129,7 +129,7 @@ internal class AppleFileSystemState private constructor(
             preopenedDirectories: List<PreopenedDirectory>,
             isRootAccessAllowed: Boolean,
         ): AppleFileSystemState {
-            val (cwdResult, directories) = PosixDirectoryPreopener(::appleOpenRaw).preopen(
+            val (cwdResult, directories) = PosixDirectoryPreopener(::appleOpenRaw, isRootAccessAllowed).preopen(
                 currentWorkingDirectory.getDefaultPath(isRootAccessAllowed),
                 preopenedDirectories,
             ).getOrElse { openError ->

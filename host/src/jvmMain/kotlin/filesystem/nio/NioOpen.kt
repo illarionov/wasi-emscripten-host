@@ -72,11 +72,8 @@ internal class NioOpen(
         val isDirectoryRequested = input.path.isDirectoryRequest()
         checkOpenFlags(input.openFlags, input.rights, isDirectoryRequested).bind()
 
-        val baseDirectoryRights = if (input.baseDirectory is DirectoryFd) {
-            (fsState.get(input.baseDirectory.fd) as? NioDirectoryFdResource)?.rights
-        } else {
-            null
-        } ?: DIRECTORY_BASE_RIGHTS_BLOCK
+        val base = fsState.pathResolver.getBaseDirectory(input.baseDirectory).mapLeft { it.toOpenError() }.bind()
+        val baseDirectoryRights = if (input.baseDirectory is DirectoryFd) base.rights else DIRECTORY_BASE_RIGHTS_BLOCK
 
         // The file type belongs to the descriptor and remains available after unlink.
         val attributes = path.nio.readBasicAttributes(nativeFollowSymlinks).getOrNull()
@@ -87,6 +84,7 @@ internal class NioOpen(
                     realPath = fsState.descriptorPath(path),
                     virtualPath = input.path,
                     isPreopened = false,
+                    isMappingRoot = base.isMappingRoot && path == base.path,
                     rights = baseDirectoryRights.getChildDirectoryRights(input.rights),
                     fileKey = attributes.fileKey(),
                 ).right()

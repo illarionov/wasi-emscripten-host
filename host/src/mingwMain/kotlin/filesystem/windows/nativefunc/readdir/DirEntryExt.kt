@@ -8,10 +8,13 @@ package at.released.weh.filesystem.windows.nativefunc.readdir
 
 import arrow.core.Either
 import arrow.core.getOrElse
+import arrow.core.raise.Raise
 import arrow.core.raise.either
 import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.ReadDirError
 import at.released.weh.filesystem.error.StatError
+import at.released.weh.filesystem.internal.op.readdir.DirectoryParent
+import at.released.weh.filesystem.internal.op.readdir.readEntry
 import at.released.weh.filesystem.model.Filetype
 import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.path.ResolvePathError
@@ -33,12 +36,24 @@ internal fun readDirEntry(
     rootdir: HANDLE,
     rootdirPath: WindowsRealPath,
     data: WIN32_FIND_DATAW,
+    directoryParent: DirectoryParent,
 ): Either<ReadDirError, DirEntry?> = either {
     val fileName = data.cFileName.toKStringFromUtf16()
+    directoryParent.readEntry(fileName, 0) {
+        readHostDirEntry(rootdir, rootdirPath, data, fileName) ?: return@either null
+    }
+}
+
+private fun Raise<ReadDirError>.readHostDirEntry(
+    rootdir: HANDLE,
+    rootdirPath: WindowsRealPath,
+    data: WIN32_FIND_DATAW,
+    fileName: String,
+): DirEntry? {
     val resolverPath: ResolverPath
     val needRootAccess: Boolean
     if (fileName != "..") {
-        val path = VirtualPath.create(fileName).getOrElse { return@either null }
+        val path = VirtualPath.create(fileName).getOrElse { return null }
         resolverPath = ResolverPath.RelativePath(rootdir, path)
         needRootAccess = false
     } else {
@@ -59,5 +74,5 @@ internal fun readDirEntry(
 
     val filetype = Filetype.fromAttributes(FileAttributes(data.dwFileAttributes), ReparseTag(data.dwReserved0))
 
-    DirEntry(fileName, filetype, fileInfo.get64bitInode(), 0)
+    return DirEntry(fileName, filetype, fileInfo.get64bitInode(), 0)
 }

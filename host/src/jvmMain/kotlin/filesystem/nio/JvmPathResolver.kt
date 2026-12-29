@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -77,10 +77,7 @@ internal class JvmPathResolver(
         followSymlinks: Boolean,
         preserveBasename: Boolean = false,
     ): Either<ResolvePathError, NioRealPath> {
-        val baseDirectoryPath: Either<ResolvePathError, NioRealPath> = when (baseDirectory) {
-            CurrentWorkingDirectory -> getDirectoryChannel(currentWorkingDirectoryFd)
-            is DirectoryFd -> getDirectoryChannel(baseDirectory.fd)
-        }.flatMap { directoryChannel: NioDirectoryFdResource ->
+        val baseDirectoryPath = getBaseDirectory(baseDirectory).flatMap { directoryChannel ->
             val basePath = directoryChannel.path
                 ?: return@flatMap PathError.OtherOpenError(NoEntry("Base directory was removed")).left()
             val attributes = basePath.nio.readBasicAttributes(followSymlinks).getOrNull()
@@ -120,6 +117,13 @@ internal class JvmPathResolver(
                 ).resolve()
             }
         }
+    }
+
+    fun getBaseDirectory(
+        directory: BaseDirectory,
+    ): Either<ResolvePathError, NioDirectoryFdResource> = when (directory) {
+        CurrentWorkingDirectory -> getDirectoryChannel(currentWorkingDirectoryFd)
+        is DirectoryFd -> getDirectoryChannel(directory.fd)
     }
 
     private fun getDirectoryChannel(fd: FileDescriptor): Either<ResolvePathError, NioDirectoryFdResource> {

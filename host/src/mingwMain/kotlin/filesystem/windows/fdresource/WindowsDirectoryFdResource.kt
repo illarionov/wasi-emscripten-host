@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -30,6 +30,9 @@ import at.released.weh.filesystem.error.TruncateError
 import at.released.weh.filesystem.error.WriteError
 import at.released.weh.filesystem.fdrights.FdRightsBlock
 import at.released.weh.filesystem.internal.fdresource.FdResource
+import at.released.weh.filesystem.internal.op.readdir.DirectoryMapping
+import at.released.weh.filesystem.internal.op.readdir.DirectoryParent
+import at.released.weh.filesystem.internal.op.readdir.resolveParent
 import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FileSystemErrno
 import at.released.weh.filesystem.model.Whence
@@ -47,13 +50,26 @@ import at.released.weh.filesystem.windows.nativefunc.stat.windowsStatFd
 import at.released.weh.filesystem.windows.nativefunc.windowsGetFdAttributes
 import at.released.weh.filesystem.windows.win32api.close
 import at.released.weh.filesystem.windows.win32api.ext.fromNanoseconds
+import at.released.weh.filesystem.windows.win32api.ext.get64bitInode
+import at.released.weh.filesystem.windows.win32api.fileinfo.FileIdInfo
+import at.released.weh.filesystem.windows.win32api.fileinfo.getFileIdInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.setFileBasicInfo
 import platform.windows.HANDLE
 
 internal class WindowsDirectoryFdResource(
-    channel: WindowsDirectoryChannel,
+    internal val channel: WindowsDirectoryChannel,
 ) : FdResource {
-    internal val channel = channel.copy()
+    /**
+     * The parent visible to the guest when listing this directory.
+     * Cached per descriptor so resuming a listing does not repeat the file ID lookup.
+     */
+    val directoryParent: DirectoryParent by lazy {
+        channel.mapping.resolveParent(
+            isPreopened = channel.isPreopened,
+            readId = { channel.handle.getFileIdInfo().getOrNull() },
+            inode = FileIdInfo::get64bitInode,
+        )
+    }
 
     override fun fdAttributes(): Either<FdAttributesError, FdAttributesResult> {
         return windowsGetFdAttributes(channel.handle, channel.isPreopened, channel.rights)
@@ -136,10 +152,14 @@ internal class WindowsDirectoryFdResource(
         ).right()
     }
 
-    internal data class WindowsDirectoryChannel(
+    internal class WindowsDirectoryChannel(
         val handle: HANDLE,
         val isPreopened: Boolean = false,
         val rights: FdRightsBlock,
         val virtualPath: VirtualPath,
-    )
+        mapping: Lazy<DirectoryMapping<FileIdInfo>>,
+    ) {
+        /** A preopen reads its identity on first use. Child descriptors inherit the resolved mapping. */
+        val mapping: DirectoryMapping<FileIdInfo> by mapping
+    }
 }

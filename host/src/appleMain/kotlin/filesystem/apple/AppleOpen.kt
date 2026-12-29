@@ -14,7 +14,6 @@ import at.released.weh.filesystem.apple.fdresource.AppleFileFdResource.NativeFil
 import at.released.weh.filesystem.apple.nativefunc.FileDirectoryFd
 import at.released.weh.filesystem.apple.nativefunc.appleOpenFileOrDirectory
 import at.released.weh.filesystem.error.OpenError
-import at.released.weh.filesystem.fdrights.FdRightsBlock
 import at.released.weh.filesystem.fdrights.getChildDirectoryRights
 import at.released.weh.filesystem.fdrights.getChildFileRights
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
@@ -54,27 +53,28 @@ internal class AppleOpen(
                 flags = openFileFlagsWithFollowSymlinks(input.openFlags, nativeFollowSymlinks),
                 fdFlags = input.fdFlags,
                 mode = input.mode,
-            ).map { opened -> opened.toResource(baseDirectory.rights, input) }
+            ).map { opened -> opened.toResource(baseDirectory, input) }
         }
     }
 
     private fun FileDirectoryFd.toResource(
-        baseRights: FdRightsBlock,
+        base: PosixDirectoryChannel,
         input: Open,
     ): FdResource = when (this) {
         is FileDirectoryFd.File -> AppleFileFdResource(
             NativeFileChannel(
                 fd = this.fd,
-                rights = baseRights.getChildFileRights(input.rights),
+                rights = base.rights.getChildFileRights(input.rights),
             ),
         )
 
         is FileDirectoryFd.Directory -> AppleDirectoryFdResource(
             PosixDirectoryChannel(
                 nativeFd = this.fd,
+                mapping = base.mapping,
                 isPreopened = false,
                 virtualPath = input.path,
-                rights = baseRights.getChildDirectoryRights(input.rights),
+                rights = base.rights.getChildDirectoryRights(input.rights),
             ),
         )
     }

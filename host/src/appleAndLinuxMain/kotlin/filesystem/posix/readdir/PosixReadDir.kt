@@ -9,6 +9,8 @@ package at.released.weh.filesystem.posix.readdir
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.ReadDirError
+import at.released.weh.filesystem.internal.op.readdir.DirectoryParent
+import at.released.weh.filesystem.internal.op.readdir.readEntry
 import at.released.weh.filesystem.model.Filetype
 import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.posix.readdir.ReadDirResult.Companion.readDirResult
@@ -37,6 +39,7 @@ internal expect val dirent.cookie: Long
 
 internal fun posixReadDir(
     dir: CPointer<DIR>,
+    directoryParent: DirectoryParent,
 ): ReadDirResult {
     while (true) {
         set_posix_errno(0)
@@ -57,7 +60,9 @@ internal fun posixReadDir(
             // A lossy conversion could expose another file under the same name.
             continue
         }
-        return dirent[0].toDirEntry(decoded).readDirResult()
+        return directoryParent.readEntry(decoded, dirent[0].cookie) {
+            dirent[0].toDirEntry(decoded)
+        }.readDirResult()
     }
 }
 

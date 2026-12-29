@@ -18,3 +18,9 @@ internal value class NativeDirectoryFd(
         val CURRENT_WORKING_DIRECTORY = NativeDirectoryFd(-100)
     }
 }
+
+/** Identifies the same directory across independent opens, even after the original descriptor is closed. */
+internal data class PosixDirectoryId(
+    val device: Long,
+    val inode: Long,
+)
