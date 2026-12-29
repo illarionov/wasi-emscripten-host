@@ -27,7 +27,35 @@ import kotlin.test.fail
 
 internal expect val expectedSeekOverflowErrno: FileSystemErrno
 
+private const val TWO_GIB = 1L shl 31
+
 class SeekFdTest : BaseFileSystemIntegrationTest() {
+    @Test
+    fun seek_should_accept_offsets_around_two_gibibytes() {
+        val testFile = tempFolder.createTestFile(size = 100)
+        createTestFileSystem().use { fs ->
+            val fd = fs.execute(Open, Open.createForTestFile(testFile, O_RDONLY)).getOrElse { fail(it.message) }
+
+            tableOf("start", "whence", "offset", "expectedPosition")
+                .row(0L, SET, TWO_GIB - 1, TWO_GIB - 1)
+                .row(0L, SET, TWO_GIB, TWO_GIB)
+                .row(0L, SET, TWO_GIB + 1, TWO_GIB + 1)
+                .row(10L, CUR, TWO_GIB, TWO_GIB + 10)
+                .row(TWO_GIB + 1, CUR, -(TWO_GIB + 1), 0L)
+                .row(0L, END, TWO_GIB, TWO_GIB + 100)
+                .forAll { start, whence, offset, expectedPosition ->
+                    fs.execute(SeekFd, SeekFd(fd, start, SET)).getOrElse { fail(it.message) }
+
+                    // Both fd_seek and fd_tell must report the full 64-bit position.
+                    assertThat(fs.execute(SeekFd, SeekFd(fd, offset, whence))).isEqualTo(expectedPosition.right())
+                    assertThat(fs.execute(SeekFd, SeekFd(fd, 0, CUR))).isEqualTo(expectedPosition.right())
+                }
+        }
+
+        // Seeking beyond EOF must not extend the file.
+        assertThat(testFile).fileSize().isEqualTo(100L)
+    }
+
     @Test
     fun seek_from_end_adds_the_signed_offset() {
         val testFile = tempFolder.createTestFile(size = 100)
