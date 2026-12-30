@@ -55,6 +55,9 @@ import platform.windows.HANDLE
 import platform.windows.OVERLAPPED
 import platform.windows.WriteFile
 
+// WriteFile treats an OVERLAPPED offset with all bits set as a request to write at EOF.
+private const val APPEND_OFFSET = 0xff_ff_ff_ff_ff_ff_ff_ffU
+
 internal fun HANDLE.write(
     iovecs: List<FileSystemByteBuffer>,
     strategy: ReadWriteStrategy,
@@ -63,17 +66,17 @@ internal fun HANDLE.write(
     val nonEmptyIovecs = iovecs.ifEmpty { SINGLE_EMPTY_IOVEC }
     return when (strategy) {
         CurrentPosition -> if (writeInAppendMode) {
-            writeDoNotChangePosition(0xff_ff_ff_ff_ff_ff_ff_ffU, nonEmptyIovecs)
-                .flatMap { bytesWritten ->
-                    setFilePointer(0, END)
-                        .mapLeft(SeekError::toWriteError)
-                        .map { bytesWritten }
-                }
+            appendChangePosition(nonEmptyIovecs)
         } else {
             writeChangePosition(nonEmptyIovecs)
         }
 
-        is Position -> writeDoNotChangePosition(strategy.position.toULong(), nonEmptyIovecs)
+        is Position -> if (strategy.position < 0) {
+            // Converting -1 to ULong would turn an explicit offset into APPEND_OFFSET.
+            InvalidArgument("Incorrect offset ${strategy.position}").left()
+        } else {
+            writeDoNotChangePosition(strategy.position.toULong(), nonEmptyIovecs)
+        }
     }
 }
 
@@ -113,6 +116,13 @@ internal fun HANDLE.writeChangePosition(cIovecs: List<FileSystemByteBuffer>): Ei
     return totalBytesWritten.right()
 }
 
+private fun HANDLE.appendChangePosition(iovecs: List<FileSystemByteBuffer>): Either<WriteError, ULong> =
+    writeDoNotChangePosition(APPEND_OFFSET, iovecs).flatMap { bytesWritten ->
+        setFilePointer(0, END)
+            .mapLeft(SeekError::toWriteError)
+            .map { bytesWritten }
+    }
+
 internal fun HANDLE.writeDoNotChangePosition(
     offset: ULong,
     iovecs: List<FileSystemByteBuffer>,
@@ -125,8 +135,8 @@ internal fun HANDLE.writeDoNotChangePosition(
         var totalBytesWritten = 0UL
         val overlapped: OVERLAPPED = alloc<OVERLAPPED>()
         val bytesWritten: DWORDVar = alloc()
-        var currentOffset: ULong = offset
         for (ciovec in iovecs) {
+            val currentOffset = if (offset == APPEND_OFFSET) APPEND_OFFSET else offset + totalBytesWritten
             memset(overlapped.ptr, 0, sizeOf<OVERLAPPED>().toULong())
             overlapped.Offset = (currentOffset and 0xff_ff_ff_ffUL).toUInt()
             overlapped.OffsetHigh = (currentOffset shr 32 and 0xff_ff_ff_ffUL).toUInt()
@@ -158,7 +168,6 @@ internal fun HANDLE.writeDoNotChangePosition(
                 return Win32ErrorCode.getLast().toWriteError().left()
             }
             totalBytesWritten += bytesWrittenOrError.toULong()
-            currentOffset += bytesWrittenOrError.toULong()
             if (bytesWrittenOrError < ciovec.length) {
                 break
             }
