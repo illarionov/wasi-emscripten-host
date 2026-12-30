@@ -13,7 +13,7 @@ import arrow.core.right
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FileSystemOperationError
-import at.released.weh.filesystem.error.Nfile
+import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.internal.FileDescriptorTable
 import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.internal.getDefaultPath
@@ -25,7 +25,6 @@ import at.released.weh.filesystem.preopened.PreopenedDirectory
 import at.released.weh.filesystem.stdio.StandardInputOutput
 import at.released.weh.filesystem.windows.WindowsPathResolver
 import at.released.weh.filesystem.windows.fdresource.WindowsDirectoryFdResource.WindowsDirectoryChannel
-import at.released.weh.filesystem.windows.fdresource.WindowsFileFdResource.WindowsFileChannel
 import kotlinx.atomicfu.locks.ReentrantLock
 import kotlinx.atomicfu.locks.reentrantLock
 import kotlinx.atomicfu.locks.withLock
@@ -49,21 +48,9 @@ internal class WindowsFileSystemState private constructor(
         fileDescriptors[fd]
     }
 
-    fun addFile(
-        handle: WindowsFileChannel,
-    ): Either<Nfile, Pair<FileDescriptor, WindowsFileFdResource>> = fdsLock.withLock {
-        fileDescriptors.allocate { _ ->
-            WindowsFileFdResource(handle).right()
-        }
-    }
-
-    fun addDirectory(
-        handle: WindowsDirectoryChannel,
-    ): Either<Nfile, Pair<FileDescriptor, WindowsDirectoryFdResource>> = fdsLock.withLock {
-        fileDescriptors.allocate { _ ->
-            WindowsDirectoryFdResource(handle).right()
-        }
-    }
+    inline fun openResource(
+        factory: () -> Either<OpenError, FdResource>,
+    ): Either<OpenError, FileDescriptor> = fileDescriptors.open(fdsLock, factory)
 
     fun remove(
         @IntFileDescriptor fd: FileDescriptor,

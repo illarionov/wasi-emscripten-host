@@ -95,15 +95,14 @@ internal fun windowsOpenFileOrDirectory(
             .mapLeft(StatError::toOpenError)
             .flatMap { attrs ->
                 when {
-                    attrs.fileAttributes.isSymlinkOrReparsePoint -> {
-                        handle.close().onLeft { /* ignore error */ }
+                    attrs.fileAttributes.isSymlinkOrReparsePoint ->
                         TooManySymbolicLinks("Can not open symlink").left()
-                    }
 
                     attrs.fileAttributes.isDirectory -> FileDirectoryHandle.Directory(handle).right()
                     else -> FileDirectoryHandle.File(handle, isInAppendMode).right()
                 }
             }
+            .onLeft { handle.close() }
     }
 }
 
