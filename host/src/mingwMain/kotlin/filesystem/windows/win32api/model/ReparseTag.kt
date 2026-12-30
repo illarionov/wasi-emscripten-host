@@ -8,8 +8,12 @@ package at.released.weh.filesystem.windows.win32api.model
 
 import platform.windows.IO_REPARSE_TAG_SYMLINK
 
+// IsReparseTagNameSurrogate in winnt.h marks a reparse point that represents another named object.
+private const val NAME_SURROGATE = 0x20000000U
+
 internal value class ReparseTag(
     val code: UInt,
 ) {
     val isSymlink: Boolean get() = code == IO_REPARSE_TAG_SYMLINK
+    val isNameSurrogate: Boolean get() = code and NAME_SURROGATE != 0U
 }

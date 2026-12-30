@@ -15,7 +15,9 @@ import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NoEntry
+import at.released.weh.filesystem.error.NotCapable
 import at.released.weh.filesystem.error.OpenError
+import at.released.weh.filesystem.ext.Os
 import at.released.weh.filesystem.fdresource.NioDirectoryFdResource
 import at.released.weh.filesystem.fdresource.nio.readBasicAttributes
 import at.released.weh.filesystem.model.BaseDirectory
@@ -30,19 +32,24 @@ import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent
 import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent.Directory
 import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent.Symlink
 import at.released.weh.filesystem.path.real.nio.NioPathConverter
-import at.released.weh.filesystem.path.real.nio.NioPathConverter.Companion.normalizeSlashes
 import at.released.weh.filesystem.path.real.nio.NioRealPath
 import at.released.weh.filesystem.path.real.nio.NioRealPath.NioRealPathFactory
+import at.released.weh.filesystem.path.real.windows.WindowsPathConverter
+import at.released.weh.filesystem.path.real.windows.WindowsPathType
+import at.released.weh.filesystem.path.real.windows.getWindowsPathType
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import at.released.weh.filesystem.path.withResolvePathError
 import java.io.IOException
+import java.nio.file.AccessDeniedException
+import java.nio.file.InvalidPathException
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.nio.file.NotLinkException
-import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
-import kotlin.io.path.isSymbolicLink
+import kotlin.io.path.readAttributes
 import kotlin.io.path.readSymbolicLink
 
 internal class JvmPathResolver(
@@ -58,7 +65,7 @@ internal class JvmPathResolver(
         baseDirectory: BaseDirectory,
     ): Either<ResolvePathError, NioRealPath> {
         val entry = resolve(path, baseDirectory, followSymlinks = false, preserveBasename = true)
-        if (!path.isDirectoryRequest()) {
+        if (!path.isNioDirectoryRequest()) {
             return entry
         }
         // NIO drops trailing slashes. Only a directory or a name available for creation is valid here.
@@ -107,13 +114,22 @@ internal class JvmPathResolver(
                 }
         } else {
             baseDirectoryPath.flatMap { base: NioRealPath ->
+                // Split on both Windows separators before expanding symlinks and processing "..".
+                val relativePath = if (Os.isWindows) {
+                    WindowsPathConverter
+                        .relativePathForLookup(path)
+                        .withResolvePathError()
+                        .getOrElse {
+                            return@flatMap it.left()
+                        }
+                } else {
+                    path
+                }
                 NioSymlinkResolver(
                     base = base,
-                    path = path,
+                    path = relativePath,
                     followBasenameSymlink = followSymlinks,
                     preserveBasename = preserveBasename,
-                    pathConverter = pathConverter,
-                    pathFactory = pathFactory,
                 ).resolve()
             }
         }
@@ -134,13 +150,19 @@ internal class JvmPathResolver(
         }
     }
 
-    private class NioSymlinkResolver(
+    /**
+     * Checks whether following this entry could bypass restricted path resolution.
+     * NIO reports junctions as "other" and some JDKs also report them as directories.
+     * Without a reparse tag we cannot distinguish a junction from other special entries.
+     */
+    fun isRestrictedRedirect(attributes: BasicFileAttributes?): Boolean =
+        !fsState.isRootAccessAllowed && Os.isWindows && attributes?.isOther == true && !attributes.isSymbolicLink
+
+    private inner class NioSymlinkResolver(
         base: NioRealPath,
         path: VirtualPath,
         private val followBasenameSymlink: Boolean,
         preserveBasename: Boolean,
-        private val pathConverter: NioPathConverter,
-        private val pathFactory: NioRealPathFactory,
     ) {
         private val resolver: SymlinkResolver<NioRealPath> = SymlinkResolver(
             base = Directory(base),
@@ -160,31 +182,50 @@ internal class JvmPathResolver(
             component: String,
             isBasename: Boolean,
         ): Either<OpenError, Subcomponent<NioRealPath>> = Either.catch {
-            val newPathNio = if (component == ".") {
+            // Path.resolve can switch drives even for a component inside a relative symlink target.
+            if (Os.isWindows && getWindowsPathType(component) != WindowsPathType.RELATIVE) {
+                throw OpenErrorException(NotCapable("Expected a relative path component"))
+            }
+
+            val nio = if (component == ".") {
                 base.handle.nio
             } else {
-                base.handle.nio.resolve(normalizeSlashes(component))
+                base.handle.nio.resolve(component)
+            }
+            val path = pathFactory.create(nio)
+            if (isBasename && !followBasenameSymlink) {
+                return@catch Subcomponent.Other(path)
+            }
+
+            val attributes = try {
+                nio.readAttributes<BasicFileAttributes>(NOFOLLOW_LINKS)
+            } catch (missing: NoSuchFileException) {
+                // The caller may be creating the final entry.
+                if (isBasename) return@catch Subcomponent.Other(path)
+                throw missing
             }
             when {
-                isBasename && !followBasenameSymlink -> Subcomponent.Other(pathFactory.create(newPathNio))
-                newPathNio.isSymbolicLink() -> {
-                    val target: Path = newPathNio.readSymbolicLink()
-                    val targetRealPath = pathFactory.create(target)
-                    val targetVirtualPath = pathConverter.toVirtualPath(targetRealPath).getOrElse {
+                attributes.isSymbolicLink -> {
+                    val target = pathConverter.toVirtualPath(pathFactory.create(nio.readSymbolicLink())).getOrElse {
                         throw OpenErrorException(InvalidArgument("Can not convert symlink to virtual path"))
                     }
-                    Symlink(pathFactory.create(newPathNio), targetVirtualPath)
+                    Symlink(path, target)
                 }
 
-                newPathNio.isDirectory(NOFOLLOW_LINKS) -> Directory(pathFactory.create(newPathNio))
-                !isBasename && !newPathNio.exists(NOFOLLOW_LINKS) -> throw OpenErrorException(NoEntry("File not found"))
-                else -> Subcomponent.Other(pathFactory.create(newPathNio))
+                isRestrictedRedirect(attributes) ->
+                    throw OpenErrorException(NotCapable("Cannot traverse this reparse point"))
+
+                attributes.isDirectory -> Directory(path)
+                else -> Subcomponent.Other(path)
             }
         }.mapLeft(::toOpenError)
 
         private fun toOpenError(throwable: Throwable): OpenError = when (throwable) {
             is OpenErrorException -> throwable.openError
             is UnsupportedOperationException -> InvalidArgument("Operation not supported")
+            is InvalidPathException -> InvalidArgument("Invalid path component")
+            is NoSuchFileException -> NoEntry("File not found")
+            is AccessDeniedException -> AccessDenied("Permission denied")
             is NotLinkException -> InvalidArgument("Not a symlink")
             is IOException -> IoError("I/O error while reading path")
             is SecurityException -> AccessDenied("Permission denied")
@@ -194,3 +235,6 @@ internal class JvmPathResolver(
 
     private class OpenErrorException(val openError: OpenError) : IOException(openError.message)
 }
+
+internal fun VirtualPath.isNioDirectoryRequest(): Boolean =
+    isDirectoryRequest() || (Os.isWindows && toString().endsWith('\\'))

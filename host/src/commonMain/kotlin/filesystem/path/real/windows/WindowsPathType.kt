@@ -58,6 +58,10 @@ internal enum class WindowsPathType {
     ROOT_LOCAL_DEVICE,
 }
 
+/** Whether Windows applies DOS path rules, including treating forward slashes as separators. */
+internal val WindowsPathType.usesDosNormalization: Boolean
+    get() = this != LOCAL_DEVICE_LITERAL && this != ROOT_LOCAL_DEVICE
+
 internal val WindowsPathType.prefixLength: Int
     get() = when (this) {
         DRIVE_ABSOLUTE -> 3

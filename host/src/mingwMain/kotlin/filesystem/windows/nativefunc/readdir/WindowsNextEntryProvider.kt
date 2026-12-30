@@ -9,7 +9,6 @@ package at.released.weh.filesystem.windows.nativefunc.readdir
 import arrow.core.getOrElse
 import at.released.weh.filesystem.internal.op.readdir.DirectoryParent
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
-import at.released.weh.filesystem.path.real.windows.normalizeWindowsPath
 import at.released.weh.filesystem.posix.readdir.ReadDirResult
 import at.released.weh.filesystem.posix.readdir.ReadDirResult.Companion.readDirResult
 import at.released.weh.filesystem.windows.win32api.close
@@ -78,8 +77,7 @@ internal interface WindowsNextEntryProvider : AutoCloseable {
         }
 
         private fun buildPathSearchPattern(root: WindowsRealPath, child: String): String {
-            val pathString = "${root.kString}\\$child"
-            return normalizeWindowsPath(pathString).getOrElse { pathString }
+            return if (root.isDirectoryRequest) "${root.kString}$child" else "${root.kString}\\$child"
         }
     }
 }

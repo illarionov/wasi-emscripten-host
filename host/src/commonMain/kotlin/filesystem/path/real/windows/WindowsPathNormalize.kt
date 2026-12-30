@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.path.real.windows
 
 import arrow.core.Either
+import arrow.core.flatMap
 import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.path.PathError
@@ -14,25 +15,34 @@ import at.released.weh.filesystem.path.PathError
 internal fun normalizeWindowsPath(
     path: String,
     failOnOutsideOfRoot: Boolean = true,
+    type: WindowsPathType = getWindowsPathType(path),
+): Either<PathError, String> = if (type.usesDosNormalization) {
+    val prefix = path.substring(0, type.prefixLength).replace('/', '\\')
+    normalizeDosPath(path.substring(type.prefixLength), prefix, failOnOutsideOfRoot)
+} else {
+    path.right()
+}
+
+/** Resolves a guest's relative components without applying DOS normalization to the host directory name. */
+internal fun WindowsRealPath.resolveRelativePath(path: String): Either<PathError, WindowsRealPath> =
+    normalizeDosPath(path, base = this).flatMap(WindowsRealPath::create)
+
+private fun normalizeDosPath(
+    path: String,
+    prefix: String = "",
+    failOnOutsideOfRoot: Boolean = true,
+    base: WindowsRealPath? = null,
 ): Either<PathError, String> {
-    val type = getWindowsPathType(path)
-    val prefixSize = type.prefixLength
-
-    val prefix = path.substring(startIndex = 0, endIndex = prefixSize).replace('/', '\\')
-    if (prefixSize == path.length) {
-        return prefix.right()
-    }
-
+    var directory = base
     val components: MutableList<String> = mutableListOf()
-    path.substring(prefixSize).split('/', '\\').forEach { component ->
+    path.split('/', '\\').forEach { component ->
         when (component) {
             "", "." -> Unit
             ".." -> if (components.isNotEmpty()) {
                 components.removeAt(components.lastIndex)
-            } else {
-                if (failOnOutsideOfRoot) {
-                    return PathError.PathOutsideOfRootPath("Path was outside the root during normalization").left()
-                }
+            } else if (directory != null || failOnOutsideOfRoot) {
+                directory = directory?.parent
+                    ?: return PathError.PathOutsideOfRootPath("Path was outside the root during normalization").left()
             }
 
             else -> components.add(component)
@@ -42,12 +52,22 @@ internal fun normalizeWindowsPath(
         components[components.lastIndex] = components.last().trimTrailingDotsSpaces()
     }
 
-    return buildString {
-        components.joinTo(this, "\\", prefix = prefix)
-        if ((path.endsWith("\\") || path.endsWith("/")) && !this.endsWith("\\")) {
-            append("\\")
-        }
-    }.right()
+    val trailingSeparator = path.endsWith('\\') || path.endsWith('/')
+    return joinDosPath(directory, prefix, components, trailingSeparator).right()
+}
+
+private fun joinDosPath(
+    directory: WindowsRealPath?,
+    prefix: String,
+    components: List<String>,
+    trailingSeparator: Boolean,
+): String = buildString {
+    if (directory != null) {
+        append(directory.kString)
+        if (components.isNotEmpty() && !directory.isDirectoryRequest) append('\\')
+    }
+    components.joinTo(this, "\\", prefix = prefix)
+    if (trailingSeparator && !endsWith('\\')) append('\\')
 }
 
 private fun String.trimTrailingDotsSpaces(): String {

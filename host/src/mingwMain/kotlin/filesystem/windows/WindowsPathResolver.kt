@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -13,7 +13,6 @@ import arrow.core.raise.either
 import arrow.core.right
 import at.released.weh.ext.flatMapLeft
 import at.released.weh.filesystem.error.FileSystemOperationError
-import at.released.weh.filesystem.error.NotCapable
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.error.ResolveRelativePathErrors
 import at.released.weh.filesystem.internal.FileDescriptorTable
@@ -26,11 +25,12 @@ import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.real.windows.WindowsPathConverter
 import at.released.weh.filesystem.path.real.windows.WindowsPathType
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
-import at.released.weh.filesystem.path.real.windows.normalizeWindowsPath
+import at.released.weh.filesystem.path.real.windows.getWindowsPathType
 import at.released.weh.filesystem.path.real.windows.nt.WindowsNtObjectManagerPath
+import at.released.weh.filesystem.path.real.windows.resolveRelativePath
 import at.released.weh.filesystem.path.toResolveRelativePathErrors
 import at.released.weh.filesystem.path.virtual.VirtualPath
-import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isAbsolute
+import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import at.released.weh.filesystem.path.withPathErrorAsCommonError
 import at.released.weh.filesystem.path.withResolvePathError
 import at.released.weh.filesystem.path.withResolvePathErrorAsCommonError
@@ -38,6 +38,7 @@ import at.released.weh.filesystem.windows.fdresource.WindowsDirectoryFdResource
 import at.released.weh.filesystem.windows.fdresource.WindowsDirectoryFdResource.WindowsDirectoryChannel
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess
 import at.released.weh.filesystem.windows.nativefunc.open.useFileForAttributeAccess
+import at.released.weh.filesystem.windows.nativefunc.open.withDirectoryEntry
 import at.released.weh.filesystem.windows.path.ResolverPath
 import at.released.weh.filesystem.windows.win32api.filepath.GetFinalPathError
 import at.released.weh.filesystem.windows.win32api.filepath.getFinalPath
@@ -66,6 +67,7 @@ internal class WindowsPathResolver(
             .flatMap { resolverPath: ResolverPath ->
                 useFileForAttributeAccess(
                     path = resolverPath,
+                    withRootAccess = withRootAccess,
                     followSymlinks = followSymlinks,
                     access = access,
                     errorMapper = errorMapper,
@@ -78,83 +80,54 @@ internal class WindowsPathResolver(
         directory: BaseDirectory,
         path: VirtualPath,
     ): Either<ResolveRelativePathErrors, WindowsRealPath> = either {
-        if (!withRootAccess && path.isAbsolute()) {
-            raise(NotCapable("Can not open absolute path"))
-        }
-
-        val baseDirectoryHandle = getBaseDirectory(directory)
-            .withResolvePathErrorAsCommonError()
-            .bind()
-            ?.handle
-
-        return when (baseDirectoryHandle) {
-            null -> WindowsPathConverter.fromVirtualPath(path).withPathErrorAsCommonError()
-            else -> {
-                if (!withRootAccess) {
-                    // Validate that the path is not outside the base directory
-                    normalizeWindowsPath(path.toString()).withPathErrorAsCommonError().bind()
-                }
-
-                baseDirectoryHandle.getFinalPath()
+        if (!withRootAccess) {
+            val relative = getRelativePath(directory, path).withResolvePathErrorAsCommonError().bind()
+            return relative.withDirectoryEntry { parent, basename ->
+                // Win32 calls that still need a full name must use the resolved parent.
+                val name = if (relative.path.isDirectoryRequest()) "$basename\\" else basename
+                parent.getFinalPath()
                     .mapLeft(GetFinalPathError::toResolveRelativePathError)
-                    .flatMap { directory -> directory.append(path.toString()).withPathErrorAsCommonError() }
+                    .map { it.append(name) }
             }
         }
+
+        val base = getBaseDirectory(directory).withResolvePathErrorAsCommonError().bind()
+        return if (base == null || getWindowsPathType(path.toString()) != WindowsPathType.RELATIVE) {
+            WindowsPathConverter.fromVirtualPath(path).withPathErrorAsCommonError()
+        } else {
+            base.handle.getFinalPath()
+                .mapLeft(GetFinalPathError::toResolveRelativePathError)
+                .flatMap { it.resolveRelativePath(path.toString()).withPathErrorAsCommonError() }
+        }
+    }
+
+    private fun getRelativePath(
+        directory: BaseDirectory,
+        path: VirtualPath,
+    ): Either<ResolvePathError, ResolverPath.RelativePath> = either {
+        val relative = WindowsPathConverter.relativePathForLookup(path).withResolvePathError().bind()
+        val base = getBaseDirectory(directory).bind() ?: raise(PathError.AbsolutePath("No base directory"))
+        ResolverPath.RelativePath(base.handle, relative)
     }
 
     fun getPath(
         directory: BaseDirectory,
         path: VirtualPath,
     ): Either<ResolvePathError, ResolverPath> = either {
-        if (!withRootAccess && path.isAbsolute()) {
-            raise(PathError.AbsolutePath("Can not open absolute path"))
+        if (!withRootAccess || directory is BaseDirectory.DirectoryFd) {
+            return getRelativePath(directory, path)
         }
 
-        return when (directory) {
-            BaseDirectory.CurrentWorkingDirectory -> {
-                val channel: WindowsDirectoryChannel? = if (currentWorkingDirectoryFd != INVALID_FD) {
-                    getDirectoryChannel(currentWorkingDirectoryFd).flatMapLeft { error: ResolvePathError ->
-                        when (error) {
-                            is PathError.FileDescriptorNotOpen -> null.right()
-                            else -> error.left()
-                        }
-                    }
-                        .bind()
-                } else {
-                    null
-                }
-
-                resolveAbsolutePath(path, channel?.handle)
-            }
-
-            is BaseDirectory.DirectoryFd -> getDirectoryChannel(directory.fd)
-                .flatMap { channel ->
-                    if (path.isAbsolute()) {
-                        PathError.AbsolutePath("Path should not be absolute").left()
-                    } else {
-                        ResolverPath.RelativePath(channel.handle, path).right()
-                    }
-                }
-        }
-    }
-
-    private fun resolveAbsolutePath(
-        path: VirtualPath,
-        currentWorkingDirectory: HANDLE?,
-    ): Either<ResolvePathError, ResolverPath> = either {
-        val windowsRealPath: WindowsRealPath = WindowsPathConverter.fromVirtualPath(path).withResolvePathError().bind()
-        when {
-            currentWorkingDirectory != null && windowsRealPath.type == WindowsPathType.RELATIVE ->
-                ResolverPath.RelativePath(currentWorkingDirectory, path)
-
-            else -> {
-                if (!withRootAccess) {
-                    raise(PathError.AbsolutePath("Can not open absolute path"))
-                }
-                windowsRealPath.toNtPath()
-                    .map(ResolverPath::AbsoluteNtPath)
-                    .bind()
-            }
+        val base = getBaseDirectory(directory).flatMapLeft { error ->
+            if (error is PathError.FileDescriptorNotOpen) null.right() else error.left()
+        }.bind()
+        return if (base != null && getWindowsPathType(path.toString()) == WindowsPathType.RELATIVE) {
+            WindowsPathConverter.relativePathForLookup(path).withResolvePathError()
+                .map { ResolverPath.RelativePath(base.handle, it) }
+        } else {
+            WindowsPathConverter.fromVirtualPath(path).withResolvePathError()
+                .flatMap { it.toNtPath() }
+                .map(ResolverPath::AbsoluteNtPath)
         }
     }
 

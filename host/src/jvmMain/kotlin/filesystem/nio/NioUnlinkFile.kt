@@ -17,7 +17,6 @@ import at.released.weh.filesystem.error.UnlinkError
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.op.unlink.UnlinkFile
 import at.released.weh.filesystem.path.real.nio.NioRealPath
-import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import at.released.weh.filesystem.path.withResolvePathErrorAsCommonError
 import java.io.IOException
 import java.nio.file.DirectoryNotEmptyException
@@ -40,7 +39,7 @@ internal class NioUnlinkFile(
 
         if (path.nio.isDirectory(NOFOLLOW_LINKS)) {
             raise(PathIsDirectory("`$path` is a directory"))
-        } else if (input.path.isDirectoryRequest()) {
+        } else if (input.path.isNioDirectoryRequest()) {
             raise(NotDirectory("Path with trailing slash"))
         }
 

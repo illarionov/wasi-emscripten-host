@@ -47,6 +47,7 @@ internal data class FileAttributeTagInfo(
     val reparseTag: ReparseTag,
 ) {
     val isSymlink = fileAttributes.isSymlinkOrReparsePoint && reparseTag.isSymlink
+    val isUnsupportedRedirect = fileAttributes.isSymlinkOrReparsePoint && reparseTag.isNameSurrogate && !isSymlink
 }
 
 internal val FileAttributeTagInfo.filetype: Filetype get() = Filetype.fromAttributes(fileAttributes, reparseTag)
