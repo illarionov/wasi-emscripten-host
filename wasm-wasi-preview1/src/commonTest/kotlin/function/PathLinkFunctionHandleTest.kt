@@ -11,6 +11,7 @@ package at.released.weh.wasi.preview1.function
 import arrow.core.right
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.tableOf
 import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.op.hardlink.Hardlink
 import at.released.weh.filesystem.test.fixtures.TestFileSystem
@@ -45,7 +46,7 @@ class PathLinkFunctionHandleTest {
     }
 
     @Test
-    fun path_link_success_case() {
+    fun path_link_should_forward_the_source_follow_flag() {
         var hardlink: Hardlink? = null
         fileSystem.onOperation(Hardlink) { request ->
             hardlink = request
@@ -61,26 +62,33 @@ class PathLinkFunctionHandleTest {
         val newPathAddr = 0x40
         val newPathBinarySize = memory.writeFilesystemPath(newPathAddr, newPath)
 
-        val errNo = pathLinkFunctionHandle.execute(
-            memory = memory,
-            oldFd = 4,
-            oldFlags = 0,
-            oldPath = oldpathAddr,
-            oldPathSize = oldPathBinarySize,
-            newFd = 5,
-            newPath = newPathAddr,
-            newPathSize = newPathBinarySize,
-        )
-        assertThat(errNo).isEqualTo(SUCCESS)
-        assertThat(hardlink).isEqualTo(
-            Hardlink(
-                oldBaseDirectory = BaseDirectory.DirectoryFd(4),
-                oldPath = oldPath,
-                newBaseDirectory = BaseDirectory.DirectoryFd(5),
-                newPath = newPath,
-                followSymlinks = false,
-            ),
-        )
+        tableOf("oldFlags", "followSymlinks")
+            .row(0, false)
+            .row(SYMLINK_FOLLOW, true)
+            .forAll { oldFlags, followSymlinks ->
+                hardlink = null
+                val errNo = pathLinkFunctionHandle.execute(
+                    memory = memory,
+                    oldFd = 4,
+                    oldFlags = oldFlags,
+                    oldPath = oldpathAddr,
+                    oldPathSize = oldPathBinarySize,
+                    newFd = 5,
+                    newPath = newPathAddr,
+                    newPathSize = newPathBinarySize,
+                )
+                // Both flag values reach the filesystem with the original paths and descriptors.
+                assertThat(errNo).isEqualTo(SUCCESS)
+                assertThat(hardlink).isEqualTo(
+                    Hardlink(
+                        oldBaseDirectory = BaseDirectory.DirectoryFd(4),
+                        oldPath = oldPath,
+                        newBaseDirectory = BaseDirectory.DirectoryFd(5),
+                        newPath = newPath,
+                        followSymlinks = followSymlinks,
+                    ),
+                )
+            }
     }
 
     @Test
@@ -100,32 +108,6 @@ class PathLinkFunctionHandleTest {
             memory = memory,
             oldFd = 4,
             oldFlags = 0,
-            oldPath = oldpathAddr,
-            oldPathSize = oldPathBinarySize,
-            newFd = 5,
-            newPath = newPathAddr,
-            newPathSize = newPathBinarySize,
-        )
-        assertThat(errNo).isEqualTo(NOENT)
-    }
-
-    @Test
-    fun path_hardlink_should_fail_with_follow_symlinks() {
-        fileSystem.onOperation(Hardlink) { _ -> Unit.right() }
-
-        val oldPath = "target".toVirtualPath()
-        val newPath = "preopened/newPath".toVirtualPath()
-
-        val oldpathAddr = 0x10
-        val oldPathBinarySize = memory.writeFilesystemPath(oldpathAddr, oldPath)
-
-        val newPathAddr = 0x40
-        val newPathBinarySize = memory.writeFilesystemPath(newPathAddr, newPath)
-
-        val errNo = pathLinkFunctionHandle.execute(
-            memory = memory,
-            oldFd = 4,
-            oldFlags = SYMLINK_FOLLOW,
             oldPath = oldpathAddr,
             oldPathSize = oldPathBinarySize,
             newFd = 5,

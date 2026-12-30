@@ -46,10 +46,6 @@ public class PathLinkFunctionHandle(
                 raise(Errno.NOENT)
             }
         }
-        if (oldFlags and SYMLINK_FOLLOW == SYMLINK_FOLLOW) {
-            raise(Errno.NOENT) // SYMLINK_FOLLOW can not be used with path_link. See path_link.rs from WASI test suite.
-        }
-
         host.fileSystem.execute(
             Hardlink,
             Hardlink(
@@ -57,7 +53,7 @@ public class PathLinkFunctionHandle(
                 oldPath = oldPathString,
                 newBaseDirectory = BaseDirectory.DirectoryFd(newFd),
                 newPath = newPathString,
-                followSymlinks = false,
+                followSymlinks = oldFlags and SYMLINK_FOLLOW == SYMLINK_FOLLOW,
             ),
         ).foldToErrno()
     }.getOrElse { it }
