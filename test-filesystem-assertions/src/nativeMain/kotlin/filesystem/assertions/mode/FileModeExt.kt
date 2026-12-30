@@ -20,6 +20,8 @@ internal fun fileModeToPosixFileModeBits(umode: UInt): Set<PosixFileModeBit> = P
     umode and it.posixMask == it.posixMask
 }.toSet()
 
+internal fun Set<PosixFileModeBit>.toPosixModeMask(): UInt = fold(0U) { mask, bit -> mask or bit.posixMask }
+
 private val PosixFileModeBit.posixMask: UInt get() = when (this) {
     PosixFileModeBit.SUID -> 0b100_000_000_000U
     PosixFileModeBit.SGID -> 0b010_000_000_000U

@@ -32,7 +32,6 @@ import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.error.PathIsDirectory
 import at.released.weh.filesystem.error.PermissionDenied
 import at.released.weh.filesystem.error.ReadOnlyFileSystem
-import at.released.weh.filesystem.error.SetTimestampError
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.TextFileBusy
 import at.released.weh.filesystem.error.TooManySymbolicLinks
@@ -43,17 +42,13 @@ import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess.READ_WRITE_DELETE
 import at.released.weh.filesystem.windows.win32api.errorcode.Win32ErrorCode
-import at.released.weh.filesystem.windows.win32api.fileinfo.FileAttributeTagInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
-import at.released.weh.filesystem.windows.win32api.fileinfo.setFileBasicInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.setFileDispositionInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.setFileDispositionInfoEx
-import at.released.weh.filesystem.windows.win32api.model.FileAttributes
 import platform.windows.ERROR_ACCESS_DENIED
 import platform.windows.ERROR_FILE_NOT_FOUND
 import platform.windows.ERROR_INVALID_HANDLE
 import platform.windows.ERROR_INVALID_PARAMETER
-import platform.windows.FILE_ATTRIBUTE_READONLY
 import platform.windows.HANDLE
 
 internal class WindowsUnlinkFile(
@@ -86,37 +81,19 @@ internal class WindowsUnlinkFile(
             return handle.setFileDispositionInfoEx(true)
                 .flatMapLeft { dispositionInfoExError ->
                     if (dispositionInfoExError.code.toInt() == ERROR_INVALID_PARAMETER) {
-                        deleteWithSetFileDispositionInfo(handle, info)
+                        // The legacy API may reject a read-only file. Clearing the attribute here
+                        // would also change the file seen through any other hard links.
+                        handle.setFileDispositionInfo(true).mapLeft(::fileDispositionErrorToUnlinkError)
                     } else {
                         fileDispositionErrorToUnlinkError(dispositionInfoExError).left()
                     }
                 }
         }
 
-        private fun deleteWithSetFileDispositionInfo(
-            handle: HANDLE,
-            info: FileAttributeTagInfo,
-        ): Either<UnlinkError, Unit> = either {
-            if (info.fileAttributes.isReadOnly) {
-                handle.setFileBasicInfo(
-                    fileAttributes = FileAttributes(
-                        info.fileAttributes.mask and FILE_ATTRIBUTE_READONLY.toUInt().inv(),
-                    ),
-                ).mapLeft(::setTimestampErrorToUnlinkError).bind()
-            }
-            return handle.setFileDispositionInfo(true).mapLeft(::fileDispositionErrorToUnlinkError)
-        }
-
         internal fun statErrorToUnlinkError(error: StatError): UnlinkError = if (error is UnlinkError) {
             error
         } else {
             IoError(error.message)
-        }
-
-        private fun setTimestampErrorToUnlinkError(error: SetTimestampError): UnlinkError = if (error is UnlinkError) {
-            error
-        } else {
-            IoError("Can not strip read-only attribute: ${error.message}")
         }
 
         @Suppress("CyclomaticComplexMethod")

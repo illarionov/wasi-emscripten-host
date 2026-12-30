@@ -28,7 +28,6 @@ import platform.windows.FILE_BASIC_INFO
 import platform.windows.FILE_INFO_BY_HANDLE_CLASS
 import platform.windows.GetFileInformationByHandleEx
 import platform.windows.HANDLE
-import platform.windows.LARGE_INTEGER
 import platform.windows.SetFileInformationByHandle
 import platform.windows._FILE_INFO_BY_HANDLE_CLASS
 
@@ -47,22 +46,20 @@ internal fun HANDLE.getFileBasicInfo(): Either<StatError, FileBasicInfo> = memSc
     }
 }
 
-internal fun HANDLE.setFileBasicInfo(
-    creationTime: StructTimespec? = null,
-    lastAccessTime: StructTimespec? = null,
-    lastWriteTime: StructTimespec? = null,
-    changeTime: StructTimespec? = null,
-    fileAttributes: FileAttributes? = null,
+internal fun HANDLE.setFileTimestamps(
+    atimeNanoseconds: Long?,
+    mtimeNanoseconds: Long?,
 ): Either<SetTimestampError, Unit> = memScoped {
-    val basicInfo: FILE_BASIC_INFO = alloc<FILE_BASIC_INFO> {
-        this.CreationTime.setFiletime(creationTime)
-        this.LastAccessTime.setFiletime(lastAccessTime)
-        this.LastWriteTime.setFiletime(lastWriteTime)
-        this.ChangeTime.setFiletime(changeTime)
-        this.FileAttributes = fileAttributes?.mask ?: 0U
+    val basicInfo = alloc<FILE_BASIC_INFO> {
+        // Zero leaves an omitted time alone. A value of -1 would suppress future updates on this handle.
+        CreationTime.QuadPart = 0L
+        LastAccessTime.setFiletime(atimeNanoseconds)
+        LastWriteTime.setFiletime(mtimeNanoseconds)
+        ChangeTime.QuadPart = 0L
+        FileAttributes = 0U
     }
     val result = SetFileInformationByHandle(
-        this@setFileBasicInfo,
+        this@setFileTimestamps,
         FILE_INFO_BY_HANDLE_CLASS.FileBasicInfo,
         basicInfo.ptr,
         sizeOf<FILE_BASIC_INFO>().toUInt(),
@@ -71,14 +68,6 @@ internal fun HANDLE.setFileBasicInfo(
         Unit.right()
     } else {
         Win32ErrorCode.getLast().toSetTimestampError().left()
-    }
-}
-
-private fun LARGE_INTEGER.setFiletime(filetime: StructTimespec?) {
-    if (filetime != null) {
-        this.setFiletime(filetime)
-    } else {
-        this.QuadPart = -1
     }
 }
 

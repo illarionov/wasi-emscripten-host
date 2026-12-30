@@ -11,6 +11,8 @@ import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.windows.win32api.errorcode.Win32ErrorCode
+import at.released.weh.host.platform.windows.FILE_RENAME_INFO_EX
+import at.released.weh.host.platform.windows.SetFileInformationByHandle
 import kotlinx.cinterop.CValues
 import kotlinx.cinterop.UShortVar
 import kotlinx.cinterop.alignOf
@@ -20,28 +22,36 @@ import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.utf16
 import platform.windows.FILE_INFO_BY_HANDLE_CLASS
-import platform.windows.FILE_RENAME_INFO
 import platform.windows.HANDLE
-import platform.windows.SetFileInformationByHandle
+
+private const val FILE_RENAME_REPLACE_IF_EXISTS = 0x01U
+private const val FILE_RENAME_IGNORE_READONLY_ATTRIBUTE = 0x40U
 
 internal fun HANDLE.setFileRenameInfo(
     newName: WindowsRealPath,
-    replaceIfExists: Boolean = false,
+    replaceReadOnly: Boolean,
 ): Either<Win32ErrorCode, Unit> = memScoped {
     val nameBytes: CValues<UShortVar> = newName.kString.utf16
-    val fullSize = sizeOf<FILE_RENAME_INFO>() + nameBytes.size
-    val renameBuffer = alloc(fullSize, alignOf<FILE_RENAME_INFO>())
+    val fullSize = sizeOf<FILE_RENAME_INFO_EX>() + nameBytes.size
+    val renameBuffer = alloc(fullSize, alignOf<FILE_RENAME_INFO_EX>())
 
-    val renameInfo = renameBuffer.reinterpret<FILE_RENAME_INFO>().apply {
-        ReplaceIfExists = if (replaceIfExists) 1.toUByte() else 0.toUByte()
+    val renameInfo = renameBuffer.reinterpret<FILE_RENAME_INFO_EX>().apply {
         RootDirectory = null
         FileNameLength = (nameBytes.size - 2).toUInt()
         nameBytes.place(FileName)
     }
 
+    val infoClass = if (!replaceReadOnly) {
+        renameInfo.ReplaceIfExists = 1U
+        FILE_INFO_BY_HANDLE_CLASS.FileRenameInfo.value.toInt()
+    } else {
+        // Ignore the attribute for this rename only, including when the destination has other hard links.
+        renameInfo.Flags = FILE_RENAME_REPLACE_IF_EXISTS or FILE_RENAME_IGNORE_READONLY_ATTRIBUTE
+        FILE_INFO_BY_HANDLE_CLASS.FileRenameInfoEx
+    }
     val result = SetFileInformationByHandle(
         this@setFileRenameInfo,
-        FILE_INFO_BY_HANDLE_CLASS.FileRenameInfo,
+        infoClass,
         renameInfo.ptr,
         fullSize.toUInt(),
     )

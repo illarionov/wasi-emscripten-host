@@ -13,3 +13,9 @@ public actual val Path.isPosixFileModeSupported: Boolean get() = true
 internal actual fun Path.getFileMode(): Set<PosixFileModeBit> {
     error("Not yet implemented")
 }
+
+public actual var Path.isReadOnly: Boolean
+    get() = throw UnsupportedOperationException("Read-only attributes are unavailable on this platform")
+    set(@Suppress("UNUSED_PARAMETER") value) {
+        throw UnsupportedOperationException("Read-only attributes are unavailable on this platform")
+    }
