@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,10 +12,12 @@ import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.Exists
 import at.released.weh.filesystem.error.HardlinkError
 import at.released.weh.filesystem.error.IoError
+import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NotSupported
 import at.released.weh.filesystem.error.PermissionDenied
 import at.released.weh.filesystem.error.ReadLinkError
 import at.released.weh.filesystem.error.SymlinkError
+import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.ext.Os
 import at.released.weh.filesystem.fdresource.nio.createSymlink
 import at.released.weh.filesystem.fdresource.nio.readSymbolicLink
@@ -26,7 +28,9 @@ import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystemException
+import java.nio.file.FileSystemLoopException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Paths
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isSymbolicLink
@@ -53,7 +57,11 @@ internal class NioHardlink(
         if (!input.followSymlinks && createLinkFollowSymlinks && oldPath.nio.isSymbolicLink()) {
             copySymlink(oldPath.nio, newPath.nio).bind()
         } else {
-            createHardlink(oldPath.nio, newPath.nio).bind()
+            createHardlink(
+                oldPath.nio,
+                newPath.nio,
+                followSymlinks = input.followSymlinks && fsState.isRootAccessAllowed,
+            ).bind()
         }
     }
 }
@@ -61,15 +69,20 @@ internal class NioHardlink(
 private fun createHardlink(
     oldPath: NioPath,
     newPath: NioPath,
+    followSymlinks: Boolean,
 ): Either<HardlinkError, Unit> {
     return Either.catch {
-        Files.createLink(newPath, oldPath)
+        // Restricted mode already resolves the source. In unrestricted mode, resolve it before Files.createLink.
+        val source = if (followSymlinks) oldPath.toRealPath() else oldPath
+        Files.createLink(newPath, source)
         Unit
     }.mapLeft { throwable ->
         when (throwable) {
             is UnsupportedOperationException -> NotSupported("Filesystem does not support hardlinks")
             is FileAlreadyExistsException -> Exists("Link path already exists")
             is AccessDeniedException -> AccessDenied("Permission denied")
+            is NoSuchFileException -> NoEntry("Source or destination parent does not exist")
+            is FileSystemLoopException -> TooManySymbolicLinks("Too many symbolic links")
             is FileSystemException -> {
                 val otherFile = throwable.otherFile
                 if (otherFile != null && Paths.get(otherFile).isDirectory()) {
