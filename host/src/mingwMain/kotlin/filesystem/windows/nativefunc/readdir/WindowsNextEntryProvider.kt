@@ -23,6 +23,7 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
 import platform.windows.ERROR_NO_MORE_FILES
+import platform.windows.FindClose
 import platform.windows.FindFirstFileExW
 import platform.windows.FindNextFileW
 import platform.windows.HANDLE
@@ -56,7 +57,7 @@ internal interface WindowsNextEntryProvider : AutoCloseable {
             return memScoped {
                 val firstItemData: WIN32_FIND_DATAW = alloc()
 
-                val childItemsHandle: HANDLE = FindFirstFileExW(
+                val searchHandle: HANDLE = FindFirstFileExW(
                     lpFileName = childPattern,
                     fInfoLevelId = FindExInfoBasic,
                     lpFindFileData = firstItemData.ptr,
@@ -64,13 +65,13 @@ internal interface WindowsNextEntryProvider : AutoCloseable {
                     lpSearchFilter = null,
                     dwAdditionalFlags = 0U,
                 ) ?: INVALID_HANDLE_VALUE!!
-                if (childItemsHandle == INVALID_HANDLE_VALUE) {
+                if (searchHandle == INVALID_HANDLE_VALUE) {
                     val error = Win32ErrorCode.getLast().toReadDirError()
                     dirHandle.close().onLeft { /* ignore error */ }
                     return FirstFileResult.error(error)
                 }
 
-                val provider = RealWindowsNextFileProvider(dirHandle, rootPath, childItemsHandle, directoryParent)
+                val provider = RealWindowsNextFileProvider(dirHandle, rootPath, searchHandle, directoryParent)
                 val first = provider.readEntry(firstItemData) ?: provider.readNextDir()
                 FirstFileResult(first, provider)
             }
@@ -84,9 +85,9 @@ internal interface WindowsNextEntryProvider : AutoCloseable {
 }
 
 private class RealWindowsNextFileProvider(
-    private val rootPath: HANDLE,
+    private val directoryHandle: HANDLE,
     private val rootAbsolutePath: WindowsRealPath,
-    private val childItemsHandle: HANDLE,
+    private val searchHandle: HANDLE,
     private val directoryParent: DirectoryParent,
 ) : WindowsNextEntryProvider {
     private var isClosed: Boolean = false
@@ -95,7 +96,7 @@ private class RealWindowsNextFileProvider(
     override fun readNextDir(): ReadDirResult {
         check(!isClosed)
 
-        while (FindNextFileW(childItemsHandle, findData.ptr) != 0) {
+        while (FindNextFileW(searchHandle, findData.ptr) != 0) {
             readEntry(findData)?.let { return it }
         }
 
@@ -109,7 +110,7 @@ private class RealWindowsNextFileProvider(
     }
 
     fun readEntry(data: WIN32_FIND_DATAW): ReadDirResult? {
-        val entry = readDirEntry(rootPath, rootAbsolutePath, data, directoryParent).getOrElse {
+        val entry = readDirEntry(directoryHandle, rootAbsolutePath, data, directoryParent).getOrElse {
             close()
             return it.readDirResult()
         }
@@ -120,8 +121,8 @@ private class RealWindowsNextFileProvider(
         if (!isClosed) {
             isClosed = true
             nativeHeap.free(findData.ptr)
-            childItemsHandle.close().onLeft { /* ignore error */ }
-            rootPath.close().onLeft { /* ignore error */ }
+            FindClose(searchHandle)
+            directoryHandle.close().onLeft { /* ignore error */ }
         }
     }
 }
