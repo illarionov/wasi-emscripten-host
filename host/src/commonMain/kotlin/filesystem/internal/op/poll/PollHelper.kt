@@ -25,7 +25,6 @@ import at.released.weh.filesystem.model.FileSystemErrno.INVAL
 import at.released.weh.filesystem.model.FileSystemErrno.NOTSUP
 import at.released.weh.filesystem.model.FileSystemErrno.SUCCESS
 import at.released.weh.filesystem.op.poll.Event
-import at.released.weh.filesystem.op.poll.Event.ClockEvent
 import at.released.weh.filesystem.op.poll.Subscription
 import at.released.weh.filesystem.op.poll.Subscription.ClockSubscription
 import at.released.weh.filesystem.op.poll.Subscription.FileDescriptorSubscription
@@ -41,6 +40,7 @@ internal const val POLL_PERIOD_NS = 100_000_000L
 internal class PollHelper(
     private val fdsResourceProvider: (FileDescriptor) -> FdResource?,
     private val monotonicClock: MonotonicClock,
+    private val realtimeClock: Clock,
     private val nanosleep: (
         clock: Subscription.SubscriptionClockId,
         nanoseconds: Long,
@@ -55,12 +55,12 @@ internal class PollHelper(
 
         subscriptions.forEach { subscription: Subscription ->
             when (subscription) {
-                is ClockSubscription -> if ((subscription.clock == REALTIME || subscription.clock == MONOTONIC) &&
-                    subscription.timeout is SubscriptionTimeout.Relative
-                ) {
-                    clockSubscriptions.add(subscription)
-                } else {
-                    events.add(ClockEvent(INVAL, subscription.userdata))
+                is ClockSubscription -> {
+                    if (subscription.clock == REALTIME || subscription.clock == MONOTONIC) {
+                        clockSubscriptions.add(subscription)
+                    } else {
+                        events.add(subscription.toEvent(INVAL))
+                    }
                 }
 
                 is FileDescriptorSubscription -> {
@@ -88,8 +88,9 @@ internal class PollHelper(
         fdsToWait: List<Pair<FileDescriptorSubscription, FdResource>>,
         clockSubscriptions: List<ClockSubscription>,
     ): Either<PollError, List<Event>> {
-        val minTimeoutSubscription: ClockSubscription? = clockSubscriptions.minByOrNull { it.timeout.timeoutNs }
-        val wait = PollWait(minTimeoutSubscription?.timeout?.timeoutNs, monotonicClock)
+        val nearest = nearestTimer(clockSubscriptions)
+        val minTimeoutSubscription = nearest?.second
+        val wait = PollWait(nearest?.first, monotonicClock)
         var remainingNs = wait.remainingNs()
         while (remainingNs != 0L) {
             val timeout = remainingNs?.coerceAtMost(POLL_PERIOD_NS) ?: POLL_PERIOD_NS
@@ -122,11 +123,13 @@ internal class PollHelper(
     internal fun waitNearestTimer(
         clockSubscriptions: List<ClockSubscription>,
     ): Either<PollError, List<Event>> {
-        val minTimeoutSubscription: ClockSubscription = clockSubscriptions.minBy { it.timeout.timeoutNs }
-        val waitNs = minTimeoutSubscription.timeout.timeoutNs
-        val errno = nanosleep(minTimeoutSubscription.clock, waitNs).fold(::identity) { SUCCESS }
-        return listOf(ClockEvent(errno, minTimeoutSubscription.userdata)).right()
+        val (waitNs, subscription) = checkNotNull(nearestTimer(clockSubscriptions))
+        val errno = if (waitNs == 0L) SUCCESS else nanosleep(subscription.clock, waitNs).fold(::identity) { SUCCESS }
+        return listOf(subscription.toEvent(errno)).right()
     }
+
+    private fun nearestTimer(subscriptions: List<ClockSubscription>): Pair<Long, ClockSubscription>? =
+        getMinimalTimeoutOrNull(subscriptions, realtimeClock, monotonicClock)
 
     internal class EventGroups(
         val fdsToBlock: List<Pair<FileDescriptorSubscription, FdResource>>,
@@ -182,10 +185,22 @@ private fun ClockSubscription.getTimeoutNs(
     monotonicClock: MonotonicClock,
 ): Long = when (timeout) {
     is SubscriptionTimeout.Absolute -> when (clock) {
-        REALTIME -> timeout.timeoutNs - realtimeClock.getCurrentTimeEpochNanoseconds()
-        MONOTONIC -> timeout.timeoutNs - monotonicClock.getTimeMarkNanoseconds()
+        REALTIME -> realtimeDelayNs(timeout.timeoutNs.toULong(), realtimeClock.getCurrentTimeEpochNanoseconds())
+        // Monotonic time marks can wrap. Subtraction preserves intervals up to Long.MAX_VALUE.
+        MONOTONIC -> (timeout.timeoutNs - monotonicClock.getTimeMarkNanoseconds()).coerceAtLeast(0L)
         else -> Long.MAX_VALUE
     }
 
     is SubscriptionTimeout.Relative -> timeout.timeoutNs
+}
+
+private fun realtimeDelayNs(deadline: ULong, now: Long): Long {
+    val maxDelay = Long.MAX_VALUE.toULong()
+    if (now < 0) {
+        // The unsigned deadline is after the epoch. Include the time left before the epoch.
+        val timeToEpoch = 0UL - now.toULong()
+        return (deadline.coerceAtMost(maxDelay) + timeToEpoch).coerceAtMost(maxDelay).toLong()
+    }
+    val currentTime = now.toULong()
+    return (deadline.coerceAtLeast(currentTime) - currentTime).coerceAtMost(maxDelay).toLong()
 }

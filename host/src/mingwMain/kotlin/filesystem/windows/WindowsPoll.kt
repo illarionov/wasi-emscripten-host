@@ -18,10 +18,9 @@ import at.released.weh.filesystem.model.FileSystemErrno
 import at.released.weh.filesystem.op.poll.Event
 import at.released.weh.filesystem.op.poll.Poll
 import at.released.weh.filesystem.op.poll.Subscription
-import at.released.weh.filesystem.posix.op.poll.posixClockId
 import at.released.weh.filesystem.windows.fdresource.WindowsFileSystemState
+import at.released.weh.host.clock.Clock
 import at.released.weh.host.clock.MonotonicClock
-import at.released.weh.host.windows.clock.WindowsMonotonicClock
 import kotlinx.atomicfu.locks.withLock
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -29,16 +28,19 @@ import kotlinx.cinterop.ptr
 import platform.posix.EINTR
 import platform.posix.EINVAL
 import platform.posix.ENOTSUP
-import platform.posix.clock_nanosleep
+import platform.posix.errno
 import platform.posix.timespec
+import platform.posix.nanosleep as posixNanosleep
 
 internal class WindowsPoll(
     private val fsState: WindowsFileSystemState,
-    private val monotonicClock: MonotonicClock = WindowsMonotonicClock,
+    realtimeClock: Clock,
+    monotonicClock: MonotonicClock,
 ) : FileSystemOperationHandler<Poll, PollError, List<Event>> {
     private val pollHelper = PollHelper(
         fdsResourceProvider = { fsState.get(it) },
         monotonicClock = monotonicClock,
+        realtimeClock = realtimeClock,
         nanosleep = ::nanosleep,
     )
 
@@ -60,23 +62,31 @@ internal class WindowsPoll(
     }
 }
 
+@Suppress("MagicNumber", "UnusedParameter")
 private fun nanosleep(
     clock: Subscription.SubscriptionClockId,
     timeoutNs: Long,
 ): Either<FileSystemErrno, Unit> {
-    return memScoped {
-        @Suppress("MagicNumber")
-        val timespec: timespec = alloc<timespec>().apply {
-            tv_sec = timeoutNs / 1_000_000_000L
-            tv_nsec = (timeoutNs % 1_000_000_000).toInt()
+    return if (timeoutNs >= 0L) {
+        memScoped {
+            // MinGW's clock_nanosleep rejects CLOCK_MONOTONIC. PollHelper has already computed
+            // the time left to wait, so nanosleep can use that delay for either clock.
+            // MinGW truncates nanosleep delays to whole milliseconds. Round up to avoid shortening the wait.
+            val milliseconds = if (timeoutNs == 0L) 0L else (timeoutNs - 1) / 1_000_000 + 1
+            val timespec: timespec = alloc<timespec>().apply {
+                tv_sec = milliseconds / 1_000
+                tv_nsec = (milliseconds % 1_000 * 1_000_000).toInt()
+            }
+            val result = if (posixNanosleep(timespec.ptr, null) == 0) 0 else errno
+            when (result) {
+                0 -> Unit.right()
+                EINTR -> FileSystemErrno.INTR.left()
+                EINVAL -> FileSystemErrno.INVAL.left()
+                ENOTSUP -> FileSystemErrno.NOTSUP.left()
+                else -> FileSystemErrno.INVAL.left()
+            }
         }
-        val result = clock_nanosleep(clock.posixClockId, 0, timespec.ptr, null)
-        when (result) {
-            0 -> Unit.right()
-            EINTR -> FileSystemErrno.INTR.left()
-            EINVAL -> FileSystemErrno.INVAL.left()
-            ENOTSUP -> FileSystemErrno.NOTSUP.left()
-            else -> FileSystemErrno.INVAL.left()
-        }
+    } else {
+        FileSystemErrno.INVAL.left()
     }
 }

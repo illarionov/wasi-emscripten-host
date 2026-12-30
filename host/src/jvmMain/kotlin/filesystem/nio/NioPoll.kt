@@ -18,17 +18,19 @@ import at.released.weh.filesystem.model.FileSystemErrno
 import at.released.weh.filesystem.op.poll.Event
 import at.released.weh.filesystem.op.poll.Poll
 import at.released.weh.filesystem.op.poll.Subscription
+import at.released.weh.host.clock.Clock
 import at.released.weh.host.clock.MonotonicClock
-import at.released.weh.host.jvm.clock.JvmMonotonicClock
 import kotlin.concurrent.withLock
 
 internal class NioPoll(
     private val fsState: NioFileSystemState,
-    private val monotonicClock: MonotonicClock = JvmMonotonicClock,
+    realtimeClock: Clock,
+    monotonicClock: MonotonicClock,
 ) : FileSystemOperationHandler<Poll, PollError, List<Event>> {
     private val pollHelper = PollHelper(
         fdsResourceProvider = { fsState.get(it) },
         monotonicClock = monotonicClock,
+        realtimeClock = realtimeClock,
         nanosleep = ::nanosleep,
     )
 

@@ -89,7 +89,7 @@ internal class NioFileSystemImpl(
         ),
         Hardlink to NioHardlink(fsState),
         Mkdir to NioMkdir(fsState),
-        Poll to NioPoll(fsState),
+        Poll to NioPoll(fsState, config.realtimeClock, config.monotonicClock),
         PrestatFd to NioPrestatFd(fsState),
         ReadFd to NioReadFd(fsState),
         ReadDirFd to NioReadDirFd(fsState).withPathLock(),

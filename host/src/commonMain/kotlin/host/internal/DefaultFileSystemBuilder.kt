@@ -17,23 +17,26 @@ import at.released.weh.host.FileSystemSimpleConfigBlock
 internal fun <E : FileSystemEngineConfig> EmbedderHostBuilder.thisOrCreateDefaultFileSystem(
     engine: FileSystemEngine<E>,
     fsLoggerTag: String,
+    configureEngine: E.() -> Unit = {},
 ): FileSystem {
     val overridenFileSystem = this.fileSystem().fileSystem
     return if (overridenFileSystem != null) {
         // If the file system is overridden, we should not close it.
         NoCloseFileSystemDecorator(overridenFileSystem)
     } else {
-        createDefaultFileSystem(engine, fsLoggerTag)
+        createDefaultFileSystem(engine, fsLoggerTag, configureEngine)
     }
 }
 
 private fun <E : FileSystemEngineConfig> EmbedderHostBuilder.createDefaultFileSystem(
     engine: FileSystemEngine<E>,
     fsLoggerTag: String,
+    configureEngine: E.() -> Unit,
 ): FileSystem {
     val builder: EmbedderHostBuilder = this
     val fileSystemConfig: FileSystemSimpleConfigBlock = builder.fileSystem()
     return FileSystem(engine) {
+        engine(configureEngine)
         addInterceptor(GlobalLockFileSystemInterceptor())
         addInterceptor(LoggingFileSystemInterceptor(builder.logger.withTag(fsLoggerTag)))
         stdio {

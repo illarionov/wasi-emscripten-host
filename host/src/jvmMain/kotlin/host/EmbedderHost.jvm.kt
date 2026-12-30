@@ -23,10 +23,15 @@ internal actual fun createDefaultEmbedderHost(builder: EmbedderHostBuilder): Emb
     override val rootLogger = builder.logger
     override val systemEnvProvider = builder.systemEnv ?: JvmSystemEnvProvider
     override val commandArgsProvider = builder.commandArgs ?: JvmCommandArgsProvider
-    override val fileSystem = builder.thisOrCreateDefaultFileSystem(NioFileSystem, "FSnio")
     override val clock = builder.realTimeClock ?: JvmClock
     override val cputimeSource: CputimeSource = builder.cpuTime ?: UnsupportedCputimeSource
     override val monotonicClock = builder.monotonicClock ?: JvmMonotonicClock
+    override val fileSystem = this.let { host ->
+        builder.thisOrCreateDefaultFileSystem(NioFileSystem, "FSnio") {
+            realtimeClock = host.clock
+            monotonicClock = host.monotonicClock
+        }
+    }
     override val localTimeFormatter = builder.localTimeFormatter ?: JvmLocalTimeFormatter()
     override val timeZoneInfoProvider = builder.timeZoneInfo ?: JvmTimeZoneInfoProvider()
     override val entropySource = builder.entropySource ?: JvmEntropySource()

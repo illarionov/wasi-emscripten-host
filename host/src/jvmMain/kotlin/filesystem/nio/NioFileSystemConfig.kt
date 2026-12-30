@@ -7,10 +7,27 @@
 package at.released.weh.filesystem.nio
 
 import at.released.weh.filesystem.dsl.FileSystemEngineConfig
+import at.released.weh.filesystem.op.poll.Poll
+import at.released.weh.host.clock.Clock
+import at.released.weh.host.clock.MonotonicClock
+import at.released.weh.host.jvm.clock.JvmClock
+import at.released.weh.host.jvm.clock.JvmMonotonicClock
 import java.nio.file.FileSystems
 
 public class NioFileSystemConfig internal constructor() : FileSystemEngineConfig {
     public var nioFileSystem: java.nio.file.FileSystem = FileSystems.getDefault()
+
+    /**
+     * Supplies time since the Unix epoch. Defaults to the JVM system clock.
+     * Currently used only by [Poll] for absolute `REALTIME` deadlines.
+     */
+    public var realtimeClock: Clock = JvmClock
+
+    /**
+     * Supplies monotonic time marks. Defaults to the JVM monotonic clock.
+     * Currently used only by [Poll] for absolute `MONOTONIC` deadlines and elapsed wait times.
+     */
+    public var monotonicClock: MonotonicClock = JvmMonotonicClock
 
     /**
      * Limits the number of zero bytes written to extend a file in one allocation or resize operation.
