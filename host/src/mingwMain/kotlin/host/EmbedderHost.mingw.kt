@@ -26,9 +26,12 @@ internal actual fun createDefaultEmbedderHost(builder: EmbedderHostBuilder): Emb
     override val rootLogger: Logger = builder.logger
     override val systemEnvProvider: SystemEnvProvider = builder.systemEnv ?: WindowsSystemEnvProvider
     override val commandArgsProvider: CommandArgsProvider = builder.commandArgs ?: EmptyCommandArgsProvider
-    override val fileSystem = builder.thisOrCreateDefaultFileSystem(WindowsFileSystem, "FSmingw")
     override val monotonicClock: MonotonicClock = builder.monotonicClock ?: WindowsMonotonicClock
     override val clock: Clock = builder.realTimeClock ?: WindowsClock
+    override val fileSystem = builder.thisOrCreateDefaultFileSystem(
+        WindowsFileSystem.withClocks(clock, monotonicClock),
+        "FSmingw",
+    )
     override val cputimeSource: CputimeSource = builder.cpuTime ?: WindowsCputimeSource
     override val localTimeFormatter: LocalTimeFormatter = builder.localTimeFormatter ?: WindowsLocalTimeFormatter
     override val timeZoneInfoProvider: Provider = builder.timeZoneInfo ?: WindowsTimeZoneInfoProvider

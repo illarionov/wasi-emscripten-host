@@ -51,6 +51,8 @@ import at.released.weh.filesystem.op.unlink.UnlinkFile
 import at.released.weh.filesystem.preopened.PreopenedDirectory
 import at.released.weh.filesystem.stdio.StandardInputOutput
 import at.released.weh.filesystem.windows.fdresource.WindowsFileSystemState
+import at.released.weh.host.clock.Clock
+import at.released.weh.host.clock.MonotonicClock
 
 internal class WindowsFileSystemImpl(
     interceptors: List<FileSystemInterceptor>,
@@ -58,6 +60,8 @@ internal class WindowsFileSystemImpl(
     isRootAccessAllowed: Boolean,
     currentWorkingDirectory: CurrentWorkingDirectoryConfig,
     preopenedDirectories: List<PreopenedDirectory>,
+    realtimeClock: Clock,
+    monotonicClock: MonotonicClock,
 ) : FileSystem {
     private val fsState = WindowsFileSystemState.create(
         stdio = stdio,
@@ -82,7 +86,7 @@ internal class WindowsFileSystemImpl(
         GetCurrentWorkingDirectory to WindowsGetCurrentWorkingDirectory(fsState.pathResolver),
         Hardlink to WindowsHardlink(fsState.pathResolver),
         Mkdir to WindowsMkdir(fsState.pathResolver),
-        Poll to WindowsPoll(fsState),
+        Poll to WindowsPoll(fsState, realtimeClock, monotonicClock),
         PrestatFd to WindowsPrestatFd(fsState),
         Symlink to WindowsSymlink(fsState.pathResolver),
         ReadFd to WindowsReadFd(fsState),

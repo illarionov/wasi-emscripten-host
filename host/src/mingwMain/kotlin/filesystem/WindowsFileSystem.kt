@@ -13,12 +13,33 @@ import at.released.weh.filesystem.stdio.StandardInputOutput
 import at.released.weh.filesystem.stdio.StdioSink
 import at.released.weh.filesystem.stdio.StdioSource
 import at.released.weh.filesystem.windows.WindowsFileSystemImpl
+import at.released.weh.host.clock.Clock
+import at.released.weh.host.clock.MonotonicClock
+import at.released.weh.host.windows.clock.WindowsClock
+import at.released.weh.host.windows.clock.WindowsMonotonicClock
 
 public object WindowsFileSystem : FileSystemEngine<Nothing> {
     @InternalWasiEmscriptenHostApi
     override fun create(
         commonConfig: FileSystemCommonConfig,
         engineConfig: Nothing.() -> Unit,
+    ): FileSystem = createWithClocks(commonConfig, WindowsClock, WindowsMonotonicClock)
+
+    internal fun withClocks(
+        realtimeClock: Clock,
+        monotonicClock: MonotonicClock,
+    ): FileSystemEngine<Nothing> = object : FileSystemEngine<Nothing> {
+        @InternalWasiEmscriptenHostApi
+        override fun create(
+            commonConfig: FileSystemCommonConfig,
+            engineConfig: Nothing.() -> Unit,
+        ): FileSystem = createWithClocks(commonConfig, realtimeClock, monotonicClock)
+    }
+
+    private fun createWithClocks(
+        commonConfig: FileSystemCommonConfig,
+        realtimeClock: Clock,
+        monotonicClock: MonotonicClock,
     ): FileSystem {
         val stdioConfig = commonConfig.stdioConfig
         val stdio = object : StandardInputOutput {
@@ -36,6 +57,8 @@ public object WindowsFileSystem : FileSystemEngine<Nothing> {
             isRootAccessAllowed = commonConfig.unrestricted,
             currentWorkingDirectory = commonConfig.currentWorkingDirectory,
             preopenedDirectories = commonConfig.preopenedDirectories,
+            realtimeClock = realtimeClock,
+            monotonicClock = monotonicClock,
         )
     }
 }

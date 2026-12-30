@@ -717,9 +717,13 @@ public final class at/released/weh/filesystem/nio/NioFileSystem : at/released/we
 
 public final class at/released/weh/filesystem/nio/NioFileSystemConfig : at/released/weh/filesystem/dsl/FileSystemEngineConfig {
 	public final fun getMaxZeroFillBytesPerOperation ()J
+	public final fun getMonotonicClock ()Lat/released/weh/host/clock/MonotonicClock;
 	public final fun getNioFileSystem ()Ljava/nio/file/FileSystem;
+	public final fun getRealtimeClock ()Lat/released/weh/host/clock/Clock;
 	public final fun setMaxZeroFillBytesPerOperation (J)V
+	public final fun setMonotonicClock (Lat/released/weh/host/clock/MonotonicClock;)V
 	public final fun setNioFileSystem (Ljava/nio/file/FileSystem;)V
+	public final fun setRealtimeClock (Lat/released/weh/host/clock/Clock;)V
 }
 
 public final class at/released/weh/filesystem/nio/op/RunWithChannelFd {
