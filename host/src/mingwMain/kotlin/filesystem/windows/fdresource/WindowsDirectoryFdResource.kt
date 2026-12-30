@@ -44,16 +44,14 @@ import at.released.weh.filesystem.op.poll.Subscription.FileDescriptorSubscriptio
 import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.stat.StructStat
-import at.released.weh.filesystem.op.stat.StructTimespec
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.windows.nativefunc.stat.windowsStatFd
 import at.released.weh.filesystem.windows.nativefunc.windowsGetFdAttributes
 import at.released.weh.filesystem.windows.win32api.close
-import at.released.weh.filesystem.windows.win32api.ext.fromNanoseconds
 import at.released.weh.filesystem.windows.win32api.ext.get64bitInode
 import at.released.weh.filesystem.windows.win32api.fileinfo.FileIdInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileIdInfo
-import at.released.weh.filesystem.windows.win32api.fileinfo.setFileBasicInfo
+import at.released.weh.filesystem.windows.win32api.fileinfo.setFileTimestamps
 import platform.windows.HANDLE
 
 internal class WindowsDirectoryFdResource(
@@ -116,13 +114,7 @@ internal class WindowsDirectoryFdResource(
     }
 
     override fun setTimestamp(atimeNanoseconds: Long?, mtimeNanoseconds: Long?): Either<SetTimestampError, Unit> {
-        return channel.handle.setFileBasicInfo(
-            creationTime = null,
-            lastAccessTime = atimeNanoseconds?.let(StructTimespec::fromNanoseconds),
-            lastWriteTime = mtimeNanoseconds?.let(StructTimespec::fromNanoseconds),
-            changeTime = mtimeNanoseconds?.let(StructTimespec::fromNanoseconds),
-            fileAttributes = null,
-        )
+        return channel.handle.setFileTimestamps(atimeNanoseconds, mtimeNanoseconds)
     }
 
     override fun setFdFlags(flags: Fdflags): Either<SetFdFlagsError, Unit> {

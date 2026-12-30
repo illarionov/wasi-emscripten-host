@@ -80,6 +80,17 @@ typedef struct _FILE_DISPOSITION_INFORMATION_EX {
   ULONG Flags;
 } FILE_DISPOSITION_INFORMATION_EX, *PFILE_DISPOSITION_INFORMATION_EX;
 
+// MinGW's FILE_RENAME_INFO only exposes ReplaceIfExists. FileRenameInfoEx uses the Flags member.
+typedef struct _FILE_RENAME_INFO_EX {
+  union {
+    BOOLEAN ReplaceIfExists;
+    DWORD Flags;
+  };
+  HANDLE RootDirectory;
+  DWORD FileNameLength;
+  WCHAR FileName[1];
+} FILE_RENAME_INFO_EX;
+
 BOOL GetFileInformationByHandleEx(
   HANDLE hFile,
   int FileInformationClass,

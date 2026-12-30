@@ -34,10 +34,8 @@ import at.released.weh.filesystem.error.TextFileBusy
 import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.op.settimestamp.SetTimestamp
-import at.released.weh.filesystem.op.stat.StructTimespec
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess.READ_WRITE
-import at.released.weh.filesystem.windows.win32api.ext.fromNanoseconds
-import at.released.weh.filesystem.windows.win32api.fileinfo.setFileBasicInfo
+import at.released.weh.filesystem.windows.win32api.fileinfo.setFileTimestamps
 
 internal class WindowsSetTimestamp(
     private val pathResolver: WindowsPathResolver,
@@ -51,13 +49,7 @@ internal class WindowsSetTimestamp(
         access = READ_WRITE,
         errorMapper = { it.toSetTimestampError() },
     ) { handle ->
-        handle.setFileBasicInfo(
-            creationTime = null,
-            lastAccessTime = input.atimeNanoseconds?.let(StructTimespec::fromNanoseconds),
-            lastWriteTime = input.mtimeNanoseconds?.let(StructTimespec::fromNanoseconds),
-            changeTime = input.mtimeNanoseconds?.let(StructTimespec::fromNanoseconds),
-            fileAttributes = null,
-        )
+        handle.setFileTimestamps(input.atimeNanoseconds, input.mtimeNanoseconds)
     }
 }
 
