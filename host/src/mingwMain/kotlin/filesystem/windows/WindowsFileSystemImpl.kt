@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.windows
 
 import arrow.core.Either
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.FileSystem
 import at.released.weh.filesystem.FileSystemInterceptor
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
@@ -56,6 +57,7 @@ import at.released.weh.host.clock.MonotonicClock
 
 internal class WindowsFileSystemImpl(
     interceptors: List<FileSystemInterceptor>,
+    logger: Logger,
     stdio: StandardInputOutput,
     isRootAccessAllowed: Boolean,
     currentWorkingDirectory: CurrentWorkingDirectoryConfig,
@@ -82,7 +84,7 @@ internal class WindowsFileSystemImpl(
         FadviseFd to WindowsFadviseFd(fsState),
         FallocateFd to WindowsFallocate(fsState),
         FdAttributes to WindowsFdAttributes(fsState),
-        Fdrenumber to WindowsFdrenumber(fsState),
+        Fdrenumber to fsState.createFdrenumberHandler(logger),
         GetCurrentWorkingDirectory to WindowsGetCurrentWorkingDirectory(fsState.pathResolver),
         Hardlink to WindowsHardlink(fsState.pathResolver),
         Mkdir to WindowsMkdir(fsState.pathResolver),

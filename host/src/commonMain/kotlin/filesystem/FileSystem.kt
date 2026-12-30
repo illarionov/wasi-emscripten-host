@@ -7,6 +7,7 @@
 package at.released.weh.filesystem
 
 import arrow.core.Either
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.dsl.FileSystemCommonConfig
 import at.released.weh.filesystem.dsl.FileSystemConfigBlock
@@ -19,10 +20,17 @@ import at.released.weh.filesystem.preopened.PreopenedDirectory
 public fun <E : FileSystemEngineConfig> FileSystem(
     engine: FileSystemEngine<E>,
     block: FileSystemConfigBlock<E>.() -> Unit = {},
+): FileSystem = FileSystem(engine, Logger, block)
+
+internal fun <E : FileSystemEngineConfig> FileSystem(
+    engine: FileSystemEngine<E>,
+    logger: Logger,
+    block: FileSystemConfigBlock<E>.() -> Unit,
 ): FileSystem {
     val config = FileSystemConfigBlock<E>().apply(block)
     val stdioConfig = StandardInputOutputConfigBlock().apply(config.stdioConfig)
     val commonConfig = object : FileSystemCommonConfig {
+        override val logger: Logger = logger
         override val interceptors: List<FileSystemInterceptor> = config.interceptors
         override val stdioConfig: StandardInputOutputConfigBlock = stdioConfig
         override val unrestricted: Boolean = config.unrestricted

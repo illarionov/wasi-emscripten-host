@@ -8,9 +8,12 @@ package at.released.weh.filesystem.internal.fdresource.stdio
 
 import arrow.core.right
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.isEqualTo
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.dsl.FileSystemEngineConfig
+import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_STDERR_FD
 import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_STDIN_FD
 import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_STDOUT_FD
 import at.released.weh.filesystem.model.FileSystemErrno.BADF
@@ -24,9 +27,46 @@ import at.released.weh.filesystem.stdio.StdioSource
 import at.released.weh.filesystem.test.fixtures.stdio.TestSinkProvider
 import at.released.weh.filesystem.test.fixtures.stdio.TestSourceProvider
 import at.released.weh.filesystem.testutil.DefaultTestFileSystem
+import at.released.weh.host.EmbedderHost
 import kotlin.test.Test
 
 class StdioLifetimeTest {
+    @Test
+    fun renumbering_should_log_a_close_failure_and_keep_the_replacement() {
+        val warnings = mutableListOf<String>()
+        val output = TestSinkProvider()
+        val errorOutput = TestSinkProvider()
+        val failingSink = object : StdioSink by errorOutput.sink {
+            override fun close() = error("Failed to close stderr")
+        }
+        EmbedderHost {
+            logger = object : Logger by Logger {
+                override fun withTag(tag: String): Logger = this
+                override fun w(throwable: Throwable?, message: () -> String) {
+                    warnings += message()
+                }
+            }
+            stdout = output
+            stderr = StdioSink.Provider { failingSink }
+            fileSystem { currentWorkingDirectoryConfig = CurrentWorkingDirectoryConfig.Inactive }
+        }.use { host ->
+            val fs = host.fileSystem
+            val buffer = FileSystemByteBuffer(byteArrayOf(65))
+            val writeToStderr = WriteFd(WASI_STDERR_FD, listOf(buffer))
+            assertThat(fs.execute(WriteFd, writeToStderr)).isEqualTo(1UL.right())
+
+            // Closing stderr fails after stdout has already replaced it.
+            assertThat(fs.execute(Fdrenumber, Fdrenumber(WASI_STDOUT_FD, WASI_STDERR_FD))).isEqualTo(Unit.right())
+            assertThat(warnings.single()).contains("fd_renumber", "fd $WASI_STDERR_FD", "Failed to close stderr")
+
+            // The new descriptor writes to stdout and the old descriptor is free.
+            assertThat(fs.execute(WriteFd, writeToStderr)).isEqualTo(1UL.right())
+            val error = fs.execute(Fdrenumber, Fdrenumber(WASI_STDERR_FD, WASI_STDOUT_FD)).leftOrNull()
+            assertThat(error?.errno).isEqualTo(BADF)
+        }
+        assertThat(output.readContent()).isEqualTo("A")
+    }
+
     @Test
     fun closing_stdin_keeps_stdout_available_for_its_first_write() {
         val output = TestSinkProvider()
