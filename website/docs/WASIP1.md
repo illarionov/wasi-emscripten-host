@@ -78,6 +78,8 @@ WEH is tested against the [WASI Testsuite] with some platform-specific exception
   Clues include which characters file names can contain, length limits, case
   and Unicode handling, directory order, timestamp precision, error codes
   and how symbolic links and hard links behave.
+* **Host inode numbers.** File metadata and directory listings can expose
+  the host's actual inode numbers to the guest.
 * **Path isolation.** How WEH enforces [WASI path sandboxing] depends on the
   target. [Linux Native](#linux-shared-directories) uses kernel checks during
   path resolution. On platforms where WEH resolves symbolic links in several
@@ -197,6 +199,10 @@ for the file are closed.
 
 #### Other NIO limitations
 
+* **File identity.** If the NIO provider does not expose Unix inode numbers,
+  WEH generates them. Different files can then share an inode number. If
+  the provider also lacks a stable file key, renaming a file can change its
+  inode number, and hard links to the same file can report different numbers.
 * **Timestamp precision.** Precision varies by operating system and file
   system, even on the same JDK. If you support JDKs earlier than 26, test
   timestamp updates on symbolic links. Some older Unix JDKs truncated
