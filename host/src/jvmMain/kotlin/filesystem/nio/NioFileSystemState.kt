@@ -9,7 +9,7 @@ package at.released.weh.filesystem.nio
 import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.left
-import arrow.core.right
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FileSystemOperationError
@@ -20,6 +20,7 @@ import at.released.weh.filesystem.fdresource.NioFdResource
 import at.released.weh.filesystem.internal.FileDescriptorTable
 import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_FIRST_PREOPEN_FD
 import at.released.weh.filesystem.internal.fdresource.FdResource
+import at.released.weh.filesystem.internal.fdresource.FdrenumberHandler
 import at.released.weh.filesystem.internal.fdresource.StdioFileFdResource.Companion.toFileDescriptorMap
 import at.released.weh.filesystem.internal.getDefaultPath
 import at.released.weh.filesystem.model.BaseDirectory
@@ -33,7 +34,6 @@ import at.released.weh.filesystem.preopened.PreopenedDirectory
 import at.released.weh.filesystem.stdio.StandardInputOutput
 import java.io.IOException
 import java.nio.file.FileSystems
-import java.util.concurrent.locks.Lock
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import java.nio.file.FileSystem as NioFileSystem
@@ -44,7 +44,7 @@ internal class NioFileSystemState private constructor(
     currentDirectoryFd: FileDescriptor,
     val javaFs: NioFileSystem = FileSystems.getDefault(),
 ) : AutoCloseable {
-    val fdsLock: Lock = ReentrantLock()
+    val fdsLock = ReentrantLock()
     private val fileDescriptors: FileDescriptorTable<FdResource> = FileDescriptorTable(preopenedDescriptors)
     val pathResolver: JvmPathResolver = JvmPathResolver(javaFs, currentDirectoryFd, this)
 
@@ -94,26 +94,8 @@ internal class NioFileSystemState private constructor(
         }
     }
 
-    @Suppress("ReturnCount")
-    fun renumber(
-        @IntFileDescriptor fromFd: FileDescriptor,
-        @IntFileDescriptor toFd: FileDescriptor,
-    ): Either<BadFileDescriptor, Unit> {
-        val toResource: FdResource?
-        fdsLock.withLock {
-            val fromResource = fileDescriptors[fromFd] ?: return BadFileDescriptor("Incorrect fromFd").left()
-            if (fromFd == toFd) {
-                return Unit.right()
-            }
-            toResource = fileDescriptors[toFd] ?: return BadFileDescriptor("Incorrect toFd").left()
-
-            fileDescriptors.release(fromFd).onLeft { error("Unexpected error `$it`") }
-            fileDescriptors.release(toFd).onLeft { error("Unexpected error `$it`") }
-            fileDescriptors[toFd] = fromResource
-        }
-        toResource?.close()?.onLeft { /* ignore */ }
-        return Unit.right()
-    }
+    fun createFdrenumberHandler(logger: Logger): FdrenumberHandler =
+        FdrenumberHandler(fileDescriptors, fdsLock, logger)
 
     inline fun <E : FileSystemOperationError, R : Any> executeWithResource(
         fd: FileDescriptor,

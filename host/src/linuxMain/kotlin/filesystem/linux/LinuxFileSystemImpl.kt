@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.linux
 
 import arrow.core.Either
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.FileSystem
 import at.released.weh.filesystem.FileSystemInterceptor
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
@@ -54,6 +55,7 @@ import at.released.weh.filesystem.stdio.StandardInputOutput
 
 internal class LinuxFileSystemImpl(
     interceptors: List<FileSystemInterceptor>,
+    logger: Logger,
     stdio: StandardInputOutput,
     isRootAccessAllowed: Boolean,
     currentWorkingDirectory: CurrentWorkingDirectoryConfig,
@@ -78,7 +80,7 @@ internal class LinuxFileSystemImpl(
         FadviseFd to LinuxFadviseFd(fsState),
         FallocateFd to LinuxFallocate(fsState),
         FdAttributes to LinuxFdAttributes(fsState),
-        Fdrenumber to LinuxFdrenumber(fsState),
+        Fdrenumber to fsState.createFdrenumberHandler(logger),
         GetCurrentWorkingDirectory to LinuxGetCurrentWorkingDirectory(fsState.baseDirectoryResolver),
         Hardlink to LinuxHardlink(fsState.pathResolver),
         Mkdir to LinuxMkdir(fsState.pathResolver),

@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.nio
 
 import arrow.core.Either
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.FileSystem
 import at.released.weh.filesystem.FileSystemInterceptor
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
@@ -57,6 +58,7 @@ import kotlin.concurrent.withLock
 internal class NioFileSystemImpl(
     config: NioFileSystemConfig,
     interceptors: List<FileSystemInterceptor>,
+    logger: Logger,
     stdio: StandardInputOutput,
     isRootAccessAllowed: Boolean,
     currentWorkingDirectory: CurrentWorkingDirectoryConfig,
@@ -82,7 +84,7 @@ internal class NioFileSystemImpl(
         FadviseFd to NioFadviseFd(fsState),
         FallocateFd to NioFallocate(fsState),
         FdAttributes to NioFdAttributes(fsState),
-        Fdrenumber to NioFdrenumber(fsState),
+        Fdrenumber to fsState.createFdrenumberHandler(logger),
         GetCurrentWorkingDirectory to NioGetCurrentWorkingDirectory(
             fsState.pathResolver,
             NioPathConverter(config.nioFileSystem),

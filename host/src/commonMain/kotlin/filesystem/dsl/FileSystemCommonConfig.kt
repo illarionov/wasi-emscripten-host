@@ -7,11 +7,13 @@
 package at.released.weh.filesystem.dsl
 
 import at.released.weh.common.api.InternalWasiEmscriptenHostApi
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.FileSystemInterceptor
 import at.released.weh.filesystem.preopened.PreopenedDirectory
 
 @InternalWasiEmscriptenHostApi
 public interface FileSystemCommonConfig {
+    public val logger: Logger
     public val interceptors: List<FileSystemInterceptor>
     public val stdioConfig: StandardInputOutputConfigBlock
     public val unrestricted: Boolean

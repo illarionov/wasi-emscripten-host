@@ -32,6 +32,7 @@ public object AppleFileSystem : FileSystemEngine<Nothing> {
 
         return AppleFileSystemImpl(
             interceptors = commonConfig.interceptors,
+            logger = commonConfig.logger,
             stdio = stdio,
             currentWorkingDirectory = commonConfig.currentWorkingDirectory,
             preopenedDirectories = commonConfig.preopenedDirectories,

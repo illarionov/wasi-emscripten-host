@@ -35,10 +35,11 @@ private fun <E : FileSystemEngineConfig> EmbedderHostBuilder.createDefaultFileSy
 ): FileSystem {
     val builder: EmbedderHostBuilder = this
     val fileSystemConfig: FileSystemSimpleConfigBlock = builder.fileSystem()
-    return FileSystem(engine) {
+    val logger = builder.logger.withTag(fsLoggerTag)
+    return FileSystem(engine, logger) {
         engine(configureEngine)
         addInterceptor(GlobalLockFileSystemInterceptor())
-        addInterceptor(LoggingFileSystemInterceptor(builder.logger.withTag(fsLoggerTag)))
+        addInterceptor(LoggingFileSystemInterceptor(logger))
         stdio {
             stdinProvider = builder.stdin
             stdoutProvider = builder.stdout

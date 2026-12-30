@@ -9,13 +9,14 @@ package at.released.weh.filesystem.windows.fdresource
 import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.left
-import arrow.core.right
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.FileSystemOperationError
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.internal.FileDescriptorTable
 import at.released.weh.filesystem.internal.fdresource.FdResource
+import at.released.weh.filesystem.internal.fdresource.FdrenumberHandler
 import at.released.weh.filesystem.internal.getDefaultPath
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.IntFileDescriptor
@@ -67,26 +68,8 @@ internal class WindowsFileSystemState private constructor(
         return block(resource)
     }
 
-    @Suppress("ReturnCount")
-    fun renumber(
-        @IntFileDescriptor fromFd: FileDescriptor,
-        @IntFileDescriptor toFd: FileDescriptor,
-    ): Either<BadFileDescriptor, Unit> {
-        var toResource: FdResource? = null
-        fdsLock.withLock {
-            val fromResource = fileDescriptors[fromFd] ?: return BadFileDescriptor("Incorrect fromFd").left()
-            if (fromFd == toFd) {
-                return Unit.right()
-            }
-            toResource = fileDescriptors[toFd] ?: return return BadFileDescriptor("Incorrect toFd").left()
-
-            fileDescriptors.release(fromFd).onLeft { error("Unexpected error `$it`") }
-            fileDescriptors.release(toFd).onLeft { error("Unexpected error `$it`") }
-            fileDescriptors[toFd] = fromResource
-        }
-        toResource?.close()?.onLeft { /* ignore */ }
-        return Unit.right()
-    }
+    fun createFdrenumberHandler(logger: Logger): FdrenumberHandler =
+        FdrenumberHandler(fileDescriptors, fdsLock, logger)
 
     override fun close() {
         val fdResources: List<FdResource> = fdsLock.withLock {

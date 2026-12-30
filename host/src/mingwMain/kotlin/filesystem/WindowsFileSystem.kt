@@ -53,6 +53,7 @@ public object WindowsFileSystem : FileSystemEngine<Nothing> {
 
         return WindowsFileSystemImpl(
             interceptors = commonConfig.interceptors,
+            logger = commonConfig.logger,
             stdio = stdio,
             isRootAccessAllowed = commonConfig.unrestricted,
             currentWorkingDirectory = commonConfig.currentWorkingDirectory,

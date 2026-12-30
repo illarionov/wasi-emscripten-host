@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.apple
 
 import arrow.core.Either
+import at.released.weh.common.api.Logger
 import at.released.weh.filesystem.FileSystem
 import at.released.weh.filesystem.FileSystemInterceptor
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
@@ -53,6 +54,7 @@ import at.released.weh.filesystem.stdio.StandardInputOutput
 
 internal class AppleFileSystemImpl(
     interceptors: List<FileSystemInterceptor>,
+    logger: Logger,
     stdio: StandardInputOutput,
     currentWorkingDirectory: CurrentWorkingDirectoryConfig,
     preopenedDirectories: List<PreopenedDirectory>,
@@ -77,7 +79,7 @@ internal class AppleFileSystemImpl(
         FadviseFd to AppleFadviseFd(fsState),
         FallocateFd to AppleFallocate(fsState),
         FdAttributes to AppleFdAttributes(fsState),
-        Fdrenumber to AppleFdrenumber(fsState),
+        Fdrenumber to fsState.createFdrenumberHandler(logger),
         GetCurrentWorkingDirectory to AppleGetCurrentWorkingDirectory(fsState.baseDirectoryResolver),
         Hardlink to AppleHardlink(fsState.fsExecutor),
         Mkdir to AppleMkdir(fsState.fsExecutor),

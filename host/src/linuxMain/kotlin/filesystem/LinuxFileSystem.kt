@@ -32,6 +32,7 @@ public object LinuxFileSystem : FileSystemEngine<Nothing> {
 
         return LinuxFileSystemImpl(
             interceptors = commonConfig.interceptors,
+            logger = commonConfig.logger,
             stdio = stdio,
             isRootAccessAllowed = commonConfig.unrestricted,
             currentWorkingDirectory = commonConfig.currentWorkingDirectory,

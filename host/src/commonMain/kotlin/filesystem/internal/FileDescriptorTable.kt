@@ -83,6 +83,27 @@ internal class FileDescriptorTable<V : Any>(
         return fds.remove(fd)?.right() ?: BadFileDescriptor("Trying to remove already disposed file descriptor").left()
     }
 
+    /**
+     * Moves the resource at [fromFd] to [toFd] and returns the resource previously held at [toFd].
+     * Both descriptors must be open. Renumbering a descriptor to itself succeeds and returns null.
+     *
+     * The caller holds the table lock during the move and closes the displaced resource after releasing it.
+     */
+    fun renumber(
+        @IntFileDescriptor fromFd: FileDescriptor,
+        @IntFileDescriptor toFd: FileDescriptor,
+    ): Either<BadFileDescriptor, V?> {
+        val source = fds[fromFd] ?: return BadFileDescriptor("Incorrect fromFd").left()
+        return if (fromFd == toFd) {
+            null.right()
+        } else {
+            val displaced = fds.remove(toFd) ?: return BadFileDescriptor("Incorrect toFd").left()
+            fds.remove(fromFd)
+            fds[toFd] = source
+            displaced.right()
+        }
+    }
+
     override fun iterator(): Iterator<V> = fds.values.iterator()
 
     fun drain(): List<V> {
