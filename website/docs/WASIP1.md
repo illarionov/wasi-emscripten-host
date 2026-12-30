@@ -167,21 +167,29 @@ WEH would still need a stable path for these operations.
 
 A successful `path_rename` moves the file atomically. On file systems that
 support replacement, you can write a temporary file in the same directory,
-close both files and rename the temporary file over the output. Readers
-opening the output see either the old file or the new one.
+close it and rename it over the output. Readers opening the output see
+either the old file or the new one.
 
 WEH requests [`ATOMIC_MOVE`]. If the file system cannot move the file
 atomically, for example across volumes, WEH returns `NOTSUP`. It never
-retries by copying and deleting the source. If the destination is already
-open in the same WEH file system, `path_rename` returns `PERM`. On Windows,
-replacing an existing empty directory can also return `NOTSUP`.
+retries by copying and deleting the source.
 
-**Finish metadata operations before deleting an open file.** After a
-successful `path_unlink_file`, the guest can still read and write through
-descriptors opened under the removed name. Unlike POSIX, WEH's NIO
-implementation returns `NOENT` for `fd_filestat_get` and
-`fd_filestat_set_times` on those descriptors, even if another hard link
-to the file exists.
+Whether the guest can replace an open file depends on the NIO provider.
+On Linux and macOS, the default provider normally lets the guest replace
+the output file while readers still have it open. On Windows, the same
+`path_rename` call can fail with `ACCES` or `IO`. If the guest must also run
+on Windows, close all descriptors for the output file before replacing it.
+
+The default Windows provider also cannot atomically replace an existing
+empty directory. In that case, `path_rename` returns `NOTSUP`.
+
+**Finish metadata operations before deleting or replacing an open file.**
+If `path_unlink_file` deletes a file or `path_rename` replaces it, the guest
+can still read and write through descriptors it opened under the removed
+name. Those descriptors still refer to the original file. However, WEH's
+NIO implementation returns `NOENT` for `fd_filestat_get` and
+`fd_filestat_set_times` on those descriptors, even if another hard link to
+the file exists.
 
 On Windows, deleting an open file can fail. Even if deletion succeeds,
 the name may remain unavailable for reuse until all open descriptors

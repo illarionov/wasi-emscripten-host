@@ -72,14 +72,16 @@ internal class NioFileSystemState private constructor(
     // Rename and unlink scan only open descriptors. For small tables this is cheap and avoids maintaining
     // a separate path index on every open and close. Revisit this if workloads frequently rename or
     // delete files while keeping hundreds of descriptors open.
-    fun isOpen(path: NioRealPath): Boolean = fileDescriptors.any { it is NioFdResource && it.path == path }
-
-    /** Updates every open descriptor under the moved directory, including independent opens of the same file. */
+    /**
+     * Updates open descriptors for the moved entry and its descendants. Descriptors for a replaced
+     * target lose their path so metadata operations cannot use the file now at that name.
+     */
     fun onRename(source: NioRealPath, target: NioRealPath) {
         for (resource in fileDescriptors) {
             val path = (resource as? NioFdResource)?.path ?: continue
-            if (path.nio.startsWith(source.nio)) {
-                resource.path = path.moveTo(source, target)
+            when {
+                path.nio.startsWith(source.nio) -> resource.path = path.moveTo(source, target)
+                path == target -> resource.path = null
             }
         }
     }

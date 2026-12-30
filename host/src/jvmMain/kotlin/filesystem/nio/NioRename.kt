@@ -15,7 +15,6 @@ import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.NotSupported
 import at.released.weh.filesystem.error.PathIsDirectory
-import at.released.weh.filesystem.error.PermissionDenied
 import at.released.weh.filesystem.error.RenameError
 import at.released.weh.filesystem.ext.Os
 import at.released.weh.filesystem.fdresource.nio.readBasicAttributes
@@ -47,10 +46,6 @@ internal class NioRename(
             path = input.newPath,
             baseDirectory = input.newBaseDirectory,
         ).withResolvePathErrorAsCommonError().bind()
-
-        if (fsState.isOpen(newPath)) {
-            raise(PermissionDenied("Can not rename to opened file or directory"))
-        }
 
         val source = oldPath.nio.readBasicAttributes(followSymlinks = false).getOrNull()
         if (oldPath == newPath && source != null) return@either

@@ -9,6 +9,7 @@ package at.released.weh.filesystem.op.rename
 import arrow.core.getOrElse
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isIn
 import assertk.assertions.isNotNull
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
 import at.released.weh.filesystem.model.BaseDirectory.DirectoryFd
@@ -47,7 +48,6 @@ import at.released.weh.test.filesystem.assertions.isDirectory
 import at.released.weh.test.filesystem.assertions.isExists
 import at.released.weh.test.filesystem.assertions.isNotExists
 import at.released.weh.test.filesystem.assertions.isRegularFile
-import at.released.weh.test.ignore.annotations.IgnoreJvm
 import at.released.weh.test.ignore.annotations.IgnoreMingw
 import at.released.weh.test.ignore.annotations.dynamic.DynamicIgnoreTarget.JVM_ON_WINDOWS
 import at.released.weh.test.ignore.annotations.dynamic.DynamicIgnoreTarget.MINGW
@@ -150,13 +150,16 @@ class RenameTest : BaseFileSystemIntegrationTest() {
         createTestFileSystem().use { fs ->
             val fd = fs.execute(Open, Open(file, base, OpenFileFlag.O_RDONLY, 0)).getOrElse { fail(it.message) }
             fs.execute(Hardlink, Hardlink(base, file, base, other, false)).getOrElse { fail(it.message) }
+            val otherFd = fs.execute(Open, Open(other, base, OpenFileFlag.O_RDONLY, 0)).getOrElse { fail(it.message) }
             fs.execute(Rename, Rename(base, file, base, other)).getOrElse { fail(it.message) }
 
-            // Both names already refer to the same file, so rename must leave both in place.
+            // Both names already refer to the same file, so rename keeps the names and their descriptors usable.
             assertThat(original).isRegularFile()
             assertThat(tempFolder.path("other")).isRegularFile()
+            assertThat(fs.execute(StatFd, StatFd(otherFd)).getOrElse { fail(it.message) }.size).isEqualTo(6L)
 
             // Removing the other link must leave the original name and its descriptor usable.
+            fs.execute(CloseFd, CloseFd(otherFd)).getOrElse { fail(it.message) }
             fs.execute(UnlinkFile, UnlinkFile(other, base)).getOrElse { fail(it.message) }
             assertThat(tempFolder.readFileContentToString("file")).isEqualTo("inside")
             assertThat(fs.execute(StatFd, StatFd(fd)).getOrElse { fail(it.message) }.size).isEqualTo(6L)
@@ -204,23 +207,20 @@ class RenameTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    public fun rename_file_to_itself_should_do_nothing() {
-        val testFilePath = tempFolder.createTestFile(TEST_FILE_NAME, TEST_CONTENT)
+    fun renaming_an_open_file_to_itself_should_preserve_the_file() {
+        val path = tempFolder.createTestFile(TEST_FILE_NAME, TEST_CONTENT).name.toVirtualPath()
+        val base = tempFolderDirectoryFd
+        createTestFileSystem().use { fs ->
+            val fd = fs.execute(Open, Open(path, base, OpenFileFlag.O_RDONLY, 0)).getOrElse { fail(it.message) }
+            val before = fs.execute(StatFd, StatFd(fd)).getOrElse { fail(it.message) }
+            fs.execute(Rename, Rename(base, path, base, path)).getOrElse { fail(it.message) }
+            val after = fs.execute(StatFd, StatFd(fd)).getOrElse { fail(it.message) }
 
-        createTestFileSystem().use { fileSystem ->
-            fileSystem.execute(
-                Rename,
-                Rename(
-                    tempFolderDirectoryFd,
-                    testFilePath.name.toVirtualPath(),
-                    tempFolderDirectoryFd,
-                    testFilePath.name.toVirtualPath(),
-                ),
-            ).onLeft { fail("Can not rename file: $it") }
+            // The open descriptor must still expose the original metadata.
+            assertThat(after).isEqualTo(before)
         }
 
-        // XXX: need check that last modified is not changing
-        assertThat(testFilePath).isExists()
+        assertThat(tempFolder.readFileContentToString(TEST_FILE_NAME)).isEqualTo(TEST_CONTENT)
     }
 
     @Test
@@ -306,11 +306,11 @@ class RenameTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreJvm
-    @IgnoreMingw
-    public fun overwritten_opened_file_should_be_readable() {
+    @IgnoreMingw // The native Windows backend can refuse to replace an open file.
+    fun replacing_an_open_file_should_keep_the_old_descriptor_readable() {
         val srcFile = tempFolder.createTestFile()
-        val dstFile = tempFolder.createTestFile("dstfile.txt", "dstContent")
+        val oldContent = "dstContent"
+        val dstFile = tempFolder.createTestFile("dstfile.txt", oldContent)
 
         createTestFileSystem().use { fileSystem ->
             fileSystem.execute(
@@ -322,7 +322,7 @@ class RenameTest : BaseFileSystemIntegrationTest() {
                 Open(dstFile.name.toVirtualPath(), tempFolderDirectoryFd, OpenFileFlag.O_RDONLY, FD_APPEND),
             ).getOrElse { fail("Can not open destination file") }
 
-            fileSystem.execute(
+            val result = fileSystem.execute(
                 Rename,
                 Rename(
                     tempFolderDirectoryFd,
@@ -330,18 +330,27 @@ class RenameTest : BaseFileSystemIntegrationTest() {
                     tempFolderDirectoryFd,
                     dstFile.name.toVirtualPath(),
                 ),
-            ).onLeft { fail("Can not rename file: $it") }
+            )
+            if (result.isLeft() && JVM_ON_WINDOWS.isCurrentSystem()) {
+                // Windows can refuse to replace a file while another handle is open.
+                assertThat(result.leftOrNull()?.errno).isIn(FileSystemErrno.ACCES, FileSystemErrno.IO)
+                assertThat(tempFolder.readFileContentToString(srcFile.name)).isEqualTo(TEST_CONTENT)
+                assertThat(tempFolder.readFileContentToString(dstFile.name)).isEqualTo(oldContent)
+            } else {
+                result.onLeft { fail("Can not rename file: $it") }
+                assertThat(srcFile).isNotExists()
+                assertThat(tempFolder.readFileContentToString(dstFile.name)).isEqualTo(TEST_CONTENT)
+            }
 
-            @Suppress("MagicNumber")
-            val bbuf = FileSystemByteBuffer(ByteArray(100))
+            val bbuf = FileSystemByteBuffer(ByteArray(oldContent.encodeToByteArray().size))
 
             val readBytes: ULong = fileSystem.execute(
                 ReadFd,
                 ReadFd(openedDstFile, listOf(bbuf), ReadWriteStrategy.CurrentPosition),
             ).getOrElse { fail("Can not read renamed file: $it") }
 
-            assertThat(srcFile).isNotExists()
-            assertThat(readBytes.toInt()).isEqualTo("dstContent".encodeToByteArray().size)
+            // The original descriptor still reads the old bytes.
+            assertThat(bbuf.array.decodeToString(endIndex = readBytes.toInt())).isEqualTo(oldContent)
 
             val fdAttributes = fileSystem.execute(
                 FdAttributes,
