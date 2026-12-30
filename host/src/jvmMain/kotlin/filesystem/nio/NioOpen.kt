@@ -16,6 +16,7 @@ import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.error.PathIsDirectory
+import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.ext.fileModeAsFileAttributesIfSupported
 import at.released.weh.filesystem.ext.filetype
 import at.released.weh.filesystem.fdresource.NioDirectoryFdResource
@@ -40,7 +41,6 @@ import at.released.weh.filesystem.op.opencreate.OpenFileFlags
 import at.released.weh.filesystem.op.opencreate.OpenFileFlagsType
 import at.released.weh.filesystem.path.real.nio.NioRealPath
 import at.released.weh.filesystem.path.toOpenError
-import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import java.nio.file.LinkOption
 import java.nio.file.OpenOption
 import java.nio.file.StandardOpenOption
@@ -69,14 +69,16 @@ internal class NioOpen(
             path.nio.fileSystem.fileModeAsFileAttributesIfSupported(it)
         } ?: emptyArray()
 
-        val isDirectoryRequested = input.path.isDirectoryRequest()
+        val isDirectoryRequested = input.path.isNioDirectoryRequest()
         checkOpenFlags(input.openFlags, input.rights, isDirectoryRequested).bind()
 
         val base = fsState.pathResolver.getBaseDirectory(input.baseDirectory).mapLeft { it.toOpenError() }.bind()
         val baseDirectoryRights = if (input.baseDirectory is DirectoryFd) base.rights else DIRECTORY_BASE_RIGHTS_BLOCK
 
-        // The file type belongs to the descriptor and remains available after unlink.
         val attributes = path.nio.readBasicAttributes(nativeFollowSymlinks).getOrNull()
+        if (fsState.pathResolver.isRestrictedRedirect(attributes)) {
+            raise(TooManySymbolicLinks("Cannot open a reparse point"))
+        }
         if (attributes?.isDirectory == true) {
             checkDirectoryOpenFlags(input.openFlags)
             return fsState.addResource {

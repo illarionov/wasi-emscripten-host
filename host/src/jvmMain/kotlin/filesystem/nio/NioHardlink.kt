@@ -29,6 +29,7 @@ import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystemException
 import java.nio.file.FileSystemLoopException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Paths
 import kotlin.io.path.isDirectory
@@ -84,7 +85,7 @@ private fun createHardlink(
             is FileSystemLoopException -> TooManySymbolicLinks("Too many symbolic links")
             is FileSystemException -> {
                 val otherFile = throwable.otherFile
-                if (otherFile != null && Paths.get(otherFile).isDirectory()) {
+                if (otherFile != null && Paths.get(otherFile).isDirectory(NOFOLLOW_LINKS)) {
                     PermissionDenied("Can not create hardlink to directory")
                 } else {
                     IoError("Filesystem exception `${throwable.message}`")

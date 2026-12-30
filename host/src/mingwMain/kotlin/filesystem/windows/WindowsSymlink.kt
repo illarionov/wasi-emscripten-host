@@ -16,13 +16,11 @@ import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.op.symlink.Symlink
 import at.released.weh.filesystem.path.PathError
+import at.released.weh.filesystem.path.real.windows.WindowsPathConverter
 import at.released.weh.filesystem.path.real.windows.WindowsPathConverter.normalizeVirtualPathSlashes
-import at.released.weh.filesystem.path.real.windows.WindowsPathConverter.normalizeWindowsSlashes
 import at.released.weh.filesystem.path.real.windows.WindowsPathType.RELATIVE
-import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.path.toResolveRelativePathErrors
 import at.released.weh.filesystem.path.virtual.VirtualPath
-import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isAbsolute
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess.READ_ONLY
 import at.released.weh.filesystem.windows.win32api.SymlinkType
 import at.released.weh.filesystem.windows.win32api.SymlinkType.SYMLINK_TO_DIRECTORY
@@ -34,10 +32,12 @@ internal class WindowsSymlink(
     private val pathResolver: WindowsPathResolver,
 ) : FileSystemOperationHandler<Symlink, SymlinkError, Unit> {
     override fun invoke(input: Symlink): Either<SymlinkError, Unit> = either {
-        validateSymlinkTarget(input.oldPath, input.allowAbsoluteOldPath).bind()
-        val oldRealPath = WindowsRealPath.create(normalizeWindowsSlashes(input.oldPath.toString()))
+        val oldRealPath = WindowsPathConverter.fromVirtualPath(input.oldPath, normalize = false)
             .mapLeft { it.toResolveRelativePathErrors() }
             .bind()
+        if (!input.allowAbsoluteOldPath && oldRealPath.type != RELATIVE) {
+            raise(InvalidArgument("Link destination should be relative"))
+        }
         val newRealPath = pathResolver.getWindowsPath(input.newPathBaseDirectory, input.newPath).bind()
         val lookupPath = if (oldRealPath.type == RELATIVE) {
             input.relativeTargetPath().mapLeft { it.toResolveRelativePathErrors() }.bind()
@@ -50,15 +50,6 @@ internal class WindowsSymlink(
             newRealPath,
             getSymlinkType(input.newPathBaseDirectory, lookupPath),
         )
-    }
-
-    private fun validateSymlinkTarget(
-        target: VirtualPath,
-        allowAbsolutePaths: Boolean,
-    ): Either<SymlinkError, Unit> = either {
-        if (!allowAbsolutePaths && target.isAbsolute()) {
-            raise(InvalidArgument("link destination should be relative"))
-        }
     }
 
     /** Builds the lookup path relative to the base directory, preserving the target stored in the link. */

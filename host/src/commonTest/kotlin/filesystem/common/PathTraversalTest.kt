@@ -145,7 +145,6 @@ class PathTraversalTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreMingw // Windows still skips the final symlink check with a trailing slash.
     fun trailing_slash_must_not_bypass_the_root_boundary() {
         restrictedFileSystem {
             createTestDirectory("root/dir")
@@ -190,7 +189,6 @@ class PathTraversalTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreMingw // WindowsSymlink validates the destination lexically without resolving its parent link.
     fun symlink_rejects_an_outside_parent() {
         restrictedFileSystem().use { fs ->
             val newPath = "outside-dir-link/new".toVirtualPath()
@@ -229,7 +227,6 @@ class PathTraversalTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreMingw // WindowsHardlink validates the destination lexically without resolving its parent link.
     fun hardlink_rejects_an_outside_destination() {
         restrictedFileSystem {
             createTestSymlink("file", "root/inside-file-link", SYMLINK_TO_FILE)

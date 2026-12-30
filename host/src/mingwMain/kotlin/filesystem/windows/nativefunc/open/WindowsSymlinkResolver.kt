@@ -7,20 +7,23 @@
 package at.released.weh.filesystem.windows.nativefunc.open
 
 import arrow.core.Either
+import arrow.core.left
 import arrow.core.raise.either
 import arrow.core.right
 import at.released.weh.filesystem.error.CloseError
+import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.NotCapable
+import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.SymlinkResolver
 import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent
 import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent.Directory
-import at.released.weh.filesystem.path.real.windows.WindowsPathConverter.normalizeWindowsSlashes
 import at.released.weh.filesystem.path.real.windows.nt.WindowsNtRelativePath
 import at.released.weh.filesystem.path.toOpenError
 import at.released.weh.filesystem.path.virtual.VirtualPath
+import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import at.released.weh.filesystem.path.withPathErrorAsCommonError
 import at.released.weh.filesystem.windows.nativefunc.windowsReadLink
 import at.released.weh.filesystem.windows.path.ResolverPath
@@ -31,6 +34,7 @@ import at.released.weh.filesystem.windows.win32api.createfile.NtPath
 import at.released.weh.filesystem.windows.win32api.createfile.toOpenError
 import at.released.weh.filesystem.windows.win32api.createfile.windowsNtCreateFile
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
+import platform.windows.DELETE
 import platform.windows.FILE_ATTRIBUTE_DIRECTORY
 import platform.windows.FILE_ATTRIBUTE_NORMAL
 import platform.windows.FILE_DIRECTORY_FILE
@@ -89,7 +93,12 @@ internal class WindowsSymlinkResolver(
     private val createDisposition: Int = FILE_OPEN,
     private val createOptions: Int = FILE_RANDOM_ACCESS or FILE_SYNCHRONOUS_IO_ALERT,
 ) {
-    private val followBasenameSymlink = createOptions and FILE_OPEN_REPARSE_POINT == 0
+    private val trailingSlash = path.isDirectoryRequest()
+
+    // A trailing separator requires traversal. Rename and unlink must never act on the link's target.
+    private val followBasenameSymlink = createOptions and FILE_OPEN_REPARSE_POINT == 0 ||
+            (trailingSlash && desiredAccess and DELETE == 0)
+    private val finalOptions = if (trailingSlash) createOptions or FILE_DIRECTORY_FILE else createOptions
     private val resolver: SymlinkResolver<HANDLE> = SymlinkResolver(
         base = Directory(base),
         path = path,
@@ -111,7 +120,7 @@ internal class WindowsSymlinkResolver(
     ): Either<OpenError, Subcomponent<HANDLE>> = either {
         val ntPath = NtPath.Relative(
             base.handle,
-            component.toNtRelativePath().bind(),
+            component.removeSuffix("/").toNtRelativePath().bind(),
         )
         val newHandle: HANDLE = if (!isBasename) {
             windowsNtCreateFile(
@@ -128,13 +137,13 @@ internal class WindowsSymlinkResolver(
                 desiredAccess = desiredAccess,
                 fileAttributes = fileAttributes,
                 createDisposition = createDisposition,
-                createOptions = createOptions or FILE_OPEN_REPARSE_POINT,
+                createOptions = finalOptions or FILE_OPEN_REPARSE_POINT,
                 shareAccess = shareAccess,
             )
         }.mapLeft(NtCreateFileResult::toOpenError).bind()
 
         // For a no-follow lookup the caller reads the final entry directly, including the link target if needed.
-        if (isBasename && !followBasenameSymlink) {
+        if (isBasename && !followBasenameSymlink && !trailingSlash) {
             return@either Subcomponent.Other(newHandle)
         }
 
@@ -144,6 +153,17 @@ internal class WindowsSymlinkResolver(
             .bind()
 
         when {
+            attributes.isUnsupportedRedirect -> {
+                newHandle.close()
+                raise(NotCapable("Cannot traverse this reparse point"))
+            }
+
+            // With a trailing separator, unlink and rename require the entry itself to be a directory.
+            attributes.isSymlink && isBasename && !followBasenameSymlink -> {
+                newHandle.close()
+                raise(NotDirectory("The final entry is a symbolic link"))
+            }
+
             attributes.isSymlink -> {
                 val target = windowsReadLink(newHandle).onLeft { newHandle.close() }.bind()
                 Subcomponent.Symlink(newHandle, target)
@@ -160,9 +180,9 @@ internal class WindowsSymlinkResolver(
         return component.handle.close()
     }
 
-    private fun String.toNtRelativePath(): Either<OpenError, WindowsNtRelativePath> = if (this == ".") {
-        WindowsNtRelativePath.CURRENT.right()
-    } else {
-        WindowsNtRelativePath.create(normalizeWindowsSlashes(this)).withPathErrorAsCommonError()
+    private fun String.toNtRelativePath(): Either<OpenError, WindowsNtRelativePath> = when {
+        this == "." -> WindowsNtRelativePath.CURRENT.right()
+        '/' in this || '\\' in this -> InvalidArgument("Expected one Windows path component").left()
+        else -> WindowsNtRelativePath.create(this).withPathErrorAsCommonError()
     }
 }

@@ -164,6 +164,7 @@ internal class WindowsRename(
 
             val newPathAttributesHandle = windowsOpenForAttributeAccess(
                 path = newPath,
+                withRootAccess = pathResolver.withRootAccess,
                 followSymlinks = false,
                 access = READ_WRITE_DELETE,
             ).getOrElse {
@@ -191,6 +192,10 @@ internal class WindowsRename(
             return handle.getFileAttributeTagInfo()
                 .mapLeft(::statErrorToRenameError)
                 .flatMap { attrs ->
+                    // PathIsDirectoryEmptyW would follow a junction when inspecting the destination.
+                    if (!pathResolver.withRootAccess && attrs.isUnsupportedRedirect) {
+                        return@flatMap NotCapable("Cannot inspect a redirected directory").left()
+                    }
                     handle.getFinalPath()
                         .mapLeft(GetFinalPathError::toResolveRelativePathError)
                         .map { finalPath ->

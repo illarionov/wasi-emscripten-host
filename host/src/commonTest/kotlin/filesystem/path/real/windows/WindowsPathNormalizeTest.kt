@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,6 +12,7 @@ import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotNull
 import assertk.tableOf
 import at.released.weh.filesystem.path.PathError
+import at.released.weh.filesystem.test.fixtures.toVirtualPath
 import kotlin.test.Test
 
 class WindowsPathNormalizeTest {
@@ -175,25 +176,69 @@ class WindowsPathNormalizeTest {
     }
 
     @Test
-    fun normalizeWindowsPath_test_success_case__local_device_literal() {
-        // XXX this type of path should not be normalized?
-        tableOf("path", "expectedNormalized")
-            .row("""\\?\c:\Windows""", """\\?\c:\Windows""")
-            .row("""\\?\c:\Windows\..\..\""", """\\?\""")
-            .forAll { path, expectedNormalized ->
-                val normalized = normalizeWindowsPath(path).getOrNull()
-                assertThat(normalized).isEqualTo(expectedNormalized)
+    fun literal_and_root_device_paths_should_skip_dos_normalization() {
+        tableOf("path")
+            .row("""\\?\c:\Windows""")
+            .row("""\\?\c:\Windows\..\..\""")
+            .row("""\\?\c:\dir/file. """)
+            .row("""\\?\UNC\server\share\.\directory/""")
+            .row("""//?/c:\dir/file. """)
+            .row("//?")
+            .row("//.")
+            .forAll { path ->
+                // Host paths retain their original separators, dots and spaces.
+                val real = WindowsRealPath.create(path).getOrNull()
+                assertThat(real?.normalize()?.getOrNull()?.kString).isEqualTo(path)
+                assertThat(normalizeWindowsPath(path).getOrNull()).isEqualTo(path)
             }
     }
 
     @Test
-    fun normalizeWindowsPath_test_path_outsize_root__local_device_literal() {
-        // XXX this type of path should not be normalized?
+    fun guest_paths_should_reject_literal_and_root_device_prefixes() {
         tableOf("path")
-            .row("""\\?\c:\Windows\..\..\..\""")
+            .row("""\\?\C:\dir/file""")
+            .row("//?/C:/dir/file")
+            .row("""\\?""")
+            .row("//.")
             .forAll { path ->
-                val normalized = normalizeWindowsPath(path).leftOrNull()
-                assertThat(normalized).isNotNull().isInstanceOf<PathError.PathOutsideOfRootPath>()
+                val result = WindowsPathConverter.fromVirtualPath(path.toVirtualPath())
+                assertThat(result.leftOrNull()).isNotNull().isInstanceOf<PathError.InvalidPathFormat>()
+            }
+    }
+
+    @Test
+    fun guest_path_conversion_should_preserve_parent_references_in_symlink_targets() {
+        val path = "dir/../file".toVirtualPath()
+        val resolved = WindowsPathConverter.fromVirtualPath(path).getOrNull()
+        val target = WindowsPathConverter.fromVirtualPath(path, normalize = false).getOrNull()
+        assertThat(resolved?.kString).isEqualTo("file")
+        assertThat(target?.kString).isEqualTo("""dir\..\file""")
+    }
+
+    @Test
+    fun relative_lookup_should_split_both_separators_without_collapsing_parent_references() {
+        tableOf("path", "expected")
+            .row("""dir\link/..\file""", "dir/link/../file")
+            .row("""dir\link\""", "dir/link/")
+            .row("""..\outside""", "../outside")
+            .forAll { path, expected ->
+                val result = WindowsPathConverter.relativePathForLookup(path.toVirtualPath())
+                assertThat(result.getOrNull()?.toString()).isEqualTo(expected)
+            }
+    }
+
+    @Test
+    fun restricted_lookup_should_reject_windows_roots_before_splitting_components() {
+        tableOf("path")
+            .row("""\root""")
+            .row("""C:\file""")
+            .row("""C:file""")
+            .row("""\\server\share\file""")
+            .row("""\\?\C:\dir/file""")
+            .row("""\\.\C:\dir""")
+            .forAll { path ->
+                val result = WindowsPathConverter.relativePathForLookup(path.toVirtualPath())
+                assertThat(result.leftOrNull()).isNotNull().isInstanceOf<PathError.AbsolutePath>()
             }
     }
 }

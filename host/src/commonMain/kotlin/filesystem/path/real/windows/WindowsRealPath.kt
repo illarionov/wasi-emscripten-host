@@ -11,8 +11,6 @@ import arrow.core.flatMap
 import arrow.core.right
 import at.released.weh.filesystem.path.PathError
 import at.released.weh.filesystem.path.real.RealPath
-import at.released.weh.filesystem.path.real.windows.WindowsPathType.LOCAL_DEVICE_LITERAL
-import at.released.weh.filesystem.path.real.windows.WindowsPathType.ROOT_LOCAL_DEVICE
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.bytestring.encodeToByteString
 import kotlin.LazyThreadSafetyMode.PUBLICATION
@@ -42,24 +40,15 @@ internal class WindowsRealPath private constructor(
 
     override fun decodeToString(): Either<PathError.InvalidPathFormat, String> = kString.right()
 
-    internal fun isPathSeparator(char: Char): Boolean = when (type) {
-        LOCAL_DEVICE_LITERAL, ROOT_LOCAL_DEVICE -> char == '\\'
-        else -> char == '\\' || char == '/'
-    }
+    internal fun isPathSeparator(char: Char): Boolean = char == '\\' || (char == '/' && type.usesDosNormalization)
 
-    fun normalize(): Either<PathError, WindowsRealPath> = normalizeWindowsPath(kString).map(::WindowsRealPath)
+    fun normalize(): Either<PathError, WindowsRealPath> =
+        normalizeWindowsPath(kString, type = type).map(::WindowsRealPath)
 
-    fun append(
-        part: String,
-        normalizePath: Boolean = true,
-    ): Either<PathError, WindowsRealPath> {
-        return "$kString\\$part".let {
-            if (normalizePath) {
-                normalizeWindowsPath(it)
-            } else {
-                it.right()
-            }
-        }.flatMap { pathString -> create(pathString) }
+    /** Appends an already resolved Windows entry name without interpreting its characters. */
+    fun append(basename: String): WindowsRealPath {
+        val separator = if (isDirectoryRequest) "" else "\\"
+        return WindowsRealPath("$kString$separator$basename")
     }
 
     override fun equals(other: Any?): Boolean {

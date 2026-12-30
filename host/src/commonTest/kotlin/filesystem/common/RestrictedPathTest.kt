@@ -108,7 +108,6 @@ class RestrictedPathTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreMingw // WindowsStat uses restricted attribute lookup even with root access.
     fun unrestricted_access_can_follow_a_link_outside_the_working_directory() {
         val root = tempFolder.createTestDirectory("root")
         tempFolder.createTestFile("file", "outside")

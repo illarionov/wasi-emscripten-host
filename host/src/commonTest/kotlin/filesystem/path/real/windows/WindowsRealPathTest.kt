@@ -50,12 +50,16 @@ class WindowsRealPathTest {
     }
 
     @Test
-    fun append_success_case() {
+    fun relative_guest_paths_should_preserve_the_resolved_host_directory() {
         tableOf("path", "appendedPath", "resultPath")
             .row("""c:\""", """.\a\b\../\c""", """c:\a\c""")
+            .row("""\\?\c:\base""", """child/../file""", """\\?\c:\base\file""")
+            .row("""\\?\c:\""", "file", """\\?\c:\file""")
+            .row("""\\?\c:\base/dir. """, "nested/file", """\\?\c:\base/dir. \nested\file""")
+            .row("""\\?\c:\base\dir""", "../file", """\\?\c:\base\file""")
             .forAll { path, appended, expected ->
                 val winPath = WindowsRealPath.create(path)
-                    .flatMap { it.append(appended) }
+                    .flatMap { it.resolveRelativePath(appended) }
                     .getOrElse { fail("Can not create path `$path`") }
                 assertThat(winPath.kString).isEqualTo(expected)
             }

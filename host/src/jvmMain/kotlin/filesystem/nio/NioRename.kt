@@ -12,6 +12,7 @@ import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.DirectoryNotEmpty
 import at.released.weh.filesystem.error.Exists
 import at.released.weh.filesystem.error.IoError
+import at.released.weh.filesystem.error.NotCapable
 import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.NotSupported
 import at.released.weh.filesystem.error.PathIsDirectory
@@ -51,6 +52,10 @@ internal class NioRename(
         if (oldPath == newPath && source != null) return@either
 
         val target = newPath.nio.readBasicAttributes(followSymlinks = false).getOrNull()
+        // Checking whether the destination directory is empty would follow a junction.
+        if (fsState.pathResolver.isRestrictedRedirect(target)) {
+            raise(NotCapable("Cannot inspect a redirected directory"))
+        }
         if (source != null && target != null) {
             // Windows can remove the source name when replacing another hard link to the same file.
             // isSameFile follows symbolic links, so only compare regular files.
