@@ -42,6 +42,13 @@ internal fun getRequestedAtimeMtime(
 ): Either<Errno, AtimeMtimeRequest> {
     validateFstflags(fstflags).onLeft { return it.left() }
 
+    // A negative Long encodes an unsigned WASI timestamp outside the host's signed range.
+    val atimeOverflows = fstflags and ATIM == ATIM && atime < 0
+    val mtimeOverflows = fstflags and MTIM == MTIM && mtime < 0
+    if (atimeOverflows || mtimeOverflows) {
+        return Errno.OVERFLOW.left()
+    }
+
     val timeNow = if (fstflags and (ATIM_NOW or MTIM_NOW) != 0.toShort()) {
         clock.getCurrentTimeEpochNanoseconds()
     } else {
