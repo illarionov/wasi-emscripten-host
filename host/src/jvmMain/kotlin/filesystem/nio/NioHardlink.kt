@@ -15,7 +15,6 @@ import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NotSupported
 import at.released.weh.filesystem.error.PermissionDenied
-import at.released.weh.filesystem.error.ReadLinkError
 import at.released.weh.filesystem.error.SymlinkError
 import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.ext.Os
@@ -102,12 +101,8 @@ private fun copySymlink(
     oldSymlink: NioPath,
     newPath: NioPath,
 ): Either<HardlinkError, Unit> = either {
-    val target: NioPath = readSymbolicLink(oldSymlink)
-        .mapLeft { it.toHardlinkError() }
-        .bind()
+    val target = readSymbolicLink(oldSymlink).bind()
     createSymlink(newPath, target, true).mapLeft { it.toHardlinkError() }
 }
-
-private fun ReadLinkError.toHardlinkError(): HardlinkError = this as HardlinkError
 
 private fun SymlinkError.toHardlinkError(): HardlinkError = this as HardlinkError

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -14,6 +14,7 @@ import at.released.weh.filesystem.model.FileModeFlag.S_IRWXG
 import at.released.weh.filesystem.model.FileModeFlag.S_IRWXO
 import at.released.weh.filesystem.model.FileModeFlag.S_IRWXU
 import at.released.weh.filesystem.op.stat.StructStat
+import at.released.weh.filesystem.windows.nativefunc.windowsReadLink
 import at.released.weh.filesystem.windows.win32api.ext.get64bitInode
 import at.released.weh.filesystem.windows.win32api.fileinfo.filetype
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
@@ -34,6 +35,13 @@ internal fun windowsStatFd(
     val standardInfo = handle.getFileStandardInfo().bind()
     val tagInfo = handle.getFileAttributeTagInfo().bind()
 
+    // WASI reports the byte length of the path returned by readlink for the link itself.
+    val size = if (tagInfo.isSymlink) {
+        windowsReadLink(handle).bind().utf8SizeBytes.toLong()
+    } else {
+        standardInfo.endOfFile
+    }
+
     val blockSize: Long = if (deviceInfo.logicalBytesPerSector > 0UL) {
         deviceInfo.logicalBytesPerSector.toLong()
     } else {
@@ -49,7 +57,7 @@ internal fun windowsStatFd(
         usedId = 0L,
         groupId = 0L,
         specialFileDeviceId = 0,
-        size = standardInfo.endOfFile,
+        size = size,
         blockSize = blockSize,
         blocks = (standardInfo.allocationSize + blockSize - 1) / blockSize,
         accessTime = basicInfo.lastAccessTime,

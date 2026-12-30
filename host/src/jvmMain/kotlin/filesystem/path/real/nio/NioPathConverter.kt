@@ -7,7 +7,6 @@
 package at.released.weh.filesystem.path.real.nio
 
 import arrow.core.Either
-import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.ext.Os
@@ -19,6 +18,7 @@ import at.released.weh.filesystem.path.virtual.VirtualPath
 import java.nio.file.FileSystem
 import java.nio.file.FileSystems
 import java.nio.file.InvalidPathException
+import java.nio.file.Path
 
 internal class NioPathConverter(
     private val javaFs: FileSystem = FileSystems.getDefault(),
@@ -32,14 +32,14 @@ internal class NioPathConverter(
         }
     }
 
-    internal fun toVirtualPath(
-        path: NioRealPath,
-    ): Either<PathError, VirtualPath> {
-        val virtualPathString = normalizeSlashes(path.decodeToString().getOrElse { return it.left() })
-        return VirtualPath.create(virtualPathString).mapLeft { InvalidPathFormat(it.message) }
-    }
+    internal fun toVirtualPath(path: NioRealPath): Either<PathError, VirtualPath> = toVirtualPath(path.nio)
 
     internal companion object {
+        internal fun toVirtualPath(path: Path): Either<PathError, VirtualPath> {
+            val decoded = path.decodePathOrNull() ?: return InvalidPathFormat("Invalid file name").left()
+            return VirtualPath.create(normalizeSlashes(decoded)).mapLeft { InvalidPathFormat(it.message) }
+        }
+
         internal fun normalizeSlashes(src: String): String = if (Os.isWindows) {
             WindowsPathConverter.normalizeVirtualPathSlashes(src)
         } else {

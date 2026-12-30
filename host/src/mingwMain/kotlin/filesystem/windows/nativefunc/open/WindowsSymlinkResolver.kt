@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,34 +7,22 @@
 package at.released.weh.filesystem.windows.nativefunc.open
 
 import arrow.core.Either
-import arrow.core.flatMap
 import arrow.core.raise.either
 import arrow.core.right
-import at.released.weh.filesystem.error.AccessDenied
-import at.released.weh.filesystem.error.Again
-import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.CloseError
-import at.released.weh.filesystem.error.InvalidArgument
-import at.released.weh.filesystem.error.IoError
-import at.released.weh.filesystem.error.NameTooLong
-import at.released.weh.filesystem.error.Nfile
-import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.NotCapable
-import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.OpenError
-import at.released.weh.filesystem.error.ReadLinkError
 import at.released.weh.filesystem.error.StatError
-import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.path.ResolvePathError
 import at.released.weh.filesystem.path.SymlinkResolver
 import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent
 import at.released.weh.filesystem.path.SymlinkResolver.Subcomponent.Directory
-import at.released.weh.filesystem.path.real.windows.WindowsPathConverter
 import at.released.weh.filesystem.path.real.windows.WindowsPathConverter.normalizeWindowsSlashes
 import at.released.weh.filesystem.path.real.windows.nt.WindowsNtRelativePath
 import at.released.weh.filesystem.path.toOpenError
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.withPathErrorAsCommonError
+import at.released.weh.filesystem.windows.nativefunc.windowsReadLink
 import at.released.weh.filesystem.windows.path.ResolverPath
 import at.released.weh.filesystem.windows.path.toNtPath
 import at.released.weh.filesystem.windows.win32api.close
@@ -42,7 +30,6 @@ import at.released.weh.filesystem.windows.win32api.createfile.NtCreateFileResult
 import at.released.weh.filesystem.windows.win32api.createfile.NtPath
 import at.released.weh.filesystem.windows.win32api.createfile.toOpenError
 import at.released.weh.filesystem.windows.win32api.createfile.windowsNtCreateFile
-import at.released.weh.filesystem.windows.win32api.deviceiocontrol.getReparsePoint
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
 import platform.windows.FILE_ATTRIBUTE_DIRECTORY
 import platform.windows.FILE_ATTRIBUTE_NORMAL
@@ -102,10 +89,11 @@ internal class WindowsSymlinkResolver(
     private val createDisposition: Int = FILE_OPEN,
     private val createOptions: Int = FILE_RANDOM_ACCESS or FILE_SYNCHRONOUS_IO_ALERT,
 ) {
+    private val followBasenameSymlink = createOptions and FILE_OPEN_REPARSE_POINT == 0
     private val resolver: SymlinkResolver<HANDLE> = SymlinkResolver(
         base = Directory(base),
         path = path,
-        followBasenameSymlink = createOptions and FILE_OPEN_REPARSE_POINT != FILE_OPEN_REPARSE_POINT,
+        followBasenameSymlink = followBasenameSymlink,
         // The final NT open needs the requested access rights and create disposition.
         preserveBasename = true,
         openFunction = ::windowsOpen,
@@ -145,16 +133,19 @@ internal class WindowsSymlinkResolver(
             )
         }.mapLeft(NtCreateFileResult::toOpenError).bind()
 
+        // For a no-follow lookup the caller reads the final entry directly, including the link target if needed.
+        if (isBasename && !followBasenameSymlink) {
+            return@either Subcomponent.Other(newHandle)
+        }
+
         val attributes = newHandle.getFileAttributeTagInfo()
+            .onLeft { newHandle.close() }
             .mapLeft(StatError::toOpenError)
             .bind()
 
         when {
             attributes.isSymlink -> {
-                val target = newHandle.getReparsePoint()
-                    .mapLeft { it.toOpenError() }
-                    .flatMap { WindowsPathConverter.toVirtualPath(it).withPathErrorAsCommonError() }
-                    .bind()
+                val target = windowsReadLink(newHandle).onLeft { newHandle.close() }.bind()
                 Subcomponent.Symlink(newHandle, target)
             }
 
@@ -173,19 +164,5 @@ internal class WindowsSymlinkResolver(
         WindowsNtRelativePath.CURRENT.right()
     } else {
         WindowsNtRelativePath.create(normalizeWindowsSlashes(this)).withPathErrorAsCommonError()
-    }
-
-    private fun ReadLinkError.toOpenError(): OpenError = when (this) {
-        is AccessDenied -> this
-        is Again -> this
-        is BadFileDescriptor -> this
-        is InvalidArgument -> this
-        is IoError -> this
-        is NameTooLong -> this
-        is Nfile -> this
-        is NoEntry -> this
-        is NotCapable -> this
-        is NotDirectory -> this
-        is TooManySymbolicLinks -> this
     }
 }
