@@ -7,20 +7,28 @@
 package at.released.weh.filesystem.fdresource.nio
 
 import arrow.core.Either
+import arrow.core.flatMap
 import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NoEntry
-import at.released.weh.filesystem.error.ReadLinkError
+import at.released.weh.filesystem.error.ResolveRelativePathErrors
+import at.released.weh.filesystem.path.real.nio.NioPathConverter
+import at.released.weh.filesystem.path.virtual.VirtualPath
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.NotLinkException
 import java.nio.file.Path
 
+internal fun readSymbolicLinkTarget(path: Path): Either<ResolveRelativePathErrors, VirtualPath> =
+    readSymbolicLink(path).flatMap { target ->
+        NioPathConverter.toVirtualPath(target).mapLeft { InvalidArgument(it.message) }
+    }
+
 internal fun readSymbolicLink(
     path: Path,
-): Either<ReadLinkError, Path> {
+): Either<ResolveRelativePathErrors, Path> {
     return Either.catch {
         Files.readSymbolicLink(path)
     }.mapLeft {

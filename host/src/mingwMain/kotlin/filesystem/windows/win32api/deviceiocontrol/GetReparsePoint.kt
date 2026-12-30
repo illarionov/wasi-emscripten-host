@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -15,7 +15,7 @@ import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NameTooLong
 import at.released.weh.filesystem.error.NoEntry
-import at.released.weh.filesystem.error.ReadLinkError
+import at.released.weh.filesystem.error.ResolveRelativePathErrors
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.path.toResolveRelativePathErrors
 import at.released.weh.filesystem.windows.win32api.errorcode.Win32ErrorCode
@@ -44,7 +44,7 @@ import platform.windows.MAX_PATH
 import platform.windows.SYMLINK_FLAG_RELATIVE
 import platform.windows.WCHARVar
 
-internal fun HANDLE.getReparsePoint(): Either<ReadLinkError, WindowsRealPath> {
+internal fun HANDLE.getReparsePoint(): Either<ResolveRelativePathErrors, WindowsRealPath> {
     maxSizes().forEach { size ->
         memScoped {
             val outBuffer = alloc(size, alignOf<REPARSE_DATA_BUFFER>())
@@ -76,7 +76,7 @@ internal fun HANDLE.getReparsePoint(): Either<ReadLinkError, WindowsRealPath> {
 
 private fun REPARSE_DATA_BUFFER.readSymlink(
     bufferSize: Int,
-): Either<ReadLinkError, WindowsRealPath> = either {
+): Either<ResolveRelativePathErrors, WindowsRealPath> = either {
     if (bufferSize < REPARSE_DATA_BUFFER_SYMLINK_PATH_BUFFER_OFFSET || bufferSize > MAXIMUM_REPARSE_DATA_BUFFER_SIZE) {
         raise(InvalidArgument("Incorrect buffer size $bufferSize"))
     }
@@ -113,7 +113,7 @@ private fun maxSizes(): Sequence<Int> = sequence {
     yield(size)
 }
 
-private fun Win32ErrorCode.toReadLinkError(): ReadLinkError = when (this.code.toInt()) {
+private fun Win32ErrorCode.toReadLinkError(): ResolveRelativePathErrors = when (this.code.toInt()) {
     ERROR_ACCESS_DENIED -> AccessDenied("Can not read symlink target: access denied")
     ERROR_FILE_NOT_FOUND -> NoEntry("file not found")
     ERROR_INVALID_HANDLE -> InvalidArgument("Invalid handle")

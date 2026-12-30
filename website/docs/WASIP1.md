@@ -73,6 +73,11 @@ WEH is tested against the [WASI Testsuite] with some platform-specific exception
   in file names. Some Android storage providers limit a name to 255 UTF-8 bytes.
   The host also determines directory listing order. Sort entries in the guest
   if their order matters.
+* **Path isolation.** How WEH enforces [WASI path sandboxing] depends on the
+  target. [Linux Native](#linux-shared-directories) uses kernel checks during
+  path resolution. On platforms where WEH resolves symbolic links in several
+  steps, use a private working directory if you need to prevent interference
+  from other processes.
 * **Host fingerprinting.** A guest can often identify the host operating system
   and file system from their behavior, even with access to a single directory.
   Clues include which characters file names can contain, length limits, case
@@ -80,11 +85,13 @@ WEH is tested against the [WASI Testsuite] with some platform-specific exception
   and how symbolic links and hard links behave.
 * **Host inode numbers.** File metadata and directory listings can expose
   the host's actual inode numbers to the guest.
-* **Path isolation.** How WEH enforces [WASI path sandboxing] depends on the
-  target. [Linux Native](#linux-shared-directories) uses kernel checks during
-  path resolution. On platforms where WEH resolves symbolic links in several
-  steps, use a private working directory if you need to prevent interference
-  from other processes.
+* **Network sockets.** WASI Preview 1 provides no function for creating
+  sockets. WEH returns `NOTSUP` for `sock_accept`, `sock_recv` and `sock_send`.
+  `sock_shutdown` returns `BADF` for an invalid descriptor, `NOTSOCK` for a
+  descriptor that is not a socket and `NOTSUP` for a socket.
+* **Clocks.** The `process_cputime_id` and `thread_cputime_id` clocks are
+  unavailable on some targets, including the JVM. Precision varies on targets
+  that support them.
 * **Atomicity.** A single WASI call can require several steps on the host.
   For example, [concurrent appends on NIO](#nio-shared-directories) can
   overwrite each other's data.
@@ -93,13 +100,10 @@ WEH is tested against the [WASI Testsuite] with some platform-specific exception
   in several calls.
 * **Descriptor rights.** WEH does not support the Preview 1 descriptor rights
   model. Use host permissions and share only the directories the guest needs.
-* **Clocks.** The `process_cputime_id` and `thread_cputime_id` clocks are
-  unavailable on some targets, including the JVM. Precision varies on targets
-  that support them.
-* **Network sockets.** WASI Preview 1 provides no function for creating
-  sockets. WEH returns `NOTSUP` for `sock_accept`, `sock_recv` and `sock_send`.
-  `sock_shutdown` returns `BADF` for an invalid descriptor, `NOTSOCK` for a
-  descriptor that is not a socket and `NOTSUP` for a socket.
+* **Symbolic links on Windows.** Windows distinguishes file links from
+  directory links at creation time. If the target is missing or inaccessible,
+  `path_symlink` can create a file link. Create the target directory first
+  so the guest can traverse the link.
 
 ## File system implementations {#implementation-specifics}
 
@@ -115,7 +119,7 @@ and a `linuxX64` application uses the native Linux implementation.
 * [**Java NIO**](#java-nio) runs on the JVM and Android.
 * [**Linux Native**](#linux-native) supports `linuxX64` and `linuxArm64` on Linux 5.8 or later.
 * **Apple Native** supports `macosArm64`, `macosX64`, `iosArm64`, `iosX64` and `iosSimulatorArm64`.
-* **Windows Native** supports `mingwX64`.
+* [**Windows Native**](#windows-native) supports `mingwX64`.
 
 On all targets, the default `EmbedderHost` runs most operations on a given
 file system one at a time. Directory iteration can overlap other calls.
@@ -249,6 +253,12 @@ WEH uses the kernel's [`RESOLVE_BENEATH`] check to keep path resolution
 within the starting directory. A lookup can still fail if another process
 moves or removes the entry. If an update depends on a file's current
 contents, coordinate the entire read-modify-write sequence with other writers.
+
+### WEH's Windows Native implementation {#windows-native}
+
+Hard links to the same file share an inode number. On file systems with
+128-bit file IDs, such as ReFS, different files can also share a 64-bit
+WASI inode number.
 
 ## Reading a directory
 

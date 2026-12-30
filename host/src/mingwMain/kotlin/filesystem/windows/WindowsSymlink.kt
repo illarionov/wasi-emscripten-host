@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -9,42 +9,23 @@ package at.released.weh.filesystem.windows
 import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.raise.either
-import arrow.core.right
-import at.released.weh.filesystem.error.AccessDenied
-import at.released.weh.filesystem.error.Again
-import at.released.weh.filesystem.error.BadFileDescriptor
-import at.released.weh.filesystem.error.DiskQuota
-import at.released.weh.filesystem.error.Exists
-import at.released.weh.filesystem.error.Interrupted
+import at.released.weh.filesystem.error.FileSystemOperationError
 import at.released.weh.filesystem.error.InvalidArgument
-import at.released.weh.filesystem.error.IoError
-import at.released.weh.filesystem.error.Mfile
-import at.released.weh.filesystem.error.Mlink
-import at.released.weh.filesystem.error.NameTooLong
-import at.released.weh.filesystem.error.Nfile
-import at.released.weh.filesystem.error.NoEntry
-import at.released.weh.filesystem.error.NoSpace
-import at.released.weh.filesystem.error.NotCapable
-import at.released.weh.filesystem.error.NotDirectory
-import at.released.weh.filesystem.error.NotSupported
-import at.released.weh.filesystem.error.Nxio
-import at.released.weh.filesystem.error.OpenError
-import at.released.weh.filesystem.error.PathIsDirectory
-import at.released.weh.filesystem.error.PermissionDenied
-import at.released.weh.filesystem.error.ReadOnlyFileSystem
 import at.released.weh.filesystem.error.SymlinkError
-import at.released.weh.filesystem.error.TextFileBusy
-import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.op.symlink.Symlink
+import at.released.weh.filesystem.path.PathError
+import at.released.weh.filesystem.path.real.windows.WindowsPathConverter.normalizeVirtualPathSlashes
 import at.released.weh.filesystem.path.real.windows.WindowsPathConverter.normalizeWindowsSlashes
+import at.released.weh.filesystem.path.real.windows.WindowsPathType.RELATIVE
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.path.toResolveRelativePathErrors
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isAbsolute
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess.READ_ONLY
 import at.released.weh.filesystem.windows.win32api.SymlinkType
+import at.released.weh.filesystem.windows.win32api.SymlinkType.SYMLINK_TO_DIRECTORY
 import at.released.weh.filesystem.windows.win32api.SymlinkType.SYMLINK_TO_FILE
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
 import at.released.weh.filesystem.windows.win32api.windowsCreateSymbolicLink
@@ -58,12 +39,16 @@ internal class WindowsSymlink(
             .mapLeft { it.toResolveRelativePathErrors() }
             .bind()
         val newRealPath = pathResolver.getWindowsPath(input.newPathBaseDirectory, input.newPath).bind()
-        val symlinkType = getSymlinkTypeByTargetType(input.newPathBaseDirectory, input.oldPath).bind()
+        val lookupPath = if (oldRealPath.type == RELATIVE) {
+            input.relativeTargetPath().mapLeft { it.toResolveRelativePathErrors() }.bind()
+        } else {
+            input.oldPath
+        }
 
         return windowsCreateSymbolicLink(
             oldRealPath,
             newRealPath,
-            symlinkType,
+            getSymlinkType(input.newPathBaseDirectory, lookupPath),
         )
     }
 
@@ -76,56 +61,29 @@ internal class WindowsSymlink(
         }
     }
 
-    private fun getSymlinkTypeByTargetType(
-        baseDirectory: BaseDirectory,
-        target: VirtualPath,
-    ): Either<SymlinkError, SymlinkType> {
-        val symlinkType: Either<SymlinkError, SymlinkType> = pathResolver.executeWithOpenFileHandle(
-            baseDirectory = baseDirectory,
-            path = target,
-            followSymlinks = false,
-            access = READ_ONLY,
-            errorMapper = { it.toSymlinkError() },
-        ) { handle ->
-            handle.getFileAttributeTagInfo()
-                .fold(
-                    ifLeft = { _ -> SYMLINK_TO_FILE },
-                    ifRight = { attributeTagInfo ->
-                        if (attributeTagInfo.fileAttributes.isDirectory) {
-                            SymlinkType.SYMLINK_TO_DIRECTORY
-                        } else {
-                            SYMLINK_TO_FILE
-                        }
-                    },
-                ).right()
-        }
-        return symlinkType.getOrElse { SYMLINK_TO_FILE }.right()
+    /** Builds the lookup path relative to the base directory, preserving the target stored in the link. */
+    private fun Symlink.relativeTargetPath(): Either<PathError, VirtualPath> {
+        val link = normalizeVirtualPathSlashes(newPath.toString())
+        val parent = link.substringBeforeLast('/', missingDelimiterValue = "")
+        val target = normalizeVirtualPathSlashes(oldPath.toString())
+        // Leave ".." for the resolver so that intermediate symlinks are followed first.
+        return VirtualPath.create(if (parent.isEmpty()) target else "$parent/$target")
     }
 
-    @Suppress("CyclomaticComplexMethod")
-    private fun OpenError.toSymlinkError(): SymlinkError = when (this) {
-        is AccessDenied -> this
-        is Again -> IoError(this.message)
-        is BadFileDescriptor -> this
-        is DiskQuota -> this
-        is Exists -> this
-        is Interrupted -> IoError(this.message)
-        is InvalidArgument -> this
-        is IoError -> this
-        is Mfile -> BadFileDescriptor(this.message)
-        is Mlink -> BadFileDescriptor(this.message)
-        is NameTooLong -> this
-        is Nfile -> NoEntry(this.message)
-        is NoEntry -> this
-        is NoSpace -> this
-        is NotCapable -> this
-        is NotDirectory -> this
-        is NotSupported -> InvalidArgument(this.message)
-        is Nxio -> NoEntry(this.message)
-        is PathIsDirectory -> IoError(this.message)
-        is PermissionDenied -> this
-        is ReadOnlyFileSystem -> this
-        is TextFileBusy -> IoError(this.message)
-        is TooManySymbolicLinks -> this
+    private fun getSymlinkType(base: BaseDirectory, lookupPath: VirtualPath): SymlinkType {
+        return pathResolver.executeWithOpenFileHandle<FileSystemOperationError, SymlinkType>(
+            baseDirectory = base,
+            path = lookupPath,
+            followSymlinks = false,
+            access = READ_ONLY,
+            errorMapper = { it },
+        ) { handle ->
+            handle.getFileAttributeTagInfo().map { info ->
+                if (info.fileAttributes.isDirectory) SYMLINK_TO_DIRECTORY else SYMLINK_TO_FILE
+            }
+        }.getOrElse {
+            // WASI supplies no type for a missing or inaccessible target. Windows requires one.
+            SYMLINK_TO_FILE
+        }
     }
 }

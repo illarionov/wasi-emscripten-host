@@ -7,11 +7,13 @@
 package at.released.weh.filesystem.fdresource.nio
 
 import arrow.core.Either
+import arrow.core.raise.Raise
 import arrow.core.raise.either
 import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NoEntry
 import at.released.weh.filesystem.error.StatError
+import at.released.weh.filesystem.ext.Os
 import at.released.weh.filesystem.ext.asLinkOptions
 import at.released.weh.filesystem.ext.filetype
 import at.released.weh.filesystem.ext.readOrGenerateInode
@@ -78,12 +80,7 @@ internal object NioFileStat {
         val uid: Long = (unixAttrs[ATTR_UNI_UID] as? Int)?.toLong() ?: 0L
         val gid: Long = (unixAttrs[ATTR_UNI_GID] as? Int)?.toLong() ?: 0L
         val rdev: Long = (unixAttrs[ATTR_UNI_RDEV] as? Long) ?: 1L
-        val size = try {
-            // The channel reports the size of the original file even if another file now occupies its old path.
-            channel?.size() ?: basicFileAttrs.size()
-        } catch (error: IOException) {
-            raise(IoError("Can not read file size: $error"))
-        }
+        val size = getSize(path, basicFileAttrs, channel)
         val blksize: Long = blockSize
         val blocks: Long = (size + blksize - 1L) / blksize
         val cTimeFileTime = unixAttrs[ATTR_UNI_CTIME] ?: basicFileAttrs.creationTime()
@@ -111,6 +108,23 @@ internal object NioFileStat {
             modificationTime = mtim,
             changeStatusTime = ctim,
         )
+    }
+
+    private fun Raise<StatError>.getSize(
+        path: NioRealPath,
+        attributes: BasicFileAttributes,
+        channel: FileChannel?,
+    ): Long = when {
+        // The channel reports the size of the original file even if another file now occupies its old path.
+        channel != null -> try {
+            channel.size()
+        } catch (error: IOException) {
+            raise(IoError("Can not read file size: $error"))
+        }
+
+        // Windows file attributes do not give the UTF-8 length of the link target.
+        attributes.isSymbolicLink && Os.isWindows -> readSymbolicLinkTarget(path.nio).bind().utf8SizeBytes.toLong()
+        else -> attributes.size()
     }
 
     @FileMode
