@@ -48,10 +48,10 @@ private const val RECORDS_PER_WRITER = 128
 
 class WriteFdAppendTest : BaseFileSystemIntegrationTest() {
     @Test
-    fun append_advances_the_position_past_the_written_bytes() {
+    fun appending_multiple_buffers_should_advance_the_position_past_all_written_bytes() {
         withOpenFile(FD_APPEND) { fs, fd ->
-            // The cursor starts at zero, but the write starts at EOF.
-            val append = WriteFd(fd, buffers("de"))
+            // Both buffers are appended even though the cursor starts at zero.
+            val append = WriteFd(fd, buffers("d", "e"))
             assertThat(fs.execute(WriteFd, append)).isEqualTo(2UL.right())
             assertThat(fs.execute(SeekFd, SeekFd(fd, 0, CUR))).isEqualTo(5L.right())
         }
@@ -61,18 +61,18 @@ class WriteFdAppendTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    fun positional_write_ignores_append_and_preserves_the_current_position() {
+    fun positional_write_with_multiple_buffers_should_ignore_append_and_preserve_the_current_position() {
         withOpenFile(FD_APPEND) { fs, fd ->
-            fs.execute(SeekFd, SeekFd(fd, 2, SET)).getOrElse { fail(it.message) }
+            fs.execute(SeekFd, SeekFd(fd, 1, SET)).getOrElse { fail(it.message) }
 
-            // Writing at offset zero must leave the cursor at offset two.
-            val overwrite = WriteFd(fd, buffers("A"), Position(0))
-            assertThat(fs.execute(WriteFd, overwrite)).isEqualTo(1UL.right())
-            assertThat(fs.execute(SeekFd, SeekFd(fd, 0, CUR))).isEqualTo(2L.right())
+            // Both buffers are written at the requested offset, and the cursor stays at one.
+            val overwrite = WriteFd(fd, buffers("A", "B"), Position(0))
+            assertThat(fs.execute(WriteFd, overwrite)).isEqualTo(2UL.right())
+            assertThat(fs.execute(SeekFd, SeekFd(fd, 0, CUR))).isEqualTo(1L.right())
         }
 
-        // Only the first byte should change.
-        assertThat(tempFolder.readFileContentToString()).isEqualTo("Abc")
+        // Only the first two bytes should change.
+        assertThat(tempFolder.readFileContentToString()).isEqualTo("ABc")
     }
 
     @Test
