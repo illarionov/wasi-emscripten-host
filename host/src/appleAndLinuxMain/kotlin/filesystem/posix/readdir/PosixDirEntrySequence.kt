@@ -19,7 +19,6 @@ import kotlinx.io.IOException
 import platform.posix.DIR
 import platform.posix.closedir
 import platform.posix.errno
-import platform.posix.rewinddir
 import platform.posix.seekdir
 import platform.posix.strerror
 
@@ -47,10 +46,7 @@ internal class PosixDirEntrySequence(
                 }
             }
 
-            else -> {
-                rewinddir(dir)
-                posixReadDir(dir, directoryParent)
-            }
+            DirSequenceStartPosition.Start -> posixReadDir(dir, directoryParent)
         }
         val iterator = PosixDirectoryIterator(firstEntry, isClosed::value) {
             posixReadDir(dir, directoryParent)

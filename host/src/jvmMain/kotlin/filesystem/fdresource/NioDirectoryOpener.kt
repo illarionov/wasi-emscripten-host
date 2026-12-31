@@ -15,6 +15,7 @@ import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.fdresource.nio.readBasicAttributes
 import at.released.weh.filesystem.fdrights.FdRightsBlock.Companion.DIRECTORY_BASE_RIGHTS_BLOCK
+import at.released.weh.filesystem.internal.op.readdir.DirectoryCursorCache
 import at.released.weh.filesystem.path.real.nio.NioRealPath
 import at.released.weh.filesystem.path.real.nio.NioRealPath.Companion.resolveAbsolutePath
 import at.released.weh.filesystem.path.real.nio.NioRealPath.NioRealPathFactory
@@ -25,6 +26,7 @@ import java.nio.file.FileSystem as NioFileSystem
 
 internal class NioDirectoryOpener(
     private val fileSystem: NioFileSystem,
+    private val directoryCursors: DirectoryCursorCache,
     private val pathFactory: NioRealPathFactory = NioRealPathFactory(fileSystem),
 ) : BatchDirectoryOpener<NioRealPath, NioDirectoryFdResource>(pathFactory) {
     override fun preopenDirectory(
@@ -49,6 +51,7 @@ internal class NioDirectoryOpener(
                         isPreopened = true,
                         rights = DIRECTORY_BASE_RIGHTS_BLOCK,
                         fileKey = attributes.fileKey(),
+                        directoryCursor = directoryCursors.Slot(),
                     ).right()
                 }
             }

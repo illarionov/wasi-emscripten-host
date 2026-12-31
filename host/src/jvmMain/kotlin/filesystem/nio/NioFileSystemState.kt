@@ -23,6 +23,7 @@ import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.internal.fdresource.FdrenumberHandler
 import at.released.weh.filesystem.internal.fdresource.StdioFileFdResource.Companion.toFileDescriptorMap
 import at.released.weh.filesystem.internal.getDefaultPath
+import at.released.weh.filesystem.internal.op.readdir.DirectoryCursorCache
 import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.IntFileDescriptor
@@ -42,7 +43,8 @@ internal class NioFileSystemState private constructor(
     val isRootAccessAllowed: Boolean,
     preopenedDescriptors: Map<FileDescriptor, FdResource>,
     currentDirectoryFd: FileDescriptor,
-    val javaFs: NioFileSystem = FileSystems.getDefault(),
+    val javaFs: NioFileSystem,
+    val directoryCursors: DirectoryCursorCache,
 ) : AutoCloseable {
     val fdsLock = ReentrantLock()
     private val fileDescriptors: FileDescriptorTable<FdResource> = FileDescriptorTable(preopenedDescriptors)
@@ -82,14 +84,19 @@ internal class NioFileSystemState private constructor(
             when {
                 path.nio.startsWith(source.nio) -> resource.path = path.moveTo(source, target)
                 path == target -> resource.path = null
+                resource is NioDirectoryFdResource &&
+                    (path.nio == source.nio.parent || path.nio == target.nio.parent) ->
+                    resource.directoryCursor.invalidate()
             }
         }
     }
 
     fun onUnlink(path: NioRealPath) {
         for (resource in fileDescriptors) {
-            if (resource is NioFdResource && resource.path == path) {
-                resource.path = null
+            when {
+                resource is NioFdResource && resource.path == path -> resource.path = null
+                resource is NioDirectoryFdResource && resource.path?.nio == path.nio.parent ->
+                    resource.directoryCursor.invalidate()
             }
         }
     }
@@ -139,9 +146,10 @@ internal class NioFileSystemState private constructor(
             preopenedDirectories: List<PreopenedDirectory>,
             javaFs: NioFileSystem = FileSystems.getDefault(),
         ): NioFileSystemState {
+            val directoryCursors = DirectoryCursorCache()
             val cwdPath = currentWorkingDirectory.getDefaultPath(isRootAccessAllowed)
 
-            val preopened = NioDirectoryOpener(javaFs).preopen(cwdPath, preopenedDirectories)
+            val preopened = NioDirectoryOpener(javaFs, directoryCursors).preopen(cwdPath, preopenedDirectories)
                 .getOrElse { openError ->
                     throw IOException("Can not preopen `${openError.directory}`: ${openError.error}")
                 }
@@ -159,7 +167,13 @@ internal class NioFileSystemState private constructor(
                 fd
             }
 
-            return NioFileSystemState(isRootAccessAllowed, preopenedMap, currentWorkingDirectoryFd, javaFs)
+            return NioFileSystemState(
+                isRootAccessAllowed,
+                preopenedMap,
+                currentWorkingDirectoryFd,
+                javaFs,
+                directoryCursors,
+            )
         }
     }
 }

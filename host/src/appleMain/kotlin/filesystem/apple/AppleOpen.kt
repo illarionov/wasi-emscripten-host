@@ -76,6 +76,7 @@ internal class AppleOpen(
                 virtualPath = input.path,
                 rights = base.rights.getChildDirectoryRights(input.rights),
             ),
+            directoryCursor = fsState.directoryCursors.Slot(),
         )
     }
 }

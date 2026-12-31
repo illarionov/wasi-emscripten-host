@@ -18,6 +18,7 @@ import at.released.weh.filesystem.internal.FileDescriptorTable
 import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.internal.fdresource.FdrenumberHandler
 import at.released.weh.filesystem.internal.getDefaultPath
+import at.released.weh.filesystem.internal.op.readdir.DirectoryCursorCache
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.IntFileDescriptor
 import at.released.weh.filesystem.op.Messages.fileDescriptorNotOpenMessage
@@ -36,6 +37,7 @@ internal class WindowsFileSystemState private constructor(
     withRootAccess: Boolean,
     preopenedDirectories: Map<FileDescriptor, WindowsDirectoryFdResource>,
     currentWorkingDirectory: FileDescriptor,
+    val directoryCursors: DirectoryCursorCache,
 ) : AutoCloseable {
     internal val fdsLock: ReentrantLock = reentrantLock()
     private val fileDescriptors: FileDescriptorTable<FdResource> = FileDescriptorTable(
@@ -88,6 +90,7 @@ internal class WindowsFileSystemState private constructor(
             cwd: CurrentWorkingDirectoryConfig,
             preopenedDirectories: List<PreopenedDirectory>,
         ): WindowsFileSystemState {
+            val directoryCursors = DirectoryCursorCache()
             val cwdPath = cwd.getDefaultPath(isRootAccessAllowed)
             val (cwdResult, directories) = WindowsBatchDirectoryOpener(isRootAccessAllowed)
                 .preopen(cwdPath, preopenedDirectories)
@@ -98,18 +101,25 @@ internal class WindowsFileSystemState private constructor(
             val preopens: MutableMap<Int, WindowsDirectoryFdResource> =
                 directories.indices.associateTo(mutableMapOf()) { index ->
                     val channel = directories[index]
-                    index + FileDescriptorTable.WASI_FIRST_PREOPEN_FD to WindowsDirectoryFdResource(channel)
+                    val resource = WindowsDirectoryFdResource(channel, directoryCursors.Slot())
+                    index + FileDescriptorTable.WASI_FIRST_PREOPEN_FD to resource
                 }
 
             val currentWorkingDirectoryFd = cwdResult.fold(
                 ifLeft = { -1 },
             ) { channel: WindowsDirectoryChannel ->
                 val fd = FileDescriptorTable.WASI_FIRST_PREOPEN_FD + directories.size
-                preopens[fd] = WindowsDirectoryFdResource(channel)
+                preopens[fd] = WindowsDirectoryFdResource(channel, directoryCursors.Slot())
                 fd
             }
 
-            return WindowsFileSystemState(stdio, isRootAccessAllowed, preopens, currentWorkingDirectoryFd)
+            return WindowsFileSystemState(
+                stdio,
+                isRootAccessAllowed,
+                preopens,
+                currentWorkingDirectoryFd,
+                directoryCursors,
+            )
         }
     }
 }

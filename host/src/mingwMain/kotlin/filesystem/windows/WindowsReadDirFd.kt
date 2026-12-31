@@ -25,11 +25,9 @@ internal class WindowsReadDirFd(
             if (resource !is WindowsDirectoryFdResource) {
                 return@executeWithResource BadFileDescriptor("${input.fd} is not a directory").left()
             }
-            windowsReadDir(
-                rootHandle = resource.channel.handle,
-                startPosition = input.startPosition,
-                directoryParent = resource.directoryParent,
-            )
+            resource.directoryCursor.open(input.startPosition) {
+                windowsReadDir(resource.channel.handle, resource.directoryParent)
+            }
         }
     }
 }

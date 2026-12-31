@@ -89,6 +89,7 @@ internal class NioOpen(
                     isMappingRoot = base.isMappingRoot && path == base.path,
                     rights = baseDirectoryRights.getChildDirectoryRights(input.rights),
                     fileKey = attributes.fileKey(),
+                    directoryCursor = fsState.directoryCursors.Slot(),
                 ).right()
             }
         }

@@ -26,6 +26,7 @@ import at.released.weh.filesystem.error.TruncateError
 import at.released.weh.filesystem.error.WriteError
 import at.released.weh.filesystem.fdresource.nio.NioFileStat
 import at.released.weh.filesystem.fdrights.FdRightsBlock
+import at.released.weh.filesystem.internal.op.readdir.DirectoryCursorCache
 import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FileSystemErrno
 import at.released.weh.filesystem.model.Filetype
@@ -48,9 +49,16 @@ internal class NioDirectoryFdResource(
     val isMappingRoot: Boolean = isPreopened,
     override val rights: FdRightsBlock,
     override val fileKey: Any?,
+    val directoryCursor: DirectoryCursorCache.Slot,
 ) : NioFdResource {
     @Volatile
     override var path: NioRealPath? = realPath
+        set(value) {
+            // Paths returned by a cached DirectoryStream still refer to the old directory name.
+            directoryCursor.invalidate()
+            field = value
+        }
+
     override val fileType: Filetype get() = Filetype.DIRECTORY
     override val fdFlags: Fdflags get() = 0
 
@@ -99,9 +107,7 @@ internal class NioDirectoryFdResource(
         return BadFileDescriptor("Can not add remove lock on a directory").left()
     }
 
-    override fun close(): Either<CloseError, Unit> {
-        return Unit.right()
-    }
+    override fun close(): Either<CloseError, Unit> = directoryCursor.invalidate()
 
     override fun pollNonblocking(
         subscription: FileDescriptorSubscription,

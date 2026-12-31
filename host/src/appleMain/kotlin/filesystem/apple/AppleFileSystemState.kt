@@ -23,6 +23,7 @@ import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_FI
 import at.released.weh.filesystem.internal.fdresource.FdResource
 import at.released.weh.filesystem.internal.fdresource.FdrenumberHandler
 import at.released.weh.filesystem.internal.getDefaultPath
+import at.released.weh.filesystem.internal.op.readdir.DirectoryCursorCache
 import at.released.weh.filesystem.model.FileDescriptor
 import at.released.weh.filesystem.model.IntFileDescriptor
 import at.released.weh.filesystem.op.Messages.fileDescriptorNotOpenMessage
@@ -48,6 +49,7 @@ internal class AppleFileSystemState private constructor(
     preopenedDirectories: Map<FileDescriptor, FdResource>,
     currentWorkingDirectoryFd: FileDescriptor,
     isRootAccessAllowed: Boolean,
+    val directoryCursors: DirectoryCursorCache,
 ) : AutoCloseable {
     internal val fdsLock: ReentrantLock = reentrantLock()
     private val fileDescriptors: FileDescriptorTable<FdResource> = FileDescriptorTable(
@@ -112,6 +114,7 @@ internal class AppleFileSystemState private constructor(
             preopenedDirectories: List<PreopenedDirectory>,
             isRootAccessAllowed: Boolean,
         ): AppleFileSystemState {
+            val directoryCursors = DirectoryCursorCache()
             val (cwdResult, directories) = PosixDirectoryPreopener(::appleOpenRaw, isRootAccessAllowed).preopen(
                 currentWorkingDirectory.getDefaultPath(isRootAccessAllowed),
                 preopenedDirectories,
@@ -121,17 +124,24 @@ internal class AppleFileSystemState private constructor(
 
             val preopened: MutableMap<FileDescriptor, PosixDirectoryFdResource> =
                 directories.indices.associateTo(mutableMapOf()) { index ->
-                    index + WASI_FIRST_PREOPEN_FD to AppleDirectoryFdResource(directories[index])
+                    val resource = AppleDirectoryFdResource(directories[index], directoryCursors.Slot())
+                    index + WASI_FIRST_PREOPEN_FD to resource
                 }
             val currentWorkingDirectoryFd: FileDescriptor = cwdResult.fold(
                 ifLeft = { -1 },
             ) { channel ->
                 val fd = WASI_FIRST_PREOPEN_FD + directories.size
-                preopened[fd] = AppleDirectoryFdResource(channel)
+                preopened[fd] = AppleDirectoryFdResource(channel, directoryCursors.Slot())
                 fd
             }
 
-            return AppleFileSystemState(stdio, preopened, currentWorkingDirectoryFd, isRootAccessAllowed)
+            return AppleFileSystemState(
+                stdio,
+                preopened,
+                currentWorkingDirectoryFd,
+                isRootAccessAllowed,
+                directoryCursors,
+            )
         }
     }
 }
