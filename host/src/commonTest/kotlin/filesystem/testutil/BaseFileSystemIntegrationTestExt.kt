@@ -10,10 +10,8 @@ import at.released.tempfolder.sync.TempDirectory
 import at.released.weh.filesystem.internal.FileDescriptorTable.Companion.WASI_FIRST_PREOPEN_FD
 import at.released.weh.filesystem.model.BaseDirectory.DirectoryFd
 import kotlinx.io.Sink
-import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.readString
 import kotlinx.io.writeString
 
 internal const val TEST_DIRECTORY_NAME = "testdirectory"
@@ -50,9 +48,7 @@ internal fun TempDirectory<*>.createTestFile(
     content: Sink.() -> Unit,
 ): Path {
     val filePath = path(testfilePath)
-    SystemFileSystem.run {
-        sink(filePath).buffered().use(content)
-    }
+    filePath.writeTestFile(content)
     return filePath
 }
 
@@ -76,6 +72,8 @@ internal fun TempDirectory<*>.createTestSymlink(
 
 internal fun TempDirectory<*>.readFileContentToString(
     testfilePath: String = TEST_FILE_NAME,
-): String = SystemFileSystem.source(path(testfilePath)).buffered().use {
-    it.readString()
-}
+): String = path(testfilePath).readTestFile()
+
+internal expect fun Path.writeTestFile(content: Sink.() -> Unit)
+
+internal expect fun Path.readTestFile(): String

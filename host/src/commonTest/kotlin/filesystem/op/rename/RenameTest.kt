@@ -60,6 +60,7 @@ class RenameTest : BaseFileSystemIntegrationTest() {
     @Test
     public fun rename_file_success_case() {
         val testFilePath = tempFolder.createTestFile(TEST_FILE_NAME, TEST_CONTENT)
+        val newName = "новое-🌱.txt"
 
         createTestFileSystem().use { fileSystem ->
             fileSystem.execute(
@@ -68,11 +69,11 @@ class RenameTest : BaseFileSystemIntegrationTest() {
                     tempFolderDirectoryFd,
                     TEST_FILE_NAME.toVirtualPath(),
                     tempFolderDirectoryFd,
-                    "newfile.txt".toVirtualPath(),
+                    newName.toVirtualPath(),
                 ),
             ).onLeft { fail("Can not rename file: $it") }
         }
-        val newFileContent = tempFolder.readFileContentToString("newfile.txt")
+        val newFileContent = tempFolder.readFileContentToString(newName)
 
         assertThat(newFileContent).isEqualTo(TEST_CONTENT)
         assertThat(testFilePath).isNotExists()
