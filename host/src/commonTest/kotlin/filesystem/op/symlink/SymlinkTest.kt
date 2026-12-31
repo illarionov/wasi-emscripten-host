@@ -9,6 +9,7 @@ package at.released.weh.filesystem.op.symlink
 import arrow.core.getOrElse
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import at.released.weh.filesystem.model.FileSystemErrno.EXIST
 import at.released.weh.filesystem.op.readlink.ReadLink
 import at.released.weh.filesystem.test.fixtures.toVirtualPath
 import at.released.weh.filesystem.testutil.BaseFileSystemIntegrationTest
@@ -58,6 +59,18 @@ class SymlinkTest : BaseFileSystemIntegrationTest() {
 
         // The link leads to the directory one level above subdir.
         assertThat(tempFolder.readFileContentToString("subdir/link/file")).isEqualTo(TEST_CONTENT)
+    }
+
+    @Test
+    fun symlink_should_preserve_an_existing_destination() {
+        tempFolder.createTestFile("existing", "original")
+        createTestFileSystem().use { fs ->
+            val request = Symlink("missing".toVirtualPath(), "existing".toVirtualPath(), tempFolderDirectoryFd)
+            assertThat(fs.execute(Symlink, request).leftOrNull()?.errno).isEqualTo(EXIST)
+        }
+
+        // A failed link creation must leave the existing entry untouched.
+        assertThat(tempFolder.readFileContentToString("existing")).isEqualTo("original")
     }
 
     @Test

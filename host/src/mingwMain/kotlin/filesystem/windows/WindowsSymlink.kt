@@ -11,6 +11,7 @@ import arrow.core.getOrElse
 import arrow.core.raise.either
 import at.released.weh.filesystem.error.FileSystemOperationError
 import at.released.weh.filesystem.error.InvalidArgument
+import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.SymlinkError
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.model.BaseDirectory
@@ -38,18 +39,17 @@ internal class WindowsSymlink(
         if (!input.allowAbsoluteOldPath && oldRealPath.type != RELATIVE) {
             raise(InvalidArgument("Link destination should be relative"))
         }
-        val newRealPath = pathResolver.getWindowsPath(input.newPathBaseDirectory, input.newPath).bind()
         val lookupPath = if (oldRealPath.type == RELATIVE) {
             input.relativeTargetPath().mapLeft { it.toResolveRelativePathErrors() }.bind()
         } else {
             input.oldPath
         }
 
-        return windowsCreateSymbolicLink(
-            oldRealPath,
-            newRealPath,
-            getSymlinkType(input.newPathBaseDirectory, lookupPath),
-        )
+        pathResolver.withDirectoryEntry(input.newPathBaseDirectory, input.newPath) { entry, directoryRequested ->
+            if (directoryRequested) raise(NotDirectory("A symbolic link requires an entry name"))
+            val type = getSymlinkType(input.newPathBaseDirectory, lookupPath)
+            windowsCreateSymbolicLink(oldRealPath, entry, type).bind()
+        }.bind()
     }
 
     /** Builds the lookup path relative to the base directory, preserving the target stored in the link. */
