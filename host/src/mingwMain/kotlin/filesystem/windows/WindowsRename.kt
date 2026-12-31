@@ -7,15 +7,14 @@
 package at.released.weh.filesystem.windows
 
 import arrow.core.Either
-import arrow.core.flatMap
 import arrow.core.getOrElse
-import arrow.core.left
 import arrow.core.raise.Raise
 import arrow.core.raise.either
 import arrow.core.raise.ensure
 import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.BadFileDescriptor
+import at.released.weh.filesystem.error.CrossDeviceLink
 import at.released.weh.filesystem.error.DirectoryNotEmpty
 import at.released.weh.filesystem.error.DiskQuota
 import at.released.weh.filesystem.error.Exists
@@ -41,212 +40,135 @@ import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.TextFileBusy
 import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
-import at.released.weh.filesystem.model.BaseDirectory
 import at.released.weh.filesystem.op.rename.Rename
-import at.released.weh.filesystem.path.real.windows.WindowsRealPath
-import at.released.weh.filesystem.path.toResolveRelativePathErrors
-import at.released.weh.filesystem.path.virtual.VirtualPath
-import at.released.weh.filesystem.windows.WindowsRename.DestinationFileType.Directory
-import at.released.weh.filesystem.windows.WindowsRename.DestinationFileType.File
-import at.released.weh.filesystem.windows.WindowsRename.DestinationFileType.NotExists
-import at.released.weh.filesystem.windows.WindowsRename.DestinationFileType.SymlinkToDirectory
-import at.released.weh.filesystem.windows.WindowsRename.DestinationFileType.SymlinkToFile
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess.READ_WRITE_DELETE
-import at.released.weh.filesystem.windows.nativefunc.open.windowsOpenForAttributeAccess
 import at.released.weh.filesystem.windows.win32api.close
+import at.released.weh.filesystem.windows.win32api.createfile.NtCreateFileResult
+import at.released.weh.filesystem.windows.win32api.createfile.NtPath
+import at.released.weh.filesystem.windows.win32api.createfile.toOpenError
+import at.released.weh.filesystem.windows.win32api.createfile.windowsNtCreateFile
 import at.released.weh.filesystem.windows.win32api.errorcode.Win32ErrorCode
 import at.released.weh.filesystem.windows.win32api.fileinfo.FileAttributeTagInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileIdInfo
+import at.released.weh.filesystem.windows.win32api.fileinfo.isDirectoryEmpty
 import at.released.weh.filesystem.windows.win32api.fileinfo.setFileRenameInfo
-import at.released.weh.filesystem.windows.win32api.filepath.GetFinalPathError
-import at.released.weh.filesystem.windows.win32api.filepath.getFinalPath
-import at.released.weh.filesystem.windows.win32api.filepath.toResolveRelativePathError
-import at.released.weh.filesystem.windows.win32api.model.FileAttributes
 import platform.windows.ERROR_ACCESS_DENIED
 import platform.windows.ERROR_ALREADY_EXISTS
 import platform.windows.ERROR_FILE_NOT_FOUND
 import platform.windows.ERROR_INVALID_HANDLE
 import platform.windows.ERROR_INVALID_PARAMETER
+import platform.windows.ERROR_NOT_SAME_DEVICE
 import platform.windows.ERROR_NOT_SUPPORTED
+import platform.windows.FILE_LIST_DIRECTORY
+import platform.windows.FILE_OPEN_REPARSE_POINT
+import platform.windows.FILE_READ_ATTRIBUTES
 import platform.windows.HANDLE
-import platform.windows.PathIsDirectoryEmptyW
 
 internal class WindowsRename(
     private val pathResolver: WindowsPathResolver,
 ) : FileSystemOperationHandler<Rename, RenameError, Unit> {
-    override fun invoke(input: Rename): Either<RenameError, Unit> = either {
+    override fun invoke(input: Rename): Either<RenameError, Unit> {
         return pathResolver.executeWithOpenFileHandle(
             baseDirectory = input.oldBaseDirectory,
             path = input.oldPath,
             followSymlinks = false,
             access = READ_WRITE_DELETE,
             errorMapper = ::openErrorToRenameError,
-        ) { oldHandle ->
-            renameByFileHandle(oldHandle, input.newBaseDirectory, input.newPath)
+        ) { source ->
+            either {
+                pathResolver.withDirectoryEntry(input.newBaseDirectory, input.newPath) { entry, directoryRequested ->
+                    renameByFileHandle(source, entry, directoryRequested).bind()
+                }.bind()
+            }
         }
     }
 
     private fun renameByFileHandle(
-        handle: HANDLE,
-        newBaseDirectory: BaseDirectory,
-        newPath: VirtualPath,
+        source: HANDLE,
+        destination: NtPath.Relative,
+        directoryRequested: Boolean,
     ): Either<RenameError, Unit> = either {
-        val (destinationPath, destinationType, dstHandle) = DestinationInfoReader(
-            pathResolver,
-            newBaseDirectory,
-            newPath,
-        ).read().bind()
-        if (dstHandle != null) {
-            try {
-                // Renaming one hard link over another link to the same file is a no-op.
-                val sourceId = handle.getFileIdInfo().getOrNull()
-                if (sourceId != null && sourceId == dstHandle.getFileIdInfo().getOrNull()) {
-                    return@either
-                }
-                val sourceType = handle.getFileAttributeTagInfo().mapLeft(::statErrorToRenameError).bind()
-                checkReplacement(sourceType, destinationType)
-            } finally {
-                // Windows requires the destination handle to be closed before replacement.
-                dstHandle.close().onLeft { /* ignore */ }
-            }
+        val sourceInfo = source.getFileAttributeTagInfo().mapLeft(::statErrorToRenameError).bind()
+        val sourceIsDirectory = sourceInfo.fileAttributes.isDirectory && !sourceInfo.isSymlink
+        if (directoryRequested && !sourceIsDirectory) {
+            raise(NotDirectory("A trailing separator requires a directory"))
         }
 
-        val replaceReadOnly = destinationType is File && destinationType.attributes.isReadOnly
-        handle.setFileRenameInfo(destinationPath, replaceReadOnly).mapLeft { error ->
-            val code = error.code.toInt()
-            if (replaceReadOnly && (code == ERROR_INVALID_PARAMETER || code == ERROR_NOT_SUPPORTED)) {
-                NotSupported("Replacing a read-only file is not supported")
-            } else {
-                setFileErrorToRenameError(error)
+        val target = openDestination(destination, sourceIsDirectory).bind()
+        val replaceReadOnly = if (target != null) {
+            try {
+                val info = target.getFileAttributeTagInfo().mapLeft(::statErrorToRenameError).bind()
+                if (!pathResolver.withRootAccess && info.isUnsupportedRedirect) {
+                    raise(NotCapable("Cannot inspect a redirected directory"))
+                }
+                if (directoryRequested && info.isSymlink) raise(NotDirectory("The destination is a symbolic link"))
+                // Renaming one hard link over another link to the same file is a no-op.
+                val sourceId = source.getFileIdInfo().getOrNull()
+                if (sourceId != null && sourceId == target.getFileIdInfo().getOrNull()) return@either
+                checkReplacement(sourceInfo, target, info)
+                !info.isSymlink && info.fileAttributes.isReadOnly
+            } finally {
+                // Windows requires the destination handle to be closed before replacement.
+                target.close().onLeft { /* ignore */ }
             }
-        }.bind()
+        } else {
+            false
+        }
+
+        // The parent stays open from the destination lookup through the rename.
+        source.setFileRenameInfo(destination, replaceReadOnly)
+            .mapLeft { setFileErrorToRenameError(it, replaceReadOnly) }
+            .bind()
+    }
+
+    /** Opens the entry itself, including a dangling link. Only directory replacement needs enumeration. */
+    private fun openDestination(
+        destination: NtPath.Relative,
+        sourceIsDirectory: Boolean,
+    ): Either<RenameError, HANDLE?> = either {
+        val access = if (sourceIsDirectory) FILE_READ_ATTRIBUTES or FILE_LIST_DIRECTORY else FILE_READ_ATTRIBUTES
+        windowsNtCreateFile(
+            ntPath = destination,
+            desiredAccess = access,
+            createOptions = FILE_OPEN_REPARSE_POINT,
+        ).mapLeft(NtCreateFileResult::toOpenError).getOrElse {
+            if (it is NoEntry) null else raise(openErrorToRenameError(it))
+        }
     }
 
     private fun Raise<RenameError>.checkReplacement(
-        sourceType: FileAttributeTagInfo,
-        destinationType: DestinationFileType,
+        source: FileAttributeTagInfo,
+        target: HANDLE,
+        destination: FileAttributeTagInfo,
     ) {
-        val isDirectory = sourceType.fileAttributes.isDirectory
-        when (destinationType) {
-            NotExists -> Unit
-            is File -> ensure(!isDirectory && !sourceType.isSymlink) {
-                NotDirectory("Can not rename directory to non-directory")
+        val sourceIsDirectory = source.fileAttributes.isDirectory
+        when {
+            destination.isSymlink -> ensure(
+                source.isSymlink && sourceIsDirectory == destination.fileAttributes.isDirectory,
+            ) {
+                if (destination.fileAttributes.isDirectory) {
+                    NotDirectory("Expected a directory symlink")
+                } else {
+                    PathIsDirectory("Expected a file symlink")
+                }
             }
 
-            is Directory -> {
-                ensure(isDirectory && !sourceType.isSymlink) {
+            destination.fileAttributes.isDirectory -> {
+                ensure(sourceIsDirectory && !source.isSymlink) {
                     PathIsDirectory("Can not rename non-directory to directory")
                 }
-                ensure(destinationType.isEmpty) { DirectoryNotEmpty("Can not overwrite non-empty directory") }
-                // FileRenameInfo cannot replace an existing directory atomically.
+                ensure(target.isDirectoryEmpty().mapLeft(::statErrorToRenameError).bind()) {
+                    DirectoryNotEmpty("Can not overwrite non-empty directory")
+                }
                 raise(NotSupported("Atomic replacement of an existing directory is not supported"))
             }
 
-            SymlinkToDirectory -> ensure(isDirectory && sourceType.isSymlink) {
-                NotDirectory("Can not rename non-symlink-to-directory to symlink-to-directory")
-            }
-
-            SymlinkToFile -> ensure(!isDirectory && sourceType.isSymlink) {
-                PathIsDirectory("Can not rename non-symlink-to-file to symlink-to-file")
+            else -> ensure(!sourceIsDirectory && !source.isSymlink) {
+                NotDirectory("Can not rename directory to non-directory")
             }
         }
     }
-
-    private class DestinationInfoReader(
-        private val pathResolver: WindowsPathResolver,
-        private val newBaseDirectory: BaseDirectory,
-        private val newPath: VirtualPath,
-    ) {
-        fun read(): Either<RenameError, DestinationPathInfo> {
-            val newPath = pathResolver.getPath(newBaseDirectory, this@DestinationInfoReader.newPath)
-                .getOrElse { return it.toResolveRelativePathErrors().left() }
-
-            val newPathAttributesHandle = windowsOpenForAttributeAccess(
-                path = newPath,
-                withRootAccess = pathResolver.withRootAccess,
-                followSymlinks = false,
-                access = READ_WRITE_DELETE,
-            ).getOrElse {
-                return getInfoOnOpenError(it)
-            }
-            return getPathInfo(newPathAttributesHandle).onLeft { newPathAttributesHandle.close() }
-        }
-
-        private fun getInfoOnOpenError(
-            dstOpenError: OpenError,
-        ): Either<RenameError, DestinationPathInfo> = if (dstOpenError is NoEntry) {
-            pathResolver.getWindowsPath(newBaseDirectory, newPath)
-                .map {
-                    DestinationPathInfo(
-                        resolvedRealPath = it,
-                        type = NotExists,
-                        dstHandle = null,
-                    )
-                }
-        } else {
-            openErrorToRenameError(dstOpenError).left()
-        }
-
-        private fun getPathInfo(handle: HANDLE): Either<RenameError, DestinationPathInfo> {
-            return handle.getFileAttributeTagInfo()
-                .mapLeft(::statErrorToRenameError)
-                .flatMap { attrs ->
-                    // PathIsDirectoryEmptyW would follow a junction when inspecting the destination.
-                    if (!pathResolver.withRootAccess && attrs.isUnsupportedRedirect) {
-                        return@flatMap NotCapable("Cannot inspect a redirected directory").left()
-                    }
-                    handle.getFinalPath()
-                        .mapLeft(GetFinalPathError::toResolveRelativePathError)
-                        .map { finalPath ->
-                            getPathInfo(handle, finalPath, attrs)
-                        }
-                }
-        }
-
-        private fun getPathInfo(
-            attributesHandle: HANDLE,
-            finalPath: WindowsRealPath,
-            fileAttributes: FileAttributeTagInfo,
-        ): DestinationPathInfo {
-            return when {
-                fileAttributes.isSymlink -> DestinationPathInfo(
-                    resolvedRealPath = finalPath,
-                    type = if (fileAttributes.fileAttributes.isDirectory) SymlinkToDirectory else SymlinkToFile,
-                    dstHandle = attributesHandle,
-                )
-
-                fileAttributes.fileAttributes.isDirectory -> {
-                    val isEmpty = PathIsDirectoryEmptyW(finalPath.kString)
-                    DestinationPathInfo(
-                        resolvedRealPath = finalPath,
-                        type = Directory(isEmpty = isEmpty != 0),
-                        dstHandle = attributesHandle,
-                    )
-                }
-
-                else -> DestinationPathInfo(
-                    resolvedRealPath = finalPath,
-                    type = File(fileAttributes.fileAttributes),
-                    dstHandle = attributesHandle,
-                )
-            }
-        }
-    }
-
-    private sealed class DestinationFileType {
-        data object NotExists : DestinationFileType()
-        data object SymlinkToFile : DestinationFileType()
-        data object SymlinkToDirectory : DestinationFileType()
-        data class File(val attributes: FileAttributes) : DestinationFileType()
-        data class Directory(val isEmpty: Boolean) : DestinationFileType()
-    }
-
-    private data class DestinationPathInfo(
-        val resolvedRealPath: WindowsRealPath,
-        val type: DestinationFileType,
-        val dstHandle: HANDLE?,
-    )
 
     private companion object {
         private fun statErrorToRenameError(error: StatError): RenameError = if (error is RenameError) {
@@ -282,14 +204,22 @@ internal class WindowsRename(
             is TooManySymbolicLinks -> error
         }
 
-        private fun setFileErrorToRenameError(code: Win32ErrorCode): RenameError = when (code.code.toInt()) {
-            // XXX: find error codes
+        private fun setFileErrorToRenameError(
+            code: Win32ErrorCode,
+            replaceReadOnly: Boolean,
+        ): RenameError = when (code.code.toInt()) {
+            ERROR_NOT_SAME_DEVICE -> CrossDeviceLink("Cannot rename across volumes")
             ERROR_ACCESS_DENIED -> AccessDenied("Cannot rename file or directory, access denied")
             ERROR_FILE_NOT_FOUND -> NoEntry("File not found")
             ERROR_ALREADY_EXISTS -> Exists("File or directory already exists")
-            ERROR_INVALID_PARAMETER -> InvalidArgument("Incorrect path")
+            ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED -> if (replaceReadOnly) {
+                NotSupported("Replacing a read-only file is not supported")
+            } else {
+                InvalidArgument("Incorrect path")
+            }
+
             ERROR_INVALID_HANDLE -> BadFileDescriptor("Bad file handle")
-            else -> InvalidArgument("Other error `$this`")
+            else -> IoError("Cannot rename entry: $code")
         }
     }
 }

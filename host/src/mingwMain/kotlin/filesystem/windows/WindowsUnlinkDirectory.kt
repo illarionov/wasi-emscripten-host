@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -12,13 +12,10 @@ import at.released.weh.filesystem.error.NotDirectory
 import at.released.weh.filesystem.error.UnlinkError
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.op.unlink.UnlinkDirectory
-import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.windows.WindowsUnlinkFile.Companion.openErrorToUnlinkError
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess.READ_WRITE_DELETE
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
-import at.released.weh.filesystem.windows.win32api.filepath.getFinalPath
-import at.released.weh.filesystem.windows.win32api.filepath.toResolveRelativePathError
-import at.released.weh.filesystem.windows.win32api.windowsRemoveDirectory
+import at.released.weh.filesystem.windows.win32api.unlink
 import platform.windows.HANDLE
 
 internal class WindowsUnlinkDirectory(
@@ -48,11 +45,5 @@ private fun deleteDirectoryByHandle(
         raise(NotDirectory("Path is not a directory"))
     }
 
-    val finalPath: WindowsRealPath = handle.getFinalPath()
-        .mapLeft { it.toResolveRelativePathError() }
-        .bind()
-
-    // Using RemoveDirectoryW instead of setFileDispositionInfoEx because it returns an error if the directory
-    // is not empty
-    return windowsRemoveDirectory(finalPath)
+    return handle.unlink()
 }

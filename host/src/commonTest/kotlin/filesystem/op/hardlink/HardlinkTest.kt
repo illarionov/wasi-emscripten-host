@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -11,6 +11,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.tableOf
 import at.released.weh.filesystem.dsl.CurrentWorkingDirectoryConfig
+import at.released.weh.filesystem.model.FileSystemErrno.EXIST
 import at.released.weh.filesystem.model.FileSystemErrno.LOOP
 import at.released.weh.filesystem.model.FileSystemErrno.NOENT
 import at.released.weh.filesystem.model.Filetype.REGULAR_FILE
@@ -49,6 +50,20 @@ class HardlinkTest : BaseFileSystemIntegrationTest() {
         val newFileContent = tempFolder.readFileContentToString("newfile.txt")
 
         assertThat(newFileContent).isEqualTo("Test content")
+    }
+
+    @Test
+    fun hardlink_should_preserve_an_existing_destination() {
+        tempFolder.createTestFile("source", "original")
+        tempFolder.createTestFile("target", "existing")
+
+        createTestFileSystem().use { fs ->
+            val base = tempFolderDirectoryFd
+            val request = Hardlink(base, "source".toVirtualPath(), base, "target".toVirtualPath(), false)
+            assertThat(fs.execute(Hardlink, request).leftOrNull()?.errno).isEqualTo(EXIST)
+        }
+
+        assertThat(tempFolder.readFileContentToString("target")).isEqualTo("existing")
     }
 
     @Test

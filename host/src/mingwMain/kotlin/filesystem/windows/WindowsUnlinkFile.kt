@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,9 +7,7 @@
 package at.released.weh.filesystem.windows
 
 import arrow.core.Either
-import arrow.core.left
 import arrow.core.raise.either
-import at.released.weh.ext.flatMapLeft
 import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.BadFileDescriptor
@@ -41,14 +39,8 @@ import at.released.weh.filesystem.op.unlink.UnlinkFile
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.path.virtual.VirtualPath.Companion.isDirectoryRequest
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess.READ_WRITE_DELETE
-import at.released.weh.filesystem.windows.win32api.errorcode.Win32ErrorCode
 import at.released.weh.filesystem.windows.win32api.fileinfo.getFileAttributeTagInfo
-import at.released.weh.filesystem.windows.win32api.fileinfo.setFileDispositionInfo
-import at.released.weh.filesystem.windows.win32api.fileinfo.setFileDispositionInfoEx
-import platform.windows.ERROR_ACCESS_DENIED
-import platform.windows.ERROR_FILE_NOT_FOUND
-import platform.windows.ERROR_INVALID_HANDLE
-import platform.windows.ERROR_INVALID_PARAMETER
+import at.released.weh.filesystem.windows.win32api.unlink
 import platform.windows.HANDLE
 
 internal class WindowsUnlinkFile(
@@ -78,16 +70,7 @@ internal class WindowsUnlinkFile(
                 raise(PathIsDirectory("Path is a directory"))
             }
 
-            return handle.setFileDispositionInfoEx(true)
-                .flatMapLeft { dispositionInfoExError ->
-                    if (dispositionInfoExError.code.toInt() == ERROR_INVALID_PARAMETER) {
-                        // The legacy API may reject a read-only file. Clearing the attribute here
-                        // would also change the file seen through any other hard links.
-                        handle.setFileDispositionInfo(true).mapLeft(::fileDispositionErrorToUnlinkError)
-                    } else {
-                        fileDispositionErrorToUnlinkError(dispositionInfoExError).left()
-                    }
-                }
+            return handle.unlink()
         }
 
         internal fun statErrorToUnlinkError(error: StatError): UnlinkError = if (error is UnlinkError) {
@@ -135,15 +118,5 @@ internal class WindowsUnlinkFile(
                 is TooManySymbolicLinks -> error
             }
         }
-
-        internal fun fileDispositionErrorToUnlinkError(win32Code: Win32ErrorCode): UnlinkError =
-            when (win32Code.code.toInt()) {
-                // XXX: find error codes
-                ERROR_ACCESS_DENIED -> AccessDenied("Cannot delete file, access denied")
-                ERROR_FILE_NOT_FOUND -> NoEntry("File not found")
-                ERROR_INVALID_PARAMETER -> InvalidArgument("Incorrect path")
-                ERROR_INVALID_HANDLE -> BadFileDescriptor("Bad file handle")
-                else -> InvalidArgument("Other error `$win32Code`")
-            }
     }
 }

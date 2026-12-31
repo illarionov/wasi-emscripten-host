@@ -26,7 +26,9 @@ import at.released.weh.filesystem.path.real.windows.WindowsPathConverter
 import at.released.weh.filesystem.path.real.windows.WindowsPathType
 import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.path.real.windows.getWindowsPathType
+import at.released.weh.filesystem.path.real.windows.normalizeWindowsPath
 import at.released.weh.filesystem.path.real.windows.nt.WindowsNtObjectManagerPath
+import at.released.weh.filesystem.path.real.windows.nt.WindowsNtRelativePath
 import at.released.weh.filesystem.path.real.windows.resolveRelativePath
 import at.released.weh.filesystem.path.toResolveRelativePathErrors
 import at.released.weh.filesystem.path.virtual.VirtualPath
@@ -39,7 +41,9 @@ import at.released.weh.filesystem.windows.fdresource.WindowsDirectoryFdResource.
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess
 import at.released.weh.filesystem.windows.nativefunc.open.useFileForAttributeAccess
 import at.released.weh.filesystem.windows.nativefunc.open.withDirectoryEntry
+import at.released.weh.filesystem.windows.nativefunc.open.withUnrestrictedDirectoryEntry
 import at.released.weh.filesystem.windows.path.ResolverPath
+import at.released.weh.filesystem.windows.win32api.createfile.NtPath
 import at.released.weh.filesystem.windows.win32api.filepath.GetFinalPathError
 import at.released.weh.filesystem.windows.win32api.filepath.getFinalPath
 import at.released.weh.filesystem.windows.win32api.filepath.toResolveRelativePathError
@@ -76,29 +80,44 @@ internal class WindowsPathResolver(
             }
     }
 
-    fun getWindowsPath(
+    /**
+     * Keeps the resolved parent open while [block] creates or replaces its final entry.
+     * The NT path contains only the basename and its parent handle.
+     * [block] also receives whether the guest requested a directory with a trailing separator.
+     */
+    fun <R> withDirectoryEntry(
         directory: BaseDirectory,
         path: VirtualPath,
-    ): Either<ResolveRelativePathErrors, WindowsRealPath> = either {
-        if (!withRootAccess) {
+        block: (entry: NtPath.Relative, directoryRequested: Boolean) -> R,
+    ): Either<ResolveRelativePathErrors, R> = either {
+        return if (!withRootAccess) {
             val relative = getRelativePath(directory, path).withResolvePathErrorAsCommonError().bind()
-            return relative.withDirectoryEntry { parent, basename ->
-                // Win32 calls that still need a full name must use the resolved parent.
-                val name = if (relative.path.isDirectoryRequest()) "$basename\\" else basename
-                parent.getFinalPath()
-                    .mapLeft(GetFinalPathError::toResolveRelativePathError)
-                    .map { it.append(name) }
-            }
-        }
-
-        val base = getBaseDirectory(directory).withResolvePathErrorAsCommonError().bind()
-        return if (base == null || getWindowsPathType(path.toString()) != WindowsPathType.RELATIVE) {
-            WindowsPathConverter.fromVirtualPath(path).withPathErrorAsCommonError()
+            relative.withDirectoryEntry { entry -> block(entry, relative.path.isDirectoryRequest()) }
         } else {
-            base.handle.getFinalPath()
-                .mapLeft(GetFinalPathError::toResolveRelativePathError)
-                .flatMap { it.resolveRelativePath(path.toString()).withPathErrorAsCommonError() }
+            val ntPath = getUnrestrictedNtPath(directory, path).bind()
+            ntPath.withUnrestrictedDirectoryEntry { entry -> block(entry, ntPath.pathString.endsWith('\\')) }
         }
+    }
+
+    private fun getUnrestrictedNtPath(
+        directory: BaseDirectory,
+        path: VirtualPath,
+    ): Either<ResolveRelativePathErrors, NtPath> = either {
+        val base = getBaseDirectory(directory).withResolvePathErrorAsCommonError().bind()
+        val fullPath = if (base != null && getWindowsPathType(path.toString()) == WindowsPathType.RELATIVE) {
+            val relative = normalizeWindowsPath(path.toString()).getOrNull()
+            if (relative != null) {
+                val name = WindowsNtRelativePath.create(relative).withPathErrorAsCommonError().bind()
+                return@either NtPath.Relative(base.handle, name)
+            }
+
+            // Only unrestricted ".." above the supplied base needs its full name for DOS normalization.
+            base.handle.getFinalPath().mapLeft(GetFinalPathError::toResolveRelativePathError).bind()
+                .resolveRelativePath(path.toString()).withPathErrorAsCommonError().bind()
+        } else {
+            WindowsPathConverter.fromVirtualPath(path).withPathErrorAsCommonError().bind()
+        }
+        NtPath.Absolute(fullPath.toNtPath().withResolvePathErrorAsCommonError().bind())
     }
 
     private fun getRelativePath(

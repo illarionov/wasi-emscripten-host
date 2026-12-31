@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,7 +7,6 @@
 package at.released.weh.filesystem.windows
 
 import arrow.core.Either
-import arrow.core.flatMap
 import arrow.core.raise.either
 import at.released.weh.filesystem.error.AccessDenied
 import at.released.weh.filesystem.error.Again
@@ -36,18 +35,13 @@ import at.released.weh.filesystem.error.TextFileBusy
 import at.released.weh.filesystem.error.TooManySymbolicLinks
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.op.hardlink.Hardlink
-import at.released.weh.filesystem.path.real.windows.WindowsRealPath
 import at.released.weh.filesystem.windows.nativefunc.open.AttributeDesiredAccess.READ_ONLY
-import at.released.weh.filesystem.windows.win32api.filepath.getFinalPath
-import at.released.weh.filesystem.windows.win32api.filepath.toResolveRelativePathError
 import at.released.weh.filesystem.windows.win32api.windowsCreateHardLink
-import platform.windows.HANDLE
 
 internal class WindowsHardlink(
     private val pathResolver: WindowsPathResolver,
 ) : FileSystemOperationHandler<Hardlink, HardlinkError, Unit> {
-    override fun invoke(input: Hardlink): Either<HardlinkError, Unit> = either {
-        val newPath = pathResolver.getWindowsPath(input.newBaseDirectory, input.newPath).bind()
+    override fun invoke(input: Hardlink): Either<HardlinkError, Unit> {
         return pathResolver.executeWithOpenFileHandle(
             baseDirectory = input.oldBaseDirectory,
             path = input.oldPath,
@@ -55,16 +49,14 @@ internal class WindowsHardlink(
             access = READ_ONLY,
             errorMapper = ::openErrorToHardlinkError,
         ) { oldHandle ->
-            createHardlink(oldHandle, newPath)
+            either {
+                pathResolver.withDirectoryEntry(input.newBaseDirectory, input.newPath) { entry, directoryRequested ->
+                    if (directoryRequested) raise(NotDirectory("A hard link requires a file name"))
+                    windowsCreateHardLink(oldHandle, entry).bind()
+                }.bind()
+            }
         }
     }
-
-    private fun createHardlink(
-        oldHandle: HANDLE,
-        newPath: WindowsRealPath,
-    ): Either<HardlinkError, Unit> = oldHandle.getFinalPath()
-        .mapLeft { it.toResolveRelativePathError() }
-        .flatMap { oldPath -> windowsCreateHardLink(newPath, oldPath) }
 
     @Suppress("CyclomaticComplexMethod")
     private fun openErrorToHardlinkError(error: OpenError): HardlinkError = when (error) {
