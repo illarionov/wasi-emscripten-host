@@ -1,5 +1,5 @@
 /*
- * Copyright 2024, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
+ * Copyright 2024-2026, the wasi-emscripten-host project authors and contributors. Please see the AUTHORS file
  * for details. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.apple.fdresource
 
 import arrow.core.Either
+import arrow.core.flatMap
 import at.released.weh.filesystem.apple.ext.posixFd
 import at.released.weh.filesystem.apple.nativefunc.appleChmodFd
 import at.released.weh.filesystem.apple.nativefunc.appleChownFd
@@ -20,6 +21,7 @@ import at.released.weh.filesystem.error.FdAttributesError
 import at.released.weh.filesystem.error.SetTimestampError
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.internal.fdresource.FdResource
+import at.released.weh.filesystem.internal.op.readdir.DirectoryCursorCache
 import at.released.weh.filesystem.op.fdattributes.FdAttributesResult
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryChannel
@@ -28,6 +30,7 @@ import at.released.weh.filesystem.posix.nativefunc.posixClose
 
 internal class AppleDirectoryFdResource(
     channel: PosixDirectoryChannel,
+    val directoryCursor: DirectoryCursorCache.Slot,
 ) : PosixDirectoryFdResource(channel), FdResource {
     override fun fdAttributes(): Either<FdAttributesError, FdAttributesResult> {
         return appleFdAttributes(channel.nativeFd, channel.rights)
@@ -45,5 +48,8 @@ internal class AppleDirectoryFdResource(
         return appleSetTimestamp(channel.nativeFd, atimeNanoseconds, mtimeNanoseconds)
     }
 
-    override fun close(): Either<CloseError, Unit> = posixClose(channel.nativeFd)
+    override fun close(): Either<CloseError, Unit> {
+        val cursorResult = directoryCursor.invalidate()
+        return posixClose(channel.nativeFd).flatMap { cursorResult }
+    }
 }

@@ -11,17 +11,13 @@ import arrow.core.left
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.ReadDirError
 import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
-import at.released.weh.filesystem.linux.ext.linuxFd
 import at.released.weh.filesystem.linux.fdresource.LinuxFileSystemState
+import at.released.weh.filesystem.linux.native.linuxOpenRaw
 import at.released.weh.filesystem.op.readdir.DirEntrySequence
 import at.released.weh.filesystem.op.readdir.ReadDirFd
-import at.released.weh.filesystem.posix.NativeDirectoryFd
 import at.released.weh.filesystem.posix.fdresource.PosixDirectoryFdResource
-import at.released.weh.filesystem.posix.nativefunc.PosixDupfdMapper.dupErrorToReadDirError
 import at.released.weh.filesystem.posix.readdir.PosixDirEntrySequence
-import at.released.weh.filesystem.posix.readdir.posixOpenDir
-import platform.posix.dup
-import platform.posix.errno
+import at.released.weh.filesystem.posix.readdir.posixOpenDirectoryStream
 
 internal class LinuxReadDirFd(
     private val fsState: LinuxFileSystemState,
@@ -32,13 +28,7 @@ internal class LinuxReadDirFd(
                 return@executeWithResource BadFileDescriptor("${input.fd} is not a directory").left()
             }
 
-            // need a dup since closedir() closes the underlying file descriptor
-            val dirFdDup = dup(resource.channel.nativeFd.linuxFd)
-            if (dirFdDup == -1) {
-                return@executeWithResource dupErrorToReadDirError(errno).left()
-            }
-
-            posixOpenDir(NativeDirectoryFd(dirFdDup)).map { dirPointer ->
+            posixOpenDirectoryStream(resource.channel.nativeFd, ::linuxOpenRaw).map { dirPointer ->
                 PosixDirEntrySequence(
                     virtualPath = resource.channel.virtualPath,
                     dir = dirPointer,

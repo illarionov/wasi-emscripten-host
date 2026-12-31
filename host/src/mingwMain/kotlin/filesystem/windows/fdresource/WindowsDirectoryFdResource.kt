@@ -7,6 +7,7 @@
 package at.released.weh.filesystem.windows.fdresource
 
 import arrow.core.Either
+import arrow.core.flatMap
 import arrow.core.left
 import arrow.core.right
 import at.released.weh.filesystem.error.AdvisoryLockError
@@ -30,6 +31,7 @@ import at.released.weh.filesystem.error.TruncateError
 import at.released.weh.filesystem.error.WriteError
 import at.released.weh.filesystem.fdrights.FdRightsBlock
 import at.released.weh.filesystem.internal.fdresource.FdResource
+import at.released.weh.filesystem.internal.op.readdir.DirectoryCursorCache
 import at.released.weh.filesystem.internal.op.readdir.DirectoryMapping
 import at.released.weh.filesystem.internal.op.readdir.DirectoryParent
 import at.released.weh.filesystem.internal.op.readdir.resolveParent
@@ -56,6 +58,7 @@ import platform.windows.HANDLE
 
 internal class WindowsDirectoryFdResource(
     internal val channel: WindowsDirectoryChannel,
+    val directoryCursor: DirectoryCursorCache.Slot,
 ) : FdResource {
     /**
      * The parent visible to the guest when listing this directory.
@@ -129,7 +132,10 @@ internal class WindowsDirectoryFdResource(
         return BadFileDescriptor("Can not add remove lock on a directory").left()
     }
 
-    override fun close(): Either<CloseError, Unit> = channel.handle.close()
+    override fun close(): Either<CloseError, Unit> {
+        val cursorResult = directoryCursor.invalidate()
+        return channel.handle.close().flatMap { cursorResult }
+    }
 
     override fun pollNonblocking(
         subscription: FileDescriptorSubscription,

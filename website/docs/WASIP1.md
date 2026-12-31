@@ -272,10 +272,16 @@ entry. If the buffer contains no complete entry, retry with the same cookie
 and a larger buffer. A call that fills less than the available space marks
 the end of the listing.
 
-Linux Native uses the directory position supplied by the operating system.
-Java NIO, Apple Native and Windows Native emulate cookies by counting
-entries. To resume a listing, WEH starts at the beginning and skips the
-entries already returned. Larger buffers reduce this repeated work.
+On Java NIO, Apple Native and Windows Native, each `FileSystem` keeps track
+of the current position in up to 16 directory listings at a time.
+The guest can keep more directories open and use cookies to resume any
+of them.
+
+If the guest alternates between more than 16 listings, WEH may need to
+scan a directory from the beginning to find the requested position.
+This can be slow for large directories. Linux Native uses positions
+supplied by the operating system, so the 16-listing limit does not apply.
+
 If the directory changes between calls, the guest can miss entries or
 see them twice.
 

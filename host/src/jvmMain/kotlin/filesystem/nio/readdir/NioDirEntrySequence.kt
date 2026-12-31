@@ -6,7 +6,6 @@
 
 package at.released.weh.filesystem.nio.readdir
 
-import at.released.weh.filesystem.internal.op.readdir.OffsetCookieDecorator
 import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.op.readdir.DirEntrySequence
 import kotlinx.io.IOException
@@ -17,7 +16,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class NioDirEntrySequence(
     private val rootPath: Path,
     private val stream: DirectoryStream<Path>,
-    private val cookie: Long,
     private val isOwnParent: Boolean,
 ) : DirEntrySequence {
     private val instanceLock: Any = Any()
@@ -27,9 +25,7 @@ internal class NioDirEntrySequence(
     override fun iterator(): Iterator<DirEntry> = synchronized(instanceLock) {
         check(instance == null) { "Iterator should be used only once" }
         val inner = NioDirectoryIterator(rootPath, stream.iterator())
-        val withSpecialDirectories = SpecialDirectoryEntriesDecorator(rootPath, inner, isClosed::get, isOwnParent)
-        val withCookie = OffsetCookieDecorator(withSpecialDirectories, cookie)
-        withCookie.also {
+        SpecialDirectoryEntriesDecorator(rootPath, inner, isClosed::get, isOwnParent).also {
             instance = it
         }
     }

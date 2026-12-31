@@ -8,6 +8,7 @@ package at.released.weh.filesystem.op.unlink
 
 import arrow.core.getOrElse
 import assertk.assertThat
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import at.released.weh.filesystem.FileSystem
 import at.released.weh.filesystem.model.BaseDirectory.DirectoryFd
@@ -20,6 +21,7 @@ import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_DIRECTORY
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_RDONLY
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag.O_RDWR
 import at.released.weh.filesystem.op.readdir.ReadDirFd
+import at.released.weh.filesystem.op.readdir.ReadDirFd.DirSequenceStartPosition.Cookie
 import at.released.weh.filesystem.op.rename.Rename
 import at.released.weh.filesystem.op.settimestamp.SetTimestampFd
 import at.released.weh.filesystem.op.settimestamp.SetTimestampTestFixtures.TEST_MTIME_NS
@@ -56,6 +58,22 @@ class JvmUnlinkTest : BaseFileSystemIntegrationTest() {
             assertThat(fs.execute(ChmodFd, ChmodFd(first, 0)).leftOrNull()?.errno).isEqualTo(NOENT)
             assertThat(fs.execute(ChownFd, ChownFd(second, -1, -1)).leftOrNull()?.errno).isEqualTo(NOENT)
             assertThat(fs.modificationTime(replacement)).isEqualTo(originalTime)
+        }
+    }
+
+    @Test
+    fun unlinking_a_file_should_discard_its_cached_directory_entry() {
+        tempFolder.createTestFile("child")
+        createTestFileSystem().use { fs ->
+            val entries = fs.execute(ReadDirFd, ReadDirFd(base.fd)).getOrElse { fail(it.message) }
+                .use { it.take(3).toList() }
+            assertThat(entries.last().name).isEqualTo("child")
+            fs.execute(UnlinkFile, UnlinkFile("child".toVirtualPath(), base)).getOrElse { fail(it.message) }
+
+            // Retry from the last complete entry, immediately before the removed file.
+            val request = ReadDirFd(base.fd, Cookie(entries[1].cookie))
+            val resumed = fs.execute(ReadDirFd, request).getOrElse { fail(it.message) }
+            assertThat(resumed.use { it.toList() }).isEmpty()
         }
     }
 

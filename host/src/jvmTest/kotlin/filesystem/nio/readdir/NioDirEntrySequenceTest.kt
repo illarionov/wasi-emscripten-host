@@ -36,13 +36,13 @@ class NioDirEntrySequenceTest {
         NioDirEntrySequence(
             rootPath = rootPath,
             stream = directoryStream,
-            cookie = 1L,
             isOwnParent = false,
         ).use { dirSequence ->
             val files = dirSequence.toList()
             assertThat(files)
                 .extracting { it.name to it.type }
                 .containsExactlyInAnyOrder(
+                    "." to Filetype.DIRECTORY,
                     ".." to Filetype.DIRECTORY,
                     "dir1" to Filetype.DIRECTORY,
                     "file1" to Filetype.REGULAR_FILE,
@@ -65,7 +65,6 @@ class NioDirEntrySequenceTest {
         val sequence = NioDirEntrySequence(
             rootPath = rootPath,
             stream = directoryStream,
-            cookie = 0,
             isOwnParent = false,
         )
         sequence.use {

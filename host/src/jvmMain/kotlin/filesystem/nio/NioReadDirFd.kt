@@ -9,7 +9,6 @@ package at.released.weh.filesystem.nio
 import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.left
-import arrow.core.right
 import at.released.weh.filesystem.error.BadFileDescriptor
 import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.NotDirectory
@@ -19,8 +18,6 @@ import at.released.weh.filesystem.internal.delegatefs.FileSystemOperationHandler
 import at.released.weh.filesystem.nio.readdir.NioDirEntrySequence
 import at.released.weh.filesystem.op.readdir.DirEntrySequence
 import at.released.weh.filesystem.op.readdir.ReadDirFd
-import at.released.weh.filesystem.op.readdir.ReadDirFd.DirSequenceStartPosition.Cookie
-import at.released.weh.filesystem.op.readdir.ReadDirFd.DirSequenceStartPosition.Start
 import kotlinx.io.IOException
 import java.nio.file.Files
 import java.nio.file.NotDirectoryException
@@ -34,23 +31,17 @@ internal class NioReadDirFd(
                 return@executeWithResource BadFileDescriptor("${input.fd} is not a directory").left()
             }
             val rootPath = resource.linkedPath().getOrElse { return@executeWithResource it.left() }
-            val stream = Either.catch { Files.newDirectoryStream(rootPath.nio) }
-                .mapLeft { it.toReadDirError() }
-                .getOrElse {
-                    return@executeWithResource it.left()
-                }
-
-            val cookie = when (val position = input.startPosition) {
-                Start -> 0
-                is Cookie -> position.cookie
+            resource.directoryCursor.open(input.startPosition) {
+                Either.catch { Files.newDirectoryStream(rootPath.nio) }
+                    .mapLeft { it.toReadDirError() }
+                    .map { stream ->
+                        NioDirEntrySequence(
+                            rootPath = rootPath.nio,
+                            stream = stream,
+                            isOwnParent = !fsState.isRootAccessAllowed && resource.isMappingRoot,
+                        )
+                    }
             }
-
-            NioDirEntrySequence(
-                rootPath = rootPath.nio,
-                stream = stream,
-                cookie = cookie,
-                isOwnParent = !fsState.isRootAccessAllowed && resource.isMappingRoot,
-            ).right()
         }
     }
 

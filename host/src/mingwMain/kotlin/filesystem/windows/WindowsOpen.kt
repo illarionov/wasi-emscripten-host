@@ -84,6 +84,7 @@ internal class WindowsOpen(
                         rights = baseRights.getChildDirectoryRights(input.rights),
                         virtualPath = input.path,
                     ),
+                    directoryCursor = fsState.directoryCursors.Slot(),
                 )
             }
         }

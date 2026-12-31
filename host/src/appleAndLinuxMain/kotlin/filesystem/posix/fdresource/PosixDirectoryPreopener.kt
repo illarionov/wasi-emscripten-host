@@ -15,17 +15,13 @@ import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.fdrights.FdRightsBlock
 import at.released.weh.filesystem.internal.op.readdir.DirectoryMapping
-import at.released.weh.filesystem.model.Fdflags
-import at.released.weh.filesystem.model.FdflagsType
-import at.released.weh.filesystem.model.FileMode
 import at.released.weh.filesystem.op.opencreate.OpenFileFlag
-import at.released.weh.filesystem.op.opencreate.OpenFileFlags
-import at.released.weh.filesystem.op.opencreate.OpenFileFlagsType
 import at.released.weh.filesystem.path.real.posix.PosixRealPath
 import at.released.weh.filesystem.path.real.posix.PosixRealPath.PosixPathConverter
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.posix.NativeDirectoryFd
 import at.released.weh.filesystem.posix.NativeDirectoryFd.Companion.CURRENT_WORKING_DIRECTORY
+import at.released.weh.filesystem.posix.nativefunc.PosixOpenCommand
 import at.released.weh.filesystem.posix.nativefunc.posixClose
 import at.released.weh.filesystem.posix.nativefunc.readDirectoryId
 import at.released.weh.filesystem.preopened.BatchDirectoryOpener
@@ -74,15 +70,5 @@ internal class PosixDirectoryPreopener(
 
     override fun closeResource(resource: PosixDirectoryChannel): Either<CloseError, Unit> {
         return posixClose(resource.nativeFd)
-    }
-
-    internal fun interface PosixOpenCommand {
-        operator fun invoke(
-            baseDirectoryFd: NativeDirectoryFd,
-            path: PosixRealPath,
-            @OpenFileFlagsType flags: OpenFileFlags,
-            @FdflagsType fdFlags: Fdflags,
-            @FileMode mode: Int?,
-        ): Either<OpenError, Int>
     }
 }

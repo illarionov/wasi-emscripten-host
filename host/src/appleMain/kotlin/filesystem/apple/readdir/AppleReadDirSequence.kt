@@ -7,12 +7,8 @@
 package at.released.weh.filesystem.apple.readdir
 
 import at.released.weh.filesystem.internal.op.readdir.DirectoryParent
-import at.released.weh.filesystem.internal.op.readdir.OffsetCookieDecorator
 import at.released.weh.filesystem.op.readdir.DirEntry
 import at.released.weh.filesystem.op.readdir.DirEntrySequence
-import at.released.weh.filesystem.op.readdir.ReadDirFd.DirSequenceStartPosition
-import at.released.weh.filesystem.op.readdir.ReadDirFd.DirSequenceStartPosition.Cookie
-import at.released.weh.filesystem.op.readdir.ReadDirFd.DirSequenceStartPosition.Start
 import at.released.weh.filesystem.path.virtual.VirtualPath
 import at.released.weh.filesystem.posix.readdir.PosixDirectoryIterator
 import at.released.weh.filesystem.posix.readdir.posixReadDir
@@ -23,13 +19,11 @@ import kotlinx.io.IOException
 import platform.posix.DIR
 import platform.posix.closedir
 import platform.posix.errno
-import platform.posix.rewinddir
 import platform.posix.strerror
 
 internal class AppleReadDirSequence(
     private val virtualPath: VirtualPath,
     private val dir: CPointer<DIR>,
-    private val startPosition: DirSequenceStartPosition,
     private val directoryParent: DirectoryParent,
 ) : DirEntrySequence {
     private val isClosed: AtomicBoolean = atomic(false)
@@ -38,21 +32,12 @@ internal class AppleReadDirSequence(
     override fun iterator(): Iterator<DirEntry> {
         check(instance == null) { "Iterator should be used only once" }
 
-        rewinddir(dir)
         val firstEntry = posixReadDir(dir, directoryParent)
-        val innerIterator = PosixDirectoryIterator(firstEntry, isClosed::value) {
+        val iterator = PosixDirectoryIterator(firstEntry, isClosed::value) {
             posixReadDir(dir, directoryParent)
         }
-        val cookie = when (startPosition) {
-            Start -> 0
-            is Cookie -> startPosition.cookie
-        }
-
-        // We use own dummy cookies instead of using telldir() because cookies from telldir() are valid only within
-        // the same opened descriptor DIR.
-        val withCookie = OffsetCookieDecorator(innerIterator, cookie)
-        instance = withCookie
-        return withCookie
+        instance = iterator
+        return iterator
     }
 
     override fun close() {
@@ -66,6 +51,6 @@ internal class AppleReadDirSequence(
     }
 
     override fun toString(): String {
-        return "AppleDirEntrySequence($virtualPath, dir=$dir, startPosition: $startPosition, isClosed=$isClosed)"
+        return "AppleDirEntrySequence($virtualPath, dir=$dir, isClosed=$isClosed)"
     }
 }

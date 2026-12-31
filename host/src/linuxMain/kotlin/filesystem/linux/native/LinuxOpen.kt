@@ -15,6 +15,7 @@ import at.released.weh.filesystem.error.Again
 import at.released.weh.filesystem.error.Exists
 import at.released.weh.filesystem.error.InvalidArgument
 import at.released.weh.filesystem.error.IoError
+import at.released.weh.filesystem.error.Mfile
 import at.released.weh.filesystem.error.NameTooLong
 import at.released.weh.filesystem.error.Nfile
 import at.released.weh.filesystem.error.NoEntry
@@ -212,7 +213,8 @@ private fun Int.openat2ErrNoToOpenError(): OpenError = when (this) {
     EINVAL -> InvalidArgument("Invalid argument")
     EISDIR -> PathIsDirectory("Path is a directory")
     ELOOP -> TooManySymbolicLinks("Too many symbolic or magic links")
-    EMFILE, ENFILE -> Nfile("Open file descriptor limit reached")
+    EMFILE -> Mfile("Process file descriptor limit reached")
+    ENFILE -> Nfile("System file descriptor limit reached")
     ENAMETOOLONG -> NameTooLong("Path too long")
     EXDEV -> NotCapable("Escape from the root detected")
     ENOENT -> NoEntry("No such file or directory")
