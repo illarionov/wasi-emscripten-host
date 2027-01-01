@@ -64,7 +64,7 @@ internal class WindowsOpen(
             is File -> WindowsFileFdResource(
                 WindowsFileChannel(
                     handle = handle,
-                    isInAppendMode = isInAppendMode,
+                    initialFlags = input.fdFlags,
                     rights = baseRights.getChildFileRights(input.rights),
                 ),
             )

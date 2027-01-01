@@ -11,7 +11,6 @@ import platform.windows.HANDLE
 internal sealed class FileDirectoryHandle {
     class File(
         val handle: HANDLE,
-        val isInAppendMode: Boolean,
     ) : FileDirectoryHandle()
 
     class Directory(
