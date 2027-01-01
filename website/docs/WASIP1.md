@@ -98,6 +98,8 @@ WEH is tested against the [WASI Testsuite] with some platform-specific exception
 * **Directory pagination.** The guest can miss entries or see them twice
   if a directory changes while it is [reading the listing](#reading-a-directory)
   in several calls.
+* **Polling regular files.** A [read event](#polling-regular-files) from
+  `poll_oneoff` reports `nbytes = 0` even when unread data remains.
 * **Descriptor rights.** WEH does not support the Preview 1 descriptor rights
   model. Use host permissions and share only the directories the guest needs.
 * **Symbolic links on Windows.** Windows distinguishes file links from
@@ -287,6 +289,27 @@ see them twice.
 
 [WASI Preview 2] uses a stream of directory entries instead.
 
+## Polling regular files
+
+When the guest polls a regular file for reading, `poll_oneoff` returns an
+`FD_READ` event immediately, even at the end of the file. To detect the end
+of the file, call `fd_read` with a nonempty buffer and check whether it
+succeeds with zero bytes read.
+
+WASI Preview 1 defines [`nbytes`] as the number of bytes available to read
+or write. WEH departs from this requirement by always reporting zero for
+regular files. This avoids extra system calls to query the file size and
+current position each time the guest polls for reading.
+
+In practice, runtimes differ in what they report for regular file reads.
+Like WEH, Endive, wazero and Node.js (uvwasi) report `0` when they return
+an `FD_READ` event. Wasmtime reports `1` even at the end of the file.
+KWasm and WAMR's native POSIX backend try to report the number of bytes
+remaining. On Linux, a single regular file subscription can also cause
+Node.js to fail the entire `poll_oneoff` call with `PERM`.
+
+For portable code, choose a read buffer size independently of `nbytes`.
+
 ## Error codes across implementations
 
 Java can report several file system errors as a generic I/O exception.
@@ -334,4 +357,5 @@ You can supply your own entropy source.
 [`Context.filesDir`]: https://developer.android.com/training/data-storage/app-specific
 [Storage Access Framework]: https://developer.android.com/training/data-storage/shared/documents
 [app sandbox policy]: https://android.googlesource.com/platform/system/sepolicy/+/804d99ac76541521336b9dff38514f3e887ea963/private/app_neverallows.te
+[`nbytes`]: https://github.com/WebAssembly/WASI/blob/snapshot-01/phases/snapshot/docs.md#event_fd_readwrite.nbytes
 [`node:wasi`]: https://nodejs.org/docs/latest-v26.x/api/wasi.html
