@@ -42,7 +42,9 @@ internal abstract class BatchDirectoryOpener<P : RealPath, D : Any>(
             }
             PreopenedDirectories(cwdResource, opened)
         }.onLeft {
-            opened.closeSilent()
+            // Keep the original open error even if closing a directory fails.
+            opened.forEach { closeResource(it) }
+            cwdResource.onRight { closeResource(it) }
         }
         return directories
     }
@@ -64,12 +66,6 @@ internal abstract class BatchDirectoryOpener<P : RealPath, D : Any>(
     ): Either<OpenError, D>
 
     abstract fun closeResource(resource: D): Either<CloseError, Unit>
-
-    private fun Collection<D>.closeSilent(): Unit = this.forEach { dsResource ->
-        closeResource(dsResource).onLeft {
-            // IGNORE
-        }
-    }
 
     internal data class PreopenedDirectories<D : Any>(
         val currentWorkingDirectory: Either<OpenError, D>,
