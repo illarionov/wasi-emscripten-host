@@ -13,7 +13,6 @@ import at.released.weh.filesystem.apple.nativefunc.appleChownFd
 import at.released.weh.filesystem.apple.nativefunc.appleFallocate
 import at.released.weh.filesystem.apple.nativefunc.appleFdAttributes
 import at.released.weh.filesystem.apple.nativefunc.appleRead
-import at.released.weh.filesystem.apple.nativefunc.appleSetFdflags
 import at.released.weh.filesystem.apple.nativefunc.appleSetTimestamp
 import at.released.weh.filesystem.apple.nativefunc.appleStatFd
 import at.released.weh.filesystem.apple.nativefunc.appleSync
@@ -53,6 +52,7 @@ import at.released.weh.filesystem.posix.nativefunc.posixAddAdvisoryLockFd
 import at.released.weh.filesystem.posix.nativefunc.posixClose
 import at.released.weh.filesystem.posix.nativefunc.posixRemoveAdvisoryLock
 import at.released.weh.filesystem.posix.nativefunc.posixSeek
+import at.released.weh.filesystem.posix.nativefunc.posixSetFdflags
 
 internal class AppleFileFdResource(
     channel: NativeFileChannel,
@@ -96,7 +96,8 @@ internal class AppleFileFdResource(
         return appleSetTimestamp(channel.fd, atimeNanoseconds, mtimeNanoseconds)
     }
 
-    override fun setFdFlags(flags: Fdflags): Either<SetFdFlagsError, Unit> = appleSetFdflags(channel, flags)
+    override fun setFdFlags(flags: Fdflags): Either<SetFdFlagsError, Unit> =
+        posixSetFdflags(channel.fd, flags, useNativeAppend = true)
 
     override fun close(): Either<CloseError, Unit> = posixClose(channel.fd)
 

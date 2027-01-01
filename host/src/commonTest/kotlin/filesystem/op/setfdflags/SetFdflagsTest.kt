@@ -23,7 +23,6 @@ import at.released.weh.filesystem.op.opencreate.Open
 import at.released.weh.filesystem.testutil.BaseFileSystemIntegrationTest
 import at.released.weh.filesystem.testutil.createTestFile
 import at.released.weh.filesystem.testutil.op.createForTestFile
-import at.released.weh.test.ignore.annotations.IgnoreApple
 import at.released.weh.test.ignore.annotations.IgnoreJvm
 import at.released.weh.test.ignore.annotations.IgnoreMingw
 import at.released.weh.test.ignore.annotations.IgnoreNative
@@ -44,7 +43,6 @@ class SetFdflagsTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreApple // The Apple backend passes sync requests to F_SETFL without checking for a mode change.
     @IgnoreMingw // The Windows backend applies APPEND even when it ignores the requested sync mode.
     fun enabling_sync_should_fail_before_changing_append() = withOpenFile(0) { fd ->
         for (sync in listOf(FD_DSYNC, FD_RSYNC, FD_SYNC)) {
@@ -55,14 +53,12 @@ class SetFdflagsTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreApple // The Apple backend allows F_SETFL to clear the sync mode.
     @IgnoreMingw // The Windows backend clears APPEND and silently retains the sync mode.
     fun disabling_sync_should_preserve_all_flags() = withOpenFile(FD_APPEND or FD_SYNC) { fd ->
         assertRejected(fd, 0)
     }
 
     @Test
-    @IgnoreApple // The POSIX flag mapper drops unknown bits before F_SETFL on Apple platforms.
     @IgnoreMingw // The Windows backend checks only APPEND and ignores unknown bits.
     fun unknown_flags_should_fail_before_changing_append() = withOpenFile(0) { fd ->
         assertRejected(fd, FD_APPEND or Int.MIN_VALUE)

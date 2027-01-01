@@ -31,13 +31,13 @@ import at.released.weh.filesystem.linux.native.linuxChownFd
 import at.released.weh.filesystem.linux.native.linuxFadvise
 import at.released.weh.filesystem.linux.native.linuxFdAttributes
 import at.released.weh.filesystem.linux.native.linuxRead
-import at.released.weh.filesystem.linux.native.linuxSetFdflags
 import at.released.weh.filesystem.linux.native.linuxSetTimestamp
 import at.released.weh.filesystem.linux.native.linuxStatFd
 import at.released.weh.filesystem.linux.native.linuxSync
 import at.released.weh.filesystem.linux.native.linuxTruncate
 import at.released.weh.filesystem.linux.native.linuxWrite
 import at.released.weh.filesystem.linux.native.posixFallocate
+import at.released.weh.filesystem.model.FdFlag.FD_APPEND
 import at.released.weh.filesystem.model.Fdflags
 import at.released.weh.filesystem.model.FileSystemErrno
 import at.released.weh.filesystem.model.Filetype
@@ -55,6 +55,7 @@ import at.released.weh.filesystem.posix.nativefunc.posixAddAdvisoryLockFd
 import at.released.weh.filesystem.posix.nativefunc.posixClose
 import at.released.weh.filesystem.posix.nativefunc.posixRemoveAdvisoryLock
 import at.released.weh.filesystem.posix.nativefunc.posixSeek
+import at.released.weh.filesystem.posix.nativefunc.posixSetFdflags
 import kotlin.concurrent.Volatile
 
 internal class LinuxFileFdResource(
@@ -101,7 +102,10 @@ internal class LinuxFileFdResource(
     }
 
     override fun setFdFlags(flags: Fdflags): Either<SetFdFlagsError, Unit> {
-        return linuxSetFdflags(channel, flags)
+        // Linux applies APPEND per write so positional writes can still use their explicit offset.
+        return posixSetFdflags(channel.fd, flags, useNativeAppend = false).onRight {
+            channel.isInAppendMode = flags and FD_APPEND != 0
+        }
     }
 
     override fun close(): Either<CloseError, Unit> = posixClose(channel.fd)
