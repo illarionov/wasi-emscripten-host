@@ -16,7 +16,6 @@ import at.released.weh.filesystem.error.IoError
 import at.released.weh.filesystem.error.OpenError
 import at.released.weh.filesystem.error.StatError
 import at.released.weh.filesystem.error.TooManySymbolicLinks
-import at.released.weh.filesystem.model.FdFlag.FD_APPEND
 import at.released.weh.filesystem.model.FdFlag.FD_DSYNC
 import at.released.weh.filesystem.model.FdFlag.FD_RSYNC
 import at.released.weh.filesystem.model.FdFlag.FD_SYNC
@@ -56,14 +55,15 @@ import platform.windows.FILE_WRITE_ATTRIBUTES
 import platform.windows.FILE_WRITE_THROUGH
 import platform.windows.HANDLE
 
+// Windows maps all three sync modes to FILE_WRITE_THROUGH at open time.
+internal const val WRITE_THROUGH_FLAGS: Fdflags = FD_DSYNC or FD_SYNC or FD_RSYNC
+
 internal fun windowsOpenFileOrDirectory(
     path: ResolverPath,
     withRootAccess: Boolean,
     @OpenFileFlagsType flags: OpenFileFlags,
     @FdflagsType fdFlags: Fdflags,
 ): Either<OpenError, FileDirectoryHandle> = either<OpenError, FileDirectoryHandle> {
-    val isInAppendMode = fdFlags and FD_APPEND == FD_APPEND
-    val fdFlagsNoAppend = fdFlags and FD_APPEND.inv()
     val pathIsDirectoryRequest = path.isDirectoryRequest()
     val isDirectoryOrPathRequest = flags and OpenFileFlag.O_DIRECTORY == OpenFileFlag.O_DIRECTORY ||
             flags and OpenFileFlag.O_PATH == OpenFileFlag.O_PATH ||
@@ -81,7 +81,7 @@ internal fun windowsOpenFileOrDirectory(
     val fileAttributes = getFileAttributes(flags, isDirectoryOrPathRequest)
     val createDisposition = getCreateDisposition(flags, isDirectoryOrPathRequest)
     val followSymlinks = flags and O_NOFOLLOW != O_NOFOLLOW
-    val createOptions = getCreateOptions(fdFlagsNoAppend, isDirectoryOrPathRequest, followSymlinks)
+    val createOptions = getCreateOptions(fdFlags, isDirectoryOrPathRequest, followSymlinks)
 
     return windowsNtCreateFileEx(
         path = path,
@@ -99,7 +99,7 @@ internal fun windowsOpenFileOrDirectory(
                         TooManySymbolicLinks("Can not open symlink").left()
 
                     attrs.fileAttributes.isDirectory -> FileDirectoryHandle.Directory(handle).right()
-                    else -> FileDirectoryHandle.File(handle, isInAppendMode).right()
+                    else -> FileDirectoryHandle.File(handle).right()
                 }
             }
             .onLeft { handle.close() }
@@ -187,7 +187,7 @@ private fun getCreateOptions(
 
     flags = flags or FILE_RANDOM_ACCESS or FILE_SYNCHRONOUS_IO_ALERT
 
-    if (fdFlags and (FD_DSYNC or FD_SYNC or FD_RSYNC) != 0) {
+    if (fdFlags and WRITE_THROUGH_FLAGS != 0) {
         flags = flags or FILE_WRITE_THROUGH
     }
     return flags

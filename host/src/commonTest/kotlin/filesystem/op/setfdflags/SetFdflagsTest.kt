@@ -23,27 +23,31 @@ import at.released.weh.filesystem.op.opencreate.Open
 import at.released.weh.filesystem.testutil.BaseFileSystemIntegrationTest
 import at.released.weh.filesystem.testutil.createTestFile
 import at.released.weh.filesystem.testutil.op.createForTestFile
+import at.released.weh.test.ignore.annotations.IgnoreApple
 import at.released.weh.test.ignore.annotations.IgnoreJvm
+import at.released.weh.test.ignore.annotations.IgnoreLinux
 import at.released.weh.test.ignore.annotations.IgnoreMingw
-import at.released.weh.test.ignore.annotations.IgnoreNative
 import kotlin.test.Test
 import kotlin.test.fail
 
 class SetFdflagsTest : BaseFileSystemIntegrationTest() {
     @Test
-    fun changing_append_should_preserve_the_sync_mode() = withOpenFile(FD_SYNC) { fd ->
-        // Some platforms report multiple flags for the same native sync mode.
-        val initial = flags(fd)
-        setFlags(fd, FD_SYNC or FD_APPEND)
-        assertThat(flags(fd)).isEqualTo(initial or FD_APPEND)
+    fun changing_append_should_preserve_the_sync_mode() {
+        for (sync in listOf(FD_SYNC, FD_DSYNC, FD_RSYNC)) {
+            withOpenFile(sync) { fd ->
+                // The requested sync flags and the reported flags can describe the same native mode.
+                val initial = flags(fd)
+                setFlags(fd, sync or FD_APPEND)
+                assertThat(flags(fd)).isEqualTo(initial or FD_APPEND)
 
-        // Passing the original flags back should only clear append.
-        setFlags(fd, initial)
-        assertThat(flags(fd)).isEqualTo(initial)
+                // Passing the reported flags back should only clear append.
+                setFlags(fd, initial)
+                assertThat(flags(fd)).isEqualTo(initial)
+            }
+        }
     }
 
     @Test
-    @IgnoreMingw // The Windows backend applies APPEND even when it ignores the requested sync mode.
     fun enabling_sync_should_fail_before_changing_append() = withOpenFile(0) { fd ->
         for (sync in listOf(FD_DSYNC, FD_RSYNC, FD_SYNC)) {
             assertRejected(fd, sync)
@@ -53,27 +57,26 @@ class SetFdflagsTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreMingw // The Windows backend clears APPEND and silently retains the sync mode.
     fun disabling_sync_should_preserve_all_flags() = withOpenFile(FD_APPEND or FD_SYNC) { fd ->
         assertRejected(fd, 0)
     }
 
     @Test
-    @IgnoreMingw // The Windows backend checks only APPEND and ignores unknown bits.
     fun unknown_flags_should_fail_before_changing_append() = withOpenFile(0) { fd ->
         assertRejected(fd, FD_APPEND or Int.MIN_VALUE)
     }
 
     @Test
-    @IgnoreNative // This checks the NIO FileChannel restriction on changing NONBLOCK after open.
-    fun nio_should_reject_nonblock_before_changing_append() = withOpenFile(0) { fd ->
+    @IgnoreApple // Apple supports changing NONBLOCK.
+    @IgnoreLinux // Linux supports changing NONBLOCK.
+    fun nio_and_windows_should_reject_nonblock_before_changing_append() = withOpenFile(0) { fd ->
         assertRejected(fd, FD_NONBLOCK)
         assertRejected(fd, FD_APPEND or FD_NONBLOCK)
     }
 
     @Test
     @IgnoreJvm // NIO rejects changes to NONBLOCK.
-    @IgnoreMingw // The Windows backend ignores NONBLOCK.
+    @IgnoreMingw // Windows rejects changes to NONBLOCK.
     fun posix_should_allow_changing_nonblock_and_append_together() = withOpenFile(0) { fd ->
         setFlags(fd, FD_NONBLOCK or FD_APPEND)
         assertThat(flags(fd)).isEqualTo(FD_NONBLOCK or FD_APPEND)

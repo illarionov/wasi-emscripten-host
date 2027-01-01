@@ -41,6 +41,7 @@ import at.released.weh.filesystem.op.readwrite.FileSystemByteBuffer
 import at.released.weh.filesystem.op.readwrite.ReadWriteStrategy
 import at.released.weh.filesystem.op.stat.StructStat
 import at.released.weh.filesystem.windows.nativefunc.fallocate
+import at.released.weh.filesystem.windows.nativefunc.open.WRITE_THROUGH_FLAGS
 import at.released.weh.filesystem.windows.nativefunc.readwrite.read
 import at.released.weh.filesystem.windows.nativefunc.readwrite.write
 import at.released.weh.filesystem.windows.nativefunc.stat.windowsStatFd
@@ -50,21 +51,12 @@ import at.released.weh.filesystem.windows.win32api.close
 import at.released.weh.filesystem.windows.win32api.fileinfo.setFileTimestamps
 import at.released.weh.filesystem.windows.win32api.flushFileBuffers
 import at.released.weh.filesystem.windows.win32api.setFilePointer
-import kotlinx.atomicfu.locks.ReentrantLock
-import kotlinx.atomicfu.locks.reentrantLock
-import kotlinx.atomicfu.locks.withLock
 import platform.windows.HANDLE
+import kotlin.concurrent.Volatile
 
 internal class WindowsFileFdResource(
-    channel: WindowsFileChannel,
+    private val channel: WindowsFileChannel,
 ) : FdResource {
-    private val channel = WindowsFileChannel(
-        channel.handle,
-        channel.isInAppendMode,
-        channel.rights,
-        channel.fdresourceLock,
-    )
-
     override fun fdAttributes(): Either<FdAttributesError, FdAttributesResult> {
         return windowsGetFdAttributes(channel.handle, channel.isInAppendMode, channel.rights)
     }
@@ -115,8 +107,15 @@ internal class WindowsFileFdResource(
     }
 
     override fun setFdFlags(flags: Fdflags): Either<SetFdFlagsError, Unit> {
-        // Only APPEND flag is changeable. Should we use ReOpenFile to set other flags?
-        channel.updateIsInAppendMode { _ -> flags and FD_APPEND == FD_APPEND }
+        if (flags and (FD_APPEND or WRITE_THROUGH_FLAGS).inv() != 0) {
+            return NotSupported("Unsupported file descriptor flags").left()
+        }
+        // A handle opened with any sync flag reports FD_SYNC. Both forms describe the same mode.
+        val writeThrough = flags and WRITE_THROUGH_FLAGS != 0
+        if (writeThrough != channel.isWriteThrough) {
+            return NotSupported("Cannot change the sync mode of an open file").left()
+        }
+        channel.isInAppendMode = flags and FD_APPEND != 0
         return Unit.right()
     }
 
@@ -145,16 +144,12 @@ internal class WindowsFileFdResource(
 
     internal class WindowsFileChannel(
         val handle: HANDLE,
-        isInAppendMode: Boolean = false,
+        initialFlags: Fdflags,
         val rights: FdRightsBlock,
-        internal val fdresourceLock: ReentrantLock = reentrantLock(),
     ) {
-        private var _isInAppendMode: Boolean = isInAppendMode
-        public val isInAppendMode: Boolean
-            get() = fdresourceLock.withLock { _isInAppendMode }
+        val isWriteThrough: Boolean = initialFlags and WRITE_THROUGH_FLAGS != 0
 
-        internal inline fun updateIsInAppendMode(valueFactory: (Boolean) -> Boolean): Unit = fdresourceLock.withLock {
-            _isInAppendMode = valueFactory(_isInAppendMode)
-        }
+        @Volatile
+        var isInAppendMode: Boolean = initialFlags and FD_APPEND != 0
     }
 }
