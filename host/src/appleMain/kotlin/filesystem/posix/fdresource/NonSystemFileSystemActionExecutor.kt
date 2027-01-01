@@ -61,7 +61,7 @@ internal class NonSystemFileSystemActionExecutor(
     private val readLinkFunction: (
         base: NativeDirectoryFd,
         path: PosixRealPath,
-        initialBufSize: Int,
+        linkSize: Long,
     ) -> Either<ReadLinkError, PosixRealPath>,
 ) : FileSystemActionExecutor {
     override fun <E : FileSystemOperationError, R : Any> executeWithPath(
@@ -182,7 +182,7 @@ internal class NonSystemFileSystemActionExecutor(
         .flatMap { stat ->
             when (stat.type) {
                 DIRECTORY -> IoError("File type changed during resolving").left()
-                SYMBOLIC_LINK -> openSymbolicLinkSubcomponent(base, path, stat.size.toInt())
+                SYMBOLIC_LINK -> openSymbolicLinkSubcomponent(base, path, stat.size)
                 else -> NotDirectory("A path component is not a directory").left()
             }
         }
@@ -205,7 +205,7 @@ internal class NonSystemFileSystemActionExecutor(
                 },
                 ifRight = { stat ->
                     if (stat.type == SYMBOLIC_LINK) {
-                        openSymbolicLinkSubcomponent(base, componentAsPath, stat.size.toInt())
+                        openSymbolicLinkSubcomponent(base, componentAsPath, stat.size)
                     } else {
                         openOtherSubcomponent(base, componentAsPath)
                     }
@@ -216,9 +216,9 @@ internal class NonSystemFileSystemActionExecutor(
     private fun openSymbolicLinkSubcomponent(
         base: NativeDirectoryFd,
         componentAsPath: PosixRealPath,
-        initialBufferSize: Int,
+        linkSize: Long,
     ): Either<OpenError, Subcomponent.Symlink<OpenComponent>> = either {
-        val target: VirtualPath = readLinkFunction(base, componentAsPath, initialBufferSize)
+        val target: VirtualPath = readLinkFunction(base, componentAsPath, linkSize)
             .mapLeft<OpenError>(ReadLinkError::toOpenError)
             .map(PosixPathConverter::toVirtualPath)
             .bind()
