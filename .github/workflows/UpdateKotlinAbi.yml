@@ -26,7 +26,7 @@ jobs:
         run: git check-ref-format "refs/heads/$BRANCH"
 
       - name: Checkout target branch
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: refs/heads/${{ inputs.branch }}
           fetch-depth: 0
