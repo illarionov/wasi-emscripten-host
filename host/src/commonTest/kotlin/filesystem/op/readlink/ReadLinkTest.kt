@@ -18,7 +18,6 @@ import at.released.weh.filesystem.testutil.createTestFile
 import at.released.weh.filesystem.testutil.createTestSymlink
 import at.released.weh.filesystem.testutil.restrictedFileSystem
 import at.released.weh.filesystem.testutil.tempFolderDirectoryFd
-import at.released.weh.test.ignore.annotations.IgnoreMingw
 import kotlin.test.Test
 import kotlin.test.fail
 
@@ -44,7 +43,6 @@ class ReadLinkTest : BaseFileSystemIntegrationTest() {
     }
 
     @Test
-    @IgnoreMingw // GetReparsePoint maps a regular file to IO.
     fun readlink_on_regular_file_returns_inval() {
         tempFolder.createTestFile("file", "content")
         createTestFileSystem().use { fs ->

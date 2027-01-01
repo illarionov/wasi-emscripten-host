@@ -36,6 +36,7 @@ import platform.windows.ERROR_FILE_NOT_FOUND
 import platform.windows.ERROR_INSUFFICIENT_BUFFER
 import platform.windows.ERROR_INVALID_HANDLE
 import platform.windows.ERROR_INVALID_PARAMETER
+import platform.windows.ERROR_NOT_A_REPARSE_POINT
 import platform.windows.FSCTL_GET_REPARSE_POINT
 import platform.windows.HANDLE
 import platform.windows.IO_REPARSE_TAG_SYMLINK
@@ -118,5 +119,6 @@ private fun Win32ErrorCode.toReadLinkError(): ResolveRelativePathErrors = when (
     ERROR_FILE_NOT_FOUND -> NoEntry("file not found")
     ERROR_INVALID_HANDLE -> InvalidArgument("Invalid handle")
     ERROR_INVALID_PARAMETER -> IoError("Invalid parameters")
+    ERROR_NOT_A_REPARSE_POINT -> InvalidArgument("Not a reparse point")
     else -> IoError("Other error: $this")
 }
