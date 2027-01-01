@@ -9,3 +9,5 @@ package at.released.weh.filesystem.op.stat
 import kotlinx.io.files.Path
 
 internal actual fun Path.hasStableFileId(): Boolean = true
+
+internal actual fun Path.reportsLinkCount(): Boolean = true

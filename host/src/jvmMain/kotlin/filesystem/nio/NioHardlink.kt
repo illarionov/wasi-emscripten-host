@@ -28,6 +28,7 @@ import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystemException
 import java.nio.file.FileSystemLoopException
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
@@ -39,9 +40,12 @@ import java.nio.file.Path as NioPath
 internal class NioHardlink(
     private val fsState: NioFileSystemState,
 ) : FileSystemOperationHandler<Hardlink, HardlinkError, Unit> {
-    // Workaround for inconsistent behavior of Files.createLink across operating systems.
-    // See [JDK-8343823](https://bugs.openjdk.org/browse/JDK-8344633).
-    private val createLinkFollowSymlinks: Boolean = with(Os) { !isLinux && !isWindows }
+    // Files.createLink may follow the source symlink, as it does on macOS. Copy the symlink
+    // in that case because its target may lie outside the guest root.
+    // See [JDK-8344633](https://bugs.openjdk.org/browse/JDK-8344633).
+    private val createLinkFollowSymlinks: Boolean =
+        with(Os) { !isLinux && !isWindows } || fsState.javaFs !== FileSystems.getDefault()
+
     override fun invoke(input: Hardlink): Either<HardlinkError, Unit> = either {
         val oldPath = fsState.pathResolver.resolve(
             path = input.oldPath,
@@ -103,7 +107,7 @@ private fun copySymlink(
     newPath: NioPath,
 ): Either<HardlinkError, Unit> = either {
     val target = readSymbolicLink(oldSymlink).bind()
-    createSymlink(newPath, target, true).mapLeft { it.toHardlinkError() }
+    createSymlink(newPath, target, allowAbsoluteOldPath = true).mapLeft { it.toHardlinkError() }.bind()
 }
 
 private fun SymlinkError.toHardlinkError(): HardlinkError = this as HardlinkError

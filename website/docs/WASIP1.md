@@ -212,6 +212,11 @@ for the file are closed.
   timestamp updates on symbolic links. Some older Unix JDKs truncated
   timestamps to microseconds when updating the link itself (JDK-8343417,
   fixed in JDK 24).
+* **Hard links to symbolic links on macOS.** Without `SYMLINK_FOLLOW`,
+  `path_link` creates a separate symbolic link with the same target path
+  (JDK-8344633). The new link has its own inode, and the original's link
+  count stays unchanged. Updating the timestamps of one symbolic link
+  leaves the other link's timestamps unchanged.
 * **File allocation and resizing.** Extending a file can be slow because NIO
   writes zeros. Use `maxZeroFillBytesPerOperation` to limit this work per call.
   `fd_allocate` does not guarantee physical space for an existing sparse range.
