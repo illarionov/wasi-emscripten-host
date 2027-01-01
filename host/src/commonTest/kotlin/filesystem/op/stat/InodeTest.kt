@@ -93,3 +93,5 @@ class InodeTest : BaseFileSystemIntegrationTest() {
 }
 
 internal expect fun Path.hasStableFileId(): Boolean
+
+internal expect fun Path.reportsLinkCount(): Boolean

@@ -8,11 +8,15 @@ package at.released.weh.filesystem.op.stat
 
 import kotlinx.io.files.Path
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Paths
 import java.nio.file.attribute.BasicFileAttributes
 
 internal actual fun Path.hasStableFileId(): Boolean {
     val path = Paths.get(toString())
     return "unix" in path.fileSystem.supportedFileAttributeViews() ||
-            Files.readAttributes(path, BasicFileAttributes::class.java).fileKey() != null
+            Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey() != null
 }
+
+internal actual fun Path.reportsLinkCount(): Boolean =
+    "unix" in Paths.get(toString()).fileSystem.supportedFileAttributeViews()
